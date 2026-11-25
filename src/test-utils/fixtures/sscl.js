@@ -65,3 +65,33 @@ export const fakeSsclInvoiceRecord = {
   accepted: true,
   problems: []
 }
+
+export const fakeSsclReplyFilename = 'fake_sscl_reply_one.txt.pgp'
+
+/**
+ * The backend's response to POST /sftp/test-file.
+ * @param {{ ok?: boolean, pushFolder?: string[], pulled?: [string, string][] }} [params] - pulled is [filename, status] pairs
+ */
+export const ssclTestExchangeResponse = ({
+  ok = true,
+  pushFolder = [],
+  pulled = []
+} = {}) => ({
+  ok,
+  pushed: { ok: true, filename: ssclTestInvoiceFilename },
+  pushFolder: { ok: true, files: pushFolder.map((name) => ({ name })) },
+  pulled: {
+    ok: true,
+    files: pulled.map(([filename, status]) => ({ filename, status }))
+  }
+})
+
+/** What the fake SSCL's GET /received shows once it has replied to the invoice. */
+export const fakeSsclReceivedWithReply = [
+  {
+    filename: ssclTestInvoiceFilename,
+    accepted: true,
+    problems: [],
+    replyFilename: fakeSsclReplyFilename
+  }
+]
