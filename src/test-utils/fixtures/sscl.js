@@ -37,3 +37,5 @@ export const ssclTestFaultServerStub = {
     privateKey: 'private key'
   })
 }
+/** A name SSCL does not accept for a pushed file. */
+export const ssclBadlyNamedTestFilename = 'NRF_TEST_20261118143005.txt.pgp'
