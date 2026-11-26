@@ -1,6 +1,6 @@
 import SftpClient from 'ssh2-sftp-client'
 
-import { fakeSsclReplyFilename } from './fake-sscl.js'
+import { fakeSsclReplyFaults, fakeSsclReplyFilename } from './fake-sscl.js'
 import {
   fakeSsclReplyTime,
   fakeSsclStartupReplyFilename,
@@ -10,7 +10,6 @@ import {
 } from './fixtures/sscl.js'
 import { setupFakeSsclService } from './setup-fake-sscl-service.js'
 import {
-  namesInSftpTestFolder,
   putInSftpTestFolder,
   sftpFakeSsclTestFolders as folders
 } from './sftp-test-server.js'
@@ -18,11 +17,8 @@ import {
 const invoice = { filename: ssclTestInvoiceFilename, data: Buffer.from('x') }
 
 describe('fake SSCL service over SFTP', { timeout: 30000 }, () => {
-  const { getClient, createService, pullStatuses } = setupFakeSsclService({
-    folders
-  })
-
-  const namesIn = (direction) => namesInSftpTestFolder({ direction, folders })
+  const { getClient, createService, pullStatuses, namesIn } =
+    setupFakeSsclService({ folders })
 
   it('sends a startup reply NRF can pull', async () => {
     await createService().sendStartupReply()
@@ -131,7 +127,7 @@ describe('fake SSCL service over SFTP', { timeout: 30000 }, () => {
     ['unsigned-reply', 'unverified'],
     ['wrong-key-reply', 'unverified'],
     ['oversized-reply', 'too-large'],
-    ['odd-name-reply', 'download-failed']
+    [fakeSsclReplyFaults.oddName, 'download-failed']
   ])(
     'with the %s fault, sends a reply NRF rejects as %s',
     async (fault, status) => {
@@ -181,7 +177,9 @@ describe('fake SSCL service over SFTP', { timeout: 30000 }, () => {
   })
 
   it('clears the pull folder of replies NRF will never take, whatever their names', async () => {
-    const service = createService({ fault: 'odd-name-reply' })
+    const service = createService({
+      fault: fakeSsclReplyFaults.oddName
+    })
     const sent = await service.sendStartupReply()
 
     const removed = await service.clearPullFolder()
@@ -198,7 +196,7 @@ describe('fake SSCL service over SFTP', { timeout: 30000 }, () => {
       filename: invoice.filename.replace('05.dat', '06.dat'),
       data: invoice.data
     })
-    service.setFault('odd-name-reply')
+    service.setFault(fakeSsclReplyFaults.oddName)
     let calls = 0
     const original = SftpClient.prototype.put
     const put = vi

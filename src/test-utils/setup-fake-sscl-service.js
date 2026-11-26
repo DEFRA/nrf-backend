@@ -1,10 +1,15 @@
 import { createFakeSsclService } from './fake-sscl-service.js'
 import { fakeSsclKeysFor } from './fake-sscl.js'
 import { generatePgpTestKeys } from './pgp-test-keys.js'
-import { collectPulledFiles, ssclTestLimits } from './sscl-test-helpers.js'
+import {
+  collectPulledFiles,
+  nrfPgpKeysFor,
+  ssclTestLimits
+} from './sscl-test-helpers.js'
 import { fakeSsclReplyTime } from './fixtures/sscl.js'
 import {
   clearSftpTestFolders,
+  namesInSftpTestFolder,
   sftpTestHookTimeoutMs,
   sftpTestConnection,
   sftpTestUsers
@@ -34,12 +39,7 @@ export const setupFakeSsclService = ({ folders }) => {
     }
     client = createSsclClient({
       transport: createSftpTransport(sftp),
-      keys: {
-        nrfPrivateKey: keys.nrf.privateKey,
-        nrfPassphrase: keys.nrf.passphrase,
-        ssclEncryptionPublicKey: keys.ssclEncryption.publicKey,
-        ssclSigningPublicKey: keys.ssclSigning.publicKey
-      },
+      keys: nrfPgpKeysFor(keys),
       limits: ssclTestLimits
     })
   })
@@ -65,6 +65,12 @@ export const setupFakeSsclService = ({ folders }) => {
         now: () => fakeSsclReplyTime,
         ...overrides
       }),
+
+    /**
+     * The names of the files in one of the test folders.
+     * @param {import('./sftp-test-server.js').SftpTestDirection} direction
+     */
+    namesIn: (direction) => namesInSftpTestFolder({ direction, folders }),
 
     /** Pulls with NRF's client and returns each file's name and status. */
     pullStatuses: async () =>
