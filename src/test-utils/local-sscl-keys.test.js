@@ -1,20 +1,9 @@
+import { parseEnv } from 'node:util'
 import ssh2 from 'ssh2'
 
 import { generateLocalSsclKeys } from './local-sscl-keys.js'
+import { fromBase64 } from './sscl-test-helpers.js'
 import { decryptAndVerify, encryptAndSign } from '../common/helpers/sscl/pgp.js'
-
-const parseEnv = (text) =>
-  Object.fromEntries(
-    text
-      .trim()
-      .split('\n')
-      .map((line) => {
-        const at = line.indexOf('=')
-        return [line.slice(0, at), line.slice(at + 1)]
-      })
-  )
-
-const fromBase64 = (value) => Buffer.from(value, 'base64').toString()
 const maxDecompressedBytes = 1024
 
 describe('generateLocalSsclKeys', { timeout: 20000 }, () => {
