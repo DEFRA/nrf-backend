@@ -37,16 +37,8 @@ const assertKnownFault = (fault) => {
 /**
  * @typedef {import('../services/sftp/sftp-client.js').SftpSession} SftpSession
  * @typedef {import('../services/sftp/sftp-client.js').SftpFile} SftpFile
- */
-
-/**
- * @typedef {{
- *   connection: Omit<import('../services/sftp/sftp-client.js').SftpConnectionSettings, 'username'>,
- *   pushUser: string,
- *   pushFolder: string,
- *   pullUser: string,
- *   pullFolder: string
- * }} FakeSsclSftpSettings
+ * @typedef {import('../services/sftp/sftp-transport.js').SsclFile} SsclFile
+ * @typedef {import('../services/sftp/sftp-transport.js').SftpTransportSettings} SftpTransportSettings
  */
 
 /**
@@ -71,7 +63,7 @@ const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms))
  * rules, takes it out of the push folder as MOVEit does, and puts a reply in
  * the pull folder.
  * @param {{
- *   sftp: FakeSsclSftpSettings,
+ *   sftp: SftpTransportSettings,
  *   keys: import('./fake-sscl.js').FakeSsclKeys,
  *   maxFileBytes: number,
  *   fault?: string,
@@ -132,7 +124,7 @@ export function createFakeSsclService({
   }
 
   /**
-   * @param {{ filename: string, data: Buffer }} reply
+   * @param {SsclFile} reply
    */
   const putReply = (reply) =>
     currentFault === fakeSsclReplyFaults.oddName
