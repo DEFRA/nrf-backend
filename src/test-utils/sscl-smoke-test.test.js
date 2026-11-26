@@ -3,42 +3,27 @@ import { http, HttpResponse } from 'msw'
 import { runSsclSmokeTest } from './sscl-smoke-test.js'
 import { setupMswServer } from './setup-msw-server.js'
 import {
-  fakeSsclReceivedWithReply,
+  ssclSmokeTestParams as params,
+  stubSsclSmokeTestServices
+} from './sscl-smoke-test-stubs.js'
+import {
   fakeSsclReplyFilename as replyFilename,
   ssclTestExchangeResponse as exchange,
   ssclTestInvoiceFilename as pushed
 } from './fixtures/sscl.js'
 
-const backendUrl = 'http://backend.test'
-const fakeSsclUrl = 'http://fake-sscl.test'
-const apiKey = 'smoke-test-key'
-const params = { backendUrl, fakeSsclUrl, apiKey, pollMs: 1, timeoutMs: 50 }
+const { backendUrl, fakeSsclUrl } = params
 
 const received = [replyFilename, 'received']
 
 describe('runSsclSmokeTest', () => {
   const mswServer = setupMswServer()
 
-  const stub = ({
-    exchanges,
-    fakeSsclRecords = fakeSsclReceivedWithReply,
-    fault = null
-  }) => {
-    const queue = [...exchanges]
-    mswServer.use(
-      http.get(`${fakeSsclUrl}/fault`, () => HttpResponse.json({ fault })),
-      http.post(`${backendUrl}/sftp/test-file`, ({ request }) => {
-        expect(request.headers.get('x-api-key')).toBe(apiKey)
-        return HttpResponse.json(queue.shift())
-      }),
-      http.get(`${fakeSsclUrl}/received`, () =>
-        HttpResponse.json(fakeSsclRecords)
-      )
-    )
-  }
-
   it('passes when the reply to the first push is pulled and removed on the next exchange', async () => {
-    stub({ exchanges: [exchange(), exchange({ pulled: [received] })] })
+    stubSsclSmokeTestServices({
+      mswServer,
+      exchanges: [exchange(), exchange({ pulled: [received] })]
+    })
     const log = vi.fn()
 
     const result = await runSsclSmokeTest({ ...params, log })
@@ -48,7 +33,10 @@ describe('runSsclSmokeTest', () => {
   })
 
   it('passes when the first exchange pulls the reply to its own push', async () => {
-    stub({ exchanges: [exchange({ pulled: [received] }), exchange()] })
+    stubSsclSmokeTestServices({
+      mswServer,
+      exchanges: [exchange({ pulled: [received] }), exchange()]
+    })
 
     expect(await runSsclSmokeTest(params)).toEqual({
       pushed,
@@ -57,7 +45,8 @@ describe('runSsclSmokeTest', () => {
   })
 
   it('passes when a pulled file was gone before it could be pulled', async () => {
-    stub({
+    stubSsclSmokeTestServices({
+      mswServer,
       exchanges: [
         exchange(),
         exchange({ pulled: [received, ['other.txt.pgp', 'gone']] })
@@ -71,7 +60,8 @@ describe('runSsclSmokeTest', () => {
   })
 
   it('fails when the exchange fails, even if the reply was pulled', async () => {
-    stub({
+    stubSsclSmokeTestServices({
+      mswServer,
       exchanges: [exchange({ ok: false, pulled: [received] }), exchange()]
     })
 
@@ -81,7 +71,8 @@ describe('runSsclSmokeTest', () => {
   })
 
   it('fails with the fake SSCL’s problems when it rejects the file', async () => {
-    stub({
+    stubSsclSmokeTestServices({
+      mswServer,
       exchanges: [exchange()],
       fakeSsclRecords: [
         { filename: pushed, accepted: false, problems: ['File is empty'] }
@@ -94,7 +85,8 @@ describe('runSsclSmokeTest', () => {
   })
 
   it('fails when the fake SSCL never replies', async () => {
-    stub({
+    stubSsclSmokeTestServices({
+      mswServer,
       exchanges: [exchange()],
       fakeSsclRecords: [{ filename: pushed, accepted: true, problems: [] }]
     })
@@ -106,7 +98,11 @@ describe('runSsclSmokeTest', () => {
 
   it('fails before sending anything when a fault is set on the fake SSCL', async () => {
     const backendCalled = vi.fn()
-    stub({ exchanges: [exchange()], fault: 'no-reply' })
+    stubSsclSmokeTestServices({
+      mswServer,
+      exchanges: [exchange()],
+      fault: 'no-reply'
+    })
     mswServer.use(
       http.post(`${backendUrl}/sftp/test-file`, () => {
         backendCalled()
@@ -121,7 +117,8 @@ describe('runSsclSmokeTest', () => {
   })
 
   it('fails when the reply the fake SSCL sent was gone rather than received', async () => {
-    stub({
+    stubSsclSmokeTestServices({
+      mswServer,
       exchanges: [exchange(), exchange({ pulled: [[replyFilename, 'gone']] })]
     })
 
@@ -131,13 +128,8 @@ describe('runSsclSmokeTest', () => {
   })
 
   it('fails when the fake SSCL returns an error status', async () => {
+    stubSsclSmokeTestServices({ mswServer, exchanges: [exchange()] })
     mswServer.use(
-      http.get(`${fakeSsclUrl}/fault`, () =>
-        HttpResponse.json({ fault: null })
-      ),
-      http.post(`${backendUrl}/sftp/test-file`, () =>
-        HttpResponse.json(exchange())
-      ),
       http.get(
         `${fakeSsclUrl}/received`,
         () => new HttpResponse(null, { status: 500 })
@@ -150,7 +142,10 @@ describe('runSsclSmokeTest', () => {
   })
 
   it('fails when the backend does not pull the reply', async () => {
-    stub({ exchanges: [exchange(), exchange()] })
+    stubSsclSmokeTestServices({
+      mswServer,
+      exchanges: [exchange(), exchange()]
+    })
 
     await expect(runSsclSmokeTest(params)).rejects.toThrow(
       `did not pull ${replyFilename}`
@@ -158,7 +153,8 @@ describe('runSsclSmokeTest', () => {
   })
 
   it('fails when a pulled file was not received and removed', async () => {
-    stub({
+    stubSsclSmokeTestServices({
+      mswServer,
       exchanges: [
         exchange(),
         exchange({ pulled: [received, ['other.txt.pgp', 'not-deleted']] })
@@ -171,7 +167,8 @@ describe('runSsclSmokeTest', () => {
   })
 
   it('fails when the pushed file is still in the push folder', async () => {
-    stub({
+    stubSsclSmokeTestServices({
+      mswServer,
       exchanges: [
         exchange(),
         exchange({ pushFolder: [pushed], pulled: [received] })
@@ -184,7 +181,11 @@ describe('runSsclSmokeTest', () => {
   })
 
   it('fails when the backend reports the exchange failed', async () => {
-    stub({ exchanges: [exchange({ ok: false })], fakeSsclRecords: [] })
+    stubSsclSmokeTestServices({
+      mswServer,
+      exchanges: [exchange({ ok: false })],
+      fakeSsclRecords: []
+    })
 
     await expect(runSsclSmokeTest(params)).rejects.toThrow(
       'The test exchange failed'
@@ -192,10 +193,8 @@ describe('runSsclSmokeTest', () => {
   })
 
   it('fails when the backend returns an error status', async () => {
+    stubSsclSmokeTestServices({ mswServer, exchanges: [] })
     mswServer.use(
-      http.get(`${fakeSsclUrl}/fault`, () =>
-        HttpResponse.json({ fault: null })
-      ),
       http.post(
         `${backendUrl}/sftp/test-file`,
         () => new HttpResponse(null, { status: 404 })
