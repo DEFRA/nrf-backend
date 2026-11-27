@@ -4,7 +4,8 @@ import { statusCodes } from '../../common/constants/status-codes.js'
 import { setupTestServer } from '../../test-utils/setup-test-server.js'
 import {
   validEdpsPayload,
-  levyCalculationHistory
+  levyCalculationHistory,
+  underMinimumLevyEdpsPayload
 } from '../../test-utils/fixtures/quotePayloads.js'
 import {
   createQuote,
@@ -56,6 +57,24 @@ describe('Patch quote endpoint', () => {
     })
 
     expect(notifySendEmail).toHaveBeenCalled()
+  })
+
+  it('should email the provisional amount and a £0 inflation-adjusted amount when the levy is under £50', async () => {
+    const { reference } = JSON.parse((await createQuote(getServer())).payload)
+
+    await sendPatchRequest({
+      server: getServer(),
+      reference,
+      payload: underMinimumLevyEdpsPayload
+    })
+
+    const { content } = notifySendEmail.mock.calls[0][2].personalisation
+    expect(content).toContain(
+      '### Provisional nature restoration levy amount: £49.99 (plus VAT)'
+    )
+    expect(content).toContain(
+      '### Inflation-adjusted nature restoration levy amount: £0 (plus VAT)'
+    )
   })
 
   it('should link to the request to use journey in the email, without a token', async () => {
@@ -414,6 +433,9 @@ describe('Patch quote endpoint', () => {
       expect(edps[0].levyGbp).toMatchObject({
         journey: 'quote',
         calculatedAt: '2026-09-14T10:30:15.000Z',
+        amountExcludingVat: '1000.00',
+        amountInflationAdjusted: '1122.00',
+        originalBaseAmount: '26750.00',
         baseChargePerUnit: '2675.00',
         units: 10
       })

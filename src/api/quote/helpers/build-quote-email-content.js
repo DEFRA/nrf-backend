@@ -1,7 +1,6 @@
 import { formatCurrency } from '@defra/nrf-library'
 
 import { fillEmailTemplate } from './fill-email-template.js'
-import { getLevyAmount } from './get-levy-amount.js'
 import { getPlanningTypeDisplay } from './get-planning-type-display.js'
 import {
   QUOTE_EMAIL_SUBJECT,
@@ -16,9 +15,18 @@ import {
  * @typedef {object} QuoteEmailEdp
  * @property {string} edpName
  * @property {object} levyGbp
- * @property {number | string} levyGbp.amountExcludingVat - a number from the PATCH payload, a string from the database (NUMERIC columns)
+ * @property {number | string} levyGbp.baseAmount - the provisional amount, units × base price, before the under £50 rule; a number from the PATCH payload, a string from the database (NUMERIC columns)
  * @property {number | string} levyGbp.amountInflationAdjusted - same
  */
+
+/**
+ * @param {object} params
+ * @param {QuoteEmailEdp[]} params.edps
+ * @param {'baseAmount' | 'amountInflationAdjusted'} params.amount
+ * @returns {number}
+ */
+const sumLevyAmounts = ({ edps, amount }) =>
+  edps.reduce((total, { levyGbp }) => total + Number(levyGbp[amount]), 0)
 
 /**
  * Builds the quote email by filling in its Notify-style template. It is sent
@@ -42,9 +50,6 @@ export const buildQuoteEmailContent = ({
   planningType,
   requestToUseLink
 }) => {
-  const { levyAmountExcludingVat, levyAmountInflationAdjusted } =
-    getLevyAmount(edps)
-
   return {
     subject: QUOTE_EMAIL_SUBJECT,
     content: fillEmailTemplate({
@@ -54,11 +59,12 @@ export const buildQuoteEmailContent = ({
         edpNames: edps.map(({ edpName }) => edpName).join(', '),
         housingUnits,
         planningType: getPlanningTypeDisplay(planningType),
-        levyAmount: formatCurrency(levyAmountExcludingVat, {
-          hideZeroPence: true
-        }),
+        levyAmount: formatCurrency(
+          sumLevyAmounts({ edps, amount: 'baseAmount' }),
+          { hideZeroPence: true }
+        ),
         levyAmountInflationAdjusted: formatCurrency(
-          levyAmountInflationAdjusted,
+          sumLevyAmounts({ edps, amount: 'amountInflationAdjusted' }),
           { hideZeroPence: true }
         ),
         nrfServiceUrl,

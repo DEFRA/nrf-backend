@@ -5,6 +5,7 @@ import {
 } from '../../../test-utils/fixtures/emails.js'
 import { buildQuoteEmailContent } from './build-quote-email-content.js'
 
+const [{ edpName: quoteEdpName }] = validQuoteEmailInput.edps
 const PROVISIONAL_LEVY_HEADING =
   '### Provisional nature restoration levy amount: '
 const INFLATION_ADJUSTED_LEVY_HEADING =
@@ -49,18 +50,13 @@ describe('buildQuoteEmailContent', () => {
     ['1000.00', '1122.50', '£1,000', '£1,122.50']
   ])(
     'shows levy amounts of %s and %s as %s and %s',
-    (
-      amountExcludingVat,
-      amountInflationAdjusted,
-      expectedLevy,
-      expectedAdjusted
-    ) => {
+    (baseAmount, amountInflationAdjusted, expectedLevy, expectedAdjusted) => {
       const { content } = buildQuoteEmailContent({
         ...validQuoteEmailInput,
         edps: [
           edpWithLevy({
-            edpName: 'Norfolk Fens east',
-            amountExcludingVat,
+            edpName: quoteEdpName,
+            baseAmount,
             amountInflationAdjusted
           })
         ]
@@ -75,13 +71,30 @@ describe('buildQuoteEmailContent', () => {
     }
   )
 
+  it('shows the provisional amount rather than the £0 charged when the levy is under £50', () => {
+    const { content } = buildQuoteEmailContent({
+      ...validQuoteEmailInput,
+      edps: [
+        edpWithLevy({
+          edpName: quoteEdpName,
+          amountExcludingVat: 0,
+          baseAmount: 49.99,
+          amountInflationAdjusted: 0
+        })
+      ]
+    })
+
+    expect(content).toContain(`${PROVISIONAL_LEVY_HEADING}£49.99 (plus VAT)`)
+    expect(content).toContain(`${INFLATION_ADJUSTED_LEVY_HEADING}£0 (plus VAT)`)
+  })
+
   it('names every EDP the development is planned in', () => {
     const { content } = buildQuoteEmailContent({
       ...validQuoteEmailInput,
       edps: ['One', 'Two'].map((edpName) =>
         edpWithLevy({
           edpName,
-          amountExcludingVat: 1100,
+          baseAmount: 1100,
           amountInflationAdjusted: 1122
         })
       )

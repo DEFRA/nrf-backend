@@ -4,15 +4,11 @@ const NRL_REFERENCE = 'NRL-000042'
 const SERVICE_URL = 'http://localhost:3000'
 
 /**
- * @param {{ edpName: string, amountExcludingVat: number, amountInflationAdjusted: number }} params
+ * @param {{ edpName: string, baseAmount: number | string, amountInflationAdjusted: number | string, amountExcludingVat?: number }} params
  */
-export const edpWithLevy = ({
+export const edpWithLevy = ({ edpName, ...levyGbp }) => ({
   edpName,
-  amountExcludingVat,
-  amountInflationAdjusted
-}) => ({
-  edpName,
-  levyGbp: { amountExcludingVat, amountInflationAdjusted }
+  levyGbp
 })
 
 export const validQuoteEmailInput = {
@@ -54,7 +50,7 @@ You told us the relevant development\u00A0is planned to have:
 
 Your relevant development is planned in Norfolk Fens east.
 
-### Provisional nature restoration levy amount: £1,100 (plus VAT)
+### Provisional nature restoration levy amount: £1,000 (plus VAT)
 
 The amount is calculated from the charging schedule in the relevant EDP.
 

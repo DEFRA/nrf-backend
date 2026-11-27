@@ -47,11 +47,26 @@ export const validEdpsPayload = {
         }
       ],
       levyGbp: {
-        amountExcludingVat: 1100,
+        amountExcludingVat: 1000,
         amountInflationAdjusted: 1122,
         baseAmount: 1000,
         modelVersion: 1,
         ...levyCalculationHistory
+      }
+    }
+  ]
+}
+
+// The impact assessor charges £0 under £50 but still sends the provisional amount
+export const underMinimumLevyEdpsPayload = {
+  edps: [
+    {
+      ...validEdpsPayload.edps[0],
+      levyGbp: {
+        ...validEdpsPayload.edps[0].levyGbp,
+        amountExcludingVat: 0,
+        amountInflationAdjusted: 0,
+        baseAmount: 49.99
       }
     }
   ]
