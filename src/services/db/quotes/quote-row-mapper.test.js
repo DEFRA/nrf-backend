@@ -277,6 +277,28 @@ describe('mapQuoteRows', () => {
       edpName: 'Second EDP'
     })
   })
+
+  it('sums the levy amounts across every EDP', () => {
+    const rows = [
+      {
+        ...baseRow,
+        edp_id: 'EDP-001',
+        levy_provisional_amount: '999.99',
+        levy_inflation_adjusted: '1020.49'
+      },
+      {
+        ...baseRow,
+        edp_id: 'EDP-002',
+        levy_provisional_amount: '500.01',
+        levy_inflation_adjusted: '510.51'
+      }
+    ]
+
+    expect(mapQuoteRows(rows).levyGbp).toEqual({
+      levyAmountExcludingVat: 1500,
+      levyAmountInflationAdjusted: 1531
+    })
+  })
 })
 
 describe('mapQuoteRows levy calculation history', () => {
