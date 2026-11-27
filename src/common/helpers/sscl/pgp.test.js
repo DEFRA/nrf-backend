@@ -6,7 +6,9 @@ import {
   encryptAndSign,
   pgpKeyFingerprint
 } from './pgp.js'
+import { pgpTestErrors } from '../../../test-utils/fixtures/sscl.js'
 import { generatePgpTestKeys } from '../../../test-utils/pgp-test-keys.js'
+import { compressedOnlyMessage } from '../../../test-utils/pgp-test-messages.js'
 
 const plaintextContent = 'NRF test file\n'
 const plaintext = Buffer.from(plaintextContent)
@@ -89,6 +91,17 @@ describe('pgp', () => {
     )
   })
 
+  it('rejects a file compressed outside the encryption that decompresses to more than the limit', async () => {
+    const bomb = await compressedOnlyMessage(
+      Buffer.alloc(maxDecompressedBytes * 2)
+    )
+
+    expect(bomb.length).toBeLessThan(maxDecompressedBytes)
+    await expect(readAsSscl(bomb)).rejects.toThrow(
+      /Maximum decompressed message size exceeded/
+    )
+  })
+
   it('rejects a file signed by someone other than the expected signer', async () => {
     const encrypted = await encryptAndSign({
       data: plaintext,
@@ -98,7 +111,7 @@ describe('pgp', () => {
     })
 
     await expect(readAsSscl(encrypted)).rejects.toThrow(
-      /Could not find signing key/
+      pgpTestErrors.unknownSigner
     )
   })
 
@@ -112,7 +125,7 @@ describe('pgp', () => {
     })
 
     await expect(readAsSscl(Buffer.from(unsigned))).rejects.toThrow(
-      'Message is not signed'
+      pgpTestErrors.notSigned
     )
   })
 
