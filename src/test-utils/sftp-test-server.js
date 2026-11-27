@@ -42,6 +42,12 @@ export const sftpRouteTestFolders = {
   pull: '/Interfaces/DEF/RouteTest/NRLOut'
 }
 
+/** Separate folders for the fake SSCL service tests. */
+export const sftpFakeSsclTestFolders = {
+  push: '/Interfaces/DEF/FakeSsclTest/NRLIn',
+  pull: '/Interfaces/DEF/FakeSsclTest/NRLOut'
+}
+
 /** @type {{ push: 'push', pull: 'pull' }} */
 export const sftpTestDirections = { push: 'push', pull: 'pull' }
 
