@@ -75,7 +75,7 @@ const config = convict({
     env: 'FRONTEND_BASE_URL'
   },
   cdpEnvironment: {
-    doc: 'The CDP environment the app is running in. With the addition of "local" for local development',
+    doc: 'The CDP environment the app is running in. With the addition of "local" for local development. Not set means unknown, which the SSCL test route refuses to run in',
     format: [
       'local',
       'infra-dev',
@@ -86,7 +86,8 @@ const config = convict({
       'ext-test',
       'prod'
     ],
-    default: 'local',
+    default: isTest ? 'local' : null,
+    nullable: true,
     env: 'ENVIRONMENT'
   },
   log: {

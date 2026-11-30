@@ -231,6 +231,14 @@ describe('getSsclClient', () => {
     }
   })
 
+  it('refuses to build the client when the test route is on and ENVIRONMENT is not set', async () => {
+    loadUsableMoveitTestConfig({ keys })
+    config.set(testEnabledKey, true)
+    config.set(environmentSetting, null)
+
+    await expect(getSsclClient()).rejects.toThrow('ENVIRONMENT is not set')
+  })
+
   it('refuses to build the client in prod when the test route is on', async () => {
     loadUsableMoveitTestConfig({ keys })
     config.set(testEnabledKey, true)
@@ -316,6 +324,14 @@ describe('getSsclClient', () => {
 
 describe('assertSsclConfig', () => {
   const junk = toBase64('not a key at all')
+
+  it('fails at startup when the test route is on and ENVIRONMENT is not set', async () => {
+    loadUsableMoveitTestConfig({ keys })
+    config.set(testEnabledKey, true)
+    config.set(environmentSetting, null)
+
+    await expect(assertSsclConfig()).rejects.toThrow('ENVIRONMENT is not set')
+  })
 
   it('fails at startup when the test route is on in prod', async () => {
     loadUsableMoveitTestConfig({ keys })
