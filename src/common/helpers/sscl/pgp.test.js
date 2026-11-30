@@ -202,4 +202,46 @@ describe('pgp', () => {
       isPrivate: false
     })
   })
+
+  it('says a key made now can sign and encrypt', async () => {
+    await expect(pgpKeyDetails(keys.nrf.publicKey)).resolves.toMatchObject({
+      canSign: true,
+      canEncrypt: true
+    })
+  })
+
+  it('says an expired key can neither sign nor encrypt', async () => {
+    const twoDaysAgo = new Date(Date.now() - 2 * 24 * 60 * 60 * 1000)
+    const { publicKey } = await openpgp.generateKey({
+      type: 'ecc',
+      curve: 'curve25519Legacy',
+      userIDs: [{ name: 'Expired' }],
+      date: twoDaysAgo,
+      keyExpirationTime: 60 * 60,
+      format: 'armored'
+    })
+
+    await expect(pgpKeyDetails(publicKey)).resolves.toMatchObject({
+      canSign: false,
+      canEncrypt: false
+    })
+  })
+
+  it('says a revoked key can neither sign nor encrypt', async () => {
+    const { privateKey } = await openpgp.generateKey({
+      type: 'ecc',
+      curve: 'curve25519Legacy',
+      userIDs: [{ name: 'Revoked' }],
+      format: 'object'
+    })
+    const { publicKey } = await openpgp.revokeKey({
+      key: privateKey,
+      format: 'armored'
+    })
+
+    await expect(pgpKeyDetails(publicKey)).resolves.toMatchObject({
+      canSign: false,
+      canEncrypt: false
+    })
+  })
 })

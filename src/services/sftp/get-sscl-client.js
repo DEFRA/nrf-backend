@@ -131,21 +131,31 @@ const readSshPrivateKey = (privateKey) => {
 
 /**
  * The fingerprint of a PGP key from config, refusing a public key where a
- * private key belongs and a private key where a public key belongs.
- * @param {{ key: string, armoredKey: string, isPrivate: boolean }} params
+ * private key belongs, a private key where a public key belongs, and a key
+ * that cannot do its job now because it is expired, revoked or not meant for
+ * that use.
+ * @param {{ key: string, armoredKey: string, isPrivate: boolean, use: 'sign' | 'encrypt' }} params
  */
-const readPgpKeyFingerprint = ({ key, armoredKey, isPrivate }) =>
-  parseConfigValue({
+const readPgpKeyFingerprint = async ({ key, armoredKey, isPrivate, use }) => {
+  const details = await parseConfigValue({
     key,
     what: isPrivate ? 'PGP private key' : 'PGP public key',
-    parse: async function readFingerprint() {
-      const details = await pgpKeyDetails(armoredKey)
-      if (details.isPrivate !== isPrivate) {
+    parse: async function readDetails() {
+      const found = await pgpKeyDetails(armoredKey)
+      if (found.isPrivate !== isPrivate) {
         throw new Error('wrong kind of PGP key')
       }
-      return details.fingerprint
+      return found
     }
   })
+  const usable = use === 'sign' ? details.canSign : details.canEncrypt
+  if (!usable) {
+    throw new Error(
+      `${key} is a PGP key that cannot ${use} now: it is expired, revoked or not meant for that`
+    )
+  }
+  return details.fingerprint
+}
 
 /**
  * Checks each PGP key in config is the kind it should be, in config order,
@@ -158,17 +168,20 @@ const assertPgpKeysUsable = async (keys) => {
   const nrf = await readPgpKeyFingerprint({
     key: configKeys.nrfPrivateKey,
     armoredKey: keys.nrfPrivateKey,
-    isPrivate: true
+    isPrivate: true,
+    use: 'sign'
   })
   const encryption = await readPgpKeyFingerprint({
     key: configKeys.ssclEncryptionKey,
     armoredKey: keys.ssclEncryptionPublicKey,
-    isPrivate: false
+    isPrivate: false,
+    use: 'encrypt'
   })
   const signing = await readPgpKeyFingerprint({
     key: configKeys.ssclSigningKey,
     armoredKey: keys.ssclSigningPublicKey,
-    isPrivate: false
+    isPrivate: false,
+    use: 'sign'
   })
   if (nrf === encryption || nrf === signing) {
     throw new Error("SSCL's PGP public keys must not be NRF's own key")

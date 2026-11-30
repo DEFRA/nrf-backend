@@ -1,3 +1,5 @@
+import * as openpgp from 'openpgp'
+
 import { config } from '../../config.js'
 import {
   assertSsclConfig,
@@ -412,6 +414,59 @@ describe('assertSsclConfig', () => {
       await expect(failure).rejects.not.toThrow('PRIVATE KEY')
     }
   )
+
+  describe('a PGP key that has stopped working', () => {
+    const oneHour = 60 * 60
+    const twoDays = 2 * 24 * oneHour * 1000
+
+    const generateKeys = async ({ revoked }) => {
+      const generated = await openpgp.generateKey({
+        type: 'ecc',
+        curve: 'curve25519Legacy',
+        userIDs: [{ name: 'Stopped' }],
+        date: new Date(Date.now() - twoDays),
+        keyExpirationTime: revoked ? 0 : oneHour,
+        format: 'object'
+      })
+      if (!revoked) {
+        return {
+          privateKey: generated.privateKey.armor(),
+          publicKey: generated.publicKey.armor()
+        }
+      }
+      return openpgp.revokeKey({
+        key: generated.privateKey,
+        format: 'armored'
+      })
+    }
+
+    it.each([
+      ['expired', false],
+      ['revoked', true]
+    ])(
+      'fails at startup when a key is %s, saying what it can no longer do',
+      async (_state, revoked) => {
+        const stopped = await generateKeys({ revoked })
+        const cannotSign = [
+          [nrfPrivateKeySetting, stopped.privateKey, 'sign'],
+          [encryptionKeySetting, stopped.publicKey, 'encrypt'],
+          [signingKeySetting, stopped.publicKey, 'sign']
+        ]
+        for (const [key, armoredKey, use] of cannotSign) {
+          loadUsableMoveitTestConfig({ keys })
+          config.set(testEnabledKey, true)
+          config.set(key, toBase64(armoredKey))
+
+          const failure = assertSsclConfig()
+
+          await expect(failure).rejects.toThrow(
+            `${key} is a PGP key that cannot ${use} now`
+          )
+          await expect(failure).rejects.not.toThrow(armoredKey)
+        }
+      }
+    )
+  })
 
   it('names the first PGP key in config order when more than one cannot be read', async () => {
     loadUsableMoveitTestConfig({ keys })
