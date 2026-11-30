@@ -1,4 +1,4 @@
-import { getLevyAmount } from '../../../api/quote/helpers/get-levy-amount.js'
+import { sumEdpLevyAmount } from '../../../common/helpers/sum-edp-levy-amount.js'
 import { buildNotifyStatusUrl } from '../../../common/helpers/notify-status-url.js'
 import { QUOTE_EMAIL_TYPES } from '../../../common/constants/email-type.js'
 
@@ -174,6 +174,21 @@ const mapEmailNotification = (n) => ({
 })
 
 /**
+ * @param {MappedEdp[]} edps
+ * @returns {{ levyAmountExcludingVat: number, levyAmountInflationAdjusted: number }}
+ */
+const sumEdpLevies = (edps) => ({
+  levyAmountExcludingVat: sumEdpLevyAmount({
+    edps,
+    amount: 'amountExcludingVat'
+  }),
+  levyAmountInflationAdjusted: sumEdpLevyAmount({
+    edps,
+    amount: 'amountInflationAdjusted'
+  })
+})
+
+/**
  * @param {object[]} rows - raw DB rows for a single quote (multiple rows due to EDP join)
  * @returns {MappedQuote|null}
  */
@@ -227,6 +242,6 @@ export const mapQuoteRows = (rows) => {
     ),
     disableAnalyticsAudit: row.disable_analytics_audit ?? false,
     edps,
-    levyGbp: edps.length ? getLevyAmount(edps) : null
+    levyGbp: edps.length ? sumEdpLevies(edps) : null
   }
 }
