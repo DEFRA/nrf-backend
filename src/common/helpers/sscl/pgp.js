@@ -19,12 +19,31 @@ export async function assertPgpPrivateKeyUnlocks({ privateKey, passphrase }) {
 }
 
 /**
- * The fingerprint of an ASCII-armoured public or private key.
- * @param {string} armoredKey
+ * Whether the key has a subkey or primary key that can do the job now, which
+ * it cannot if it is expired, revoked or not meant for that use.
+ * @param {() => Promise<unknown>} findKey
  */
-export async function pgpKeyFingerprint(armoredKey) {
+const canFindKey = (findKey) =>
+  findKey().then(
+    () => true,
+    () => false
+  )
+
+/**
+ * The fingerprint of an ASCII-armoured public or private key, whether it is a
+ * private key, and whether it can sign or encrypt now (not expired or
+ * revoked, and meant for that use).
+ * @param {string} armoredKey
+ * @returns {Promise<{ fingerprint: string, isPrivate: boolean, canSign: boolean, canEncrypt: boolean }>}
+ */
+export async function pgpKeyDetails(armoredKey) {
   const key = await openpgp.readKey({ armoredKey })
-  return key.getFingerprint()
+  return {
+    fingerprint: key.getFingerprint(),
+    isPrivate: key.isPrivate(),
+    canSign: await canFindKey(() => key.getSigningKey()),
+    canEncrypt: await canFindKey(() => key.getEncryptionKey())
+  }
 }
 
 /**
