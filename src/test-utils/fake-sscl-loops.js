@@ -7,7 +7,7 @@ const logger = createLogger()
  * pushed files at each interval. Neither waits for the other, so a slow
  * startup reply doesn't hold up taking files.
  * @param {{
- *   service: Pick<import('./fake-sscl-server.js').FakeSsclService, 'sendStartupReply' | 'processPushFolder'>,
+ *   service: Pick<import('./fake-sscl-service.js').FakeSsclService, 'sendStartupReply' | 'processPushFolder'>,
  *   pollMs?: number,
  *   startupRetryMs?: number
  * }} params
@@ -22,7 +22,9 @@ export function startFakeSsclLoops({
       const filename = await service.sendStartupReply()
       logger.info(
         { fakeSscl: { filename } },
-        'Fake SSCL sent its startup reply'
+        filename
+          ? 'Fake SSCL sent its startup reply'
+          : 'Fake SSCL sent no startup reply, because of its no-reply fault'
       )
     } catch (error) {
       logger.error(error, 'Fake SSCL could not send its startup reply')

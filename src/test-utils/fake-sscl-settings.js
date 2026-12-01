@@ -8,7 +8,7 @@ const maxFileBytes = 20 * 1024 * 1024
  * The fake SSCL service's settings from the environment: the keys from the
  * env file the sscl-keys service writes, the rest from the compose service.
  * @param {NodeJS.ProcessEnv} env
- * @returns {Parameters<typeof import('./fake-sscl-service.js').createFakeSsclService>[0]}
+ * @returns {import('./fake-sscl-service.js').FakeSsclServiceParams}
  */
 export function fakeSsclSettingsFrom(env) {
   /**

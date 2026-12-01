@@ -1,5 +1,6 @@
 import { parseEnv } from 'node:util'
 
+import { config } from '../config.js'
 import { fakeSsclSettingsFrom } from './fake-sscl-settings.js'
 import { fakeSsclComposeEnv } from './fixtures/sscl.js'
 import { generateLocalSsclKeys } from './local-sscl-keys.js'
@@ -40,7 +41,9 @@ describe('fakeSsclSettingsFrom', () => {
   })
 
   it('has the backend’s default size limit, so an oversized reply is over it', () => {
-    expect(fakeSsclSettingsFrom(env).maxFileBytes).toBe(20971520)
+    expect(fakeSsclSettingsFrom(env).maxFileBytes).toBe(
+      config.default('sscl.maxFileBytes')
+    )
   })
 
   it.each([
