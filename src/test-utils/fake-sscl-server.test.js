@@ -21,11 +21,10 @@ describe('createFakeSsclServer', () => {
   let server
 
   /**
-   * @param {string} method
-   * @param {string} url
+   * @param {{ method: string, url: string }} request
    */
-  const send = async (method, url) => {
-    const { statusCode, result } = await server.inject({ method, url })
+  const send = async (request) => {
+    const { statusCode, result } = await server.inject(request)
     return { statusCode, result }
   }
 
@@ -37,25 +36,27 @@ describe('createFakeSsclServer', () => {
   it('lists what NRF has pushed', async () => {
     vi.spyOn(service, 'records').mockReturnValue([fakeSsclInvoiceRecord])
 
-    expect(await send('GET', '/received')).toEqual({
+    expect(await send({ method: 'GET', url: '/received' })).toEqual({
       statusCode: 200,
       result: [fakeSsclInvoiceRecord]
     })
   })
 
   it('shows no fault to start with', async () => {
-    expect(await send('GET', '/fault')).toEqual({
+    expect(await send({ method: 'GET', url: '/fault' })).toEqual({
       statusCode: 200,
       result: { fault: null }
     })
   })
 
   it.each(faults)('sets the %s fault', async (fault) => {
-    expect(await send('PUT', `/fault?fault=${fault}`)).toEqual({
-      statusCode: 200,
-      result: { fault }
-    })
-    expect(await send('GET', '/fault')).toEqual({
+    expect(await send({ method: 'PUT', url: `/fault?fault=${fault}` })).toEqual(
+      {
+        statusCode: 200,
+        result: { fault }
+      }
+    )
+    expect(await send({ method: 'GET', url: '/fault' })).toEqual({
       statusCode: 200,
       result: { fault }
     })
@@ -64,26 +65,28 @@ describe('createFakeSsclServer', () => {
   it.each(['/fault', '/fault?fault='])(
     'clears the fault on PUT %s',
     async (url) => {
-      await send('PUT', '/fault?fault=no-reply')
+      await send({ method: 'PUT', url: '/fault?fault=no-reply' })
 
-      expect(await send('PUT', url)).toEqual({
+      expect(await send({ method: 'PUT', url })).toEqual({
         statusCode: 200,
         result: { fault: null }
       })
-      expect((await send('GET', '/fault')).result).toEqual({ fault: null })
+      expect((await send({ method: 'GET', url: '/fault' })).result).toEqual({
+        fault: null
+      })
     }
   )
 
   it.each(['fault=on-fire', 'falut=no-reply'])(
     'refuses PUT /fault?%s, lists the faults and leaves the fault as it was',
     async (query) => {
-      await send('PUT', '/fault?fault=no-reply')
+      await send({ method: 'PUT', url: '/fault?fault=no-reply' })
 
-      expect(await send('PUT', `/fault?${query}`)).toEqual({
+      expect(await send({ method: 'PUT', url: `/fault?${query}` })).toEqual({
         statusCode: 400,
         result: { faults }
       })
-      expect((await send('GET', '/fault')).result).toEqual({
+      expect((await send({ method: 'GET', url: '/fault' })).result).toEqual({
         fault: 'no-reply'
       })
     }
@@ -93,7 +96,7 @@ describe('createFakeSsclServer', () => {
     const removed = ['reply.txt.pgp']
     vi.spyOn(service, 'clearPullFolder').mockResolvedValue(removed)
 
-    expect(await send('DELETE', '/pull-folder')).toEqual({
+    expect(await send({ method: 'DELETE', url: '/pull-folder' })).toEqual({
       statusCode: 200,
       result: { removed }
     })
@@ -103,7 +106,9 @@ describe('createFakeSsclServer', () => {
     const error = new Error('no connection')
     vi.spyOn(service, 'clearPullFolder').mockRejectedValue(error)
 
-    expect((await send('DELETE', '/pull-folder')).statusCode).toBe(500)
+    expect(
+      (await send({ method: 'DELETE', url: '/pull-folder' })).statusCode
+    ).toBe(500)
     expect(mockLogger.error).toHaveBeenCalledWith(
       error,
       'Fake SSCL could not clear the pull folder'

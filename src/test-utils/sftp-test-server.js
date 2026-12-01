@@ -1,10 +1,8 @@
-import SftpClient from 'ssh2-sftp-client'
-
 import { config } from '../config.js'
-import { createHostVerifier } from '../common/helpers/sscl/host-key.js'
 import { resetSsclClient } from '../services/sftp/get-sscl-client.js'
 import { withSftpSession } from '../services/sftp/sftp-client.js'
 import { toBase64 } from './base64.js'
+import { withPlainSftpClient } from './plain-sftp-client.js'
 import { readSftpTestKey, sftpTestKeyFiles } from './sftp-test-keys.js'
 import { pgpConfigFor } from './sscl-test-helpers.js'
 
@@ -113,38 +111,25 @@ export const asSftpTestUser = ({ direction, work, ...overrides }) =>
 /**
  * @param {{ direction: SftpTestDirection, folders: SftpContainerFolders }} params
  */
-const clearSftpTestFolder = async ({ direction, folders }) => {
-  const { host, port, privateKey, hostKey, timeoutMs } = sftpTestConnection()
-  const client = new SftpClient()
-  // The library closes a connection that fails to open, so only an open
-  // one needs ending
-  await client.connect({
-    host,
-    port,
-    username: sftpTestUsers[direction],
-    privateKey,
-    hostVerifier: createHostVerifier(hostKey),
-    readyTimeout: timeoutMs
-  })
-  try {
-    const folder = folders[direction]
-    const files = (await client.list(folder)).filter(
-      (entry) => entry.type === '-'
-    )
-    for (const file of files) {
-      await client.delete(`${folder}/${file.name}`)
+const clearSftpTestFolder = ({ direction, folders }) =>
+  withPlainSftpClient({
+    settings: sftpTestSettings({ username: sftpTestUsers[direction] }),
+    work: async (client) => {
+      const folder = folders[direction]
+      const files = (await client.list(folder)).filter(
+        (entry) => entry.type === '-'
+      )
+      for (const file of files) {
+        await client.delete(`${folder}/${file.name}`)
+      }
     }
-  } finally {
-    await client.end()
-  }
-}
+  })
 
 /**
  * Empties the push and pull folders on the local SFTP server, so files left by
- * earlier runs don't build up. Uses the plain SFTP library rather than an SFTP
- * session, which refuses unsafe names such as the fake SSCL's reply with
- * spaces in its name. Clears both at once, as each needs its own SSH
- * connection, which is slow where the SFTP image runs emulated.
+ * earlier runs don't build up. Removes files with unsafe names too. Clears
+ * both at once, as each needs its own SSH connection, which is slow where the
+ * SFTP image runs emulated.
  * @param {SftpContainerFoldersParam} [params]
  */
 export const clearSftpTestFolders = async ({

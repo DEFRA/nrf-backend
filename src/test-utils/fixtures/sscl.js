@@ -38,6 +38,12 @@ export const ssclTestFaultServerStub = {
   })
 }
 
+/** A test invoice file that sorts after ssclTestInvoiceFilename. */
+export const ssclTestLaterInvoiceFilename =
+  'rainv_NRLINV_20261109173006.dat.pgp'
+/** The fake SSCL's reply to ssclTestInvoiceFilename at fakeSsclReplyTime. */
+export const fakeSsclInvoiceReplyFilename = `fake_sscl_reply_${ssclTestInvoiceStem}_20261118143005.txt.pgp`
+
 /** A name SSCL does not accept for a pushed file. */
 export const ssclBadlyNamedTestFilename = 'NRF_TEST_20261118143005.txt.pgp'
 

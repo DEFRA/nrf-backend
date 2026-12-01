@@ -15,6 +15,7 @@ import {
   fakeSsclStartupReplyFilename,
   fakeSsclStartupReplyText,
   pgpTestErrors,
+  ssclBadlyNamedTestFilename,
   ssclTestCustomerFilename,
   ssclTestInvoiceFilename,
   ssclTestInvoiceText as text
@@ -57,7 +58,7 @@ describe('fake SSCL', { timeout: 20000 }, () => {
     )
 
     it.each([
-      ['an old test name', 'NRF_TEST_20261118143005.txt.pgp'],
+      ['an old test name', ssclBadlyNamedTestFilename],
       ['a timestamp without seconds', 'rainv_NRLINV_202611181430.dat.pgp'],
       ['an unknown file type', 'rainv_NRLXXX_20261118143005.dat.pgp']
     ])('rejects %s', async (_case, filename) => {
