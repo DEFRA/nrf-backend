@@ -66,7 +66,7 @@ export const fakeSsclInvoiceRecord = {
   problems: []
 }
 
-export const fakeSsclReplyFilename = 'fake_sscl_reply_one.txt.pgp'
+export const fakeSsclInvoiceReplyFilename = 'fake_sscl_reply_one.txt.pgp'
 
 /**
  * The backend's response to POST /sftp/test-file.
@@ -92,6 +92,6 @@ export const fakeSsclReceivedWithReply = [
     filename: ssclTestInvoiceFilename,
     accepted: true,
     problems: [],
-    replyFilename: fakeSsclReplyFilename
+    replyFilename: fakeSsclInvoiceReplyFilename
   }
 ]

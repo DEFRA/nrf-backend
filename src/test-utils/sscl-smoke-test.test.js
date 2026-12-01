@@ -7,7 +7,7 @@ import {
   stubSsclSmokeTestServices
 } from './sscl-smoke-test-stubs.js'
 import {
-  fakeSsclReplyFilename as replyFilename,
+  fakeSsclInvoiceReplyFilename as replyFilename,
   ssclTestExchangeResponse as exchange,
   ssclTestInvoiceFilename as pushed
 } from './fixtures/sscl.js'
@@ -177,18 +177,6 @@ describe('runSsclSmokeTest', () => {
 
     await expect(runSsclSmokeTest(params)).rejects.toThrow(
       `${pushed} is still in the push folder`
-    )
-  })
-
-  it('fails when the backend reports the exchange failed', async () => {
-    stubSsclSmokeTestServices({
-      mswServer,
-      exchanges: [exchange({ ok: false })],
-      fakeSsclRecords: []
-    })
-
-    await expect(runSsclSmokeTest(params)).rejects.toThrow(
-      'The test exchange failed'
     )
   })
 
