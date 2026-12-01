@@ -14,7 +14,7 @@ export const ssclSmokeTestParams = {
   fakeSsclUrl: 'http://fake-sscl.test',
   apiKey: 'smoke-test-key',
   pollMs: 1,
-  timeoutMs: 5000
+  timeoutMs: 2000
 }
 
 /**
