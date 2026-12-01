@@ -37,5 +37,25 @@ export const ssclTestFaultServerStub = {
     privateKey: 'private key'
   })
 }
+
 /** A name SSCL does not accept for a pushed file. */
 export const ssclBadlyNamedTestFilename = 'NRF_TEST_20261118143005.txt.pgp'
+
+/** The fake SSCL's settings from its compose service, without its keys. */
+export const fakeSsclComposeEnv = {
+  FAKE_SSCL_SFTP_HOST: 'sscl-sftp',
+  FAKE_SSCL_PUSH_USER: 'CDDEFTNRLIn',
+  FAKE_SSCL_PUSH_FOLDER: '/push',
+  FAKE_SSCL_PULL_USER: 'CDDEFTNRLOut',
+  FAKE_SSCL_PULL_FOLDER: '/pull',
+  FAKE_SSCL_FAULT: ''
+}
+
+/** An accepted file as the fake SSCL records it. */
+export const fakeSsclInvoiceRecord = {
+  filename: ssclTestInvoiceFilename,
+  receivedAt: fakeSsclReplyTime.toISOString(),
+  size: 1,
+  accepted: true,
+  problems: []
+}
