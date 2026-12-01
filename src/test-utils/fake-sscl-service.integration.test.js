@@ -1,7 +1,6 @@
 import { setTimeout as wait } from 'node:timers/promises'
 import SftpClient from 'ssh2-sftp-client'
 
-import { fakeSsclReplyFaults } from './fake-sscl.js'
 import { pushedByNrf } from './fake-sscl-test-helpers.js'
 import {
   fakeSsclInvoiceReplyFilename,
@@ -138,7 +137,10 @@ describe('fake SSCL service over SFTP', { timeout: 30000 }, () => {
       accepted: false,
       problems: ['A file with this name was already received']
     })
-    expect(service.records()).toHaveLength(2)
+    expect(service.records()).toEqual([
+      expect.objectContaining({ accepted: true }),
+      entry
+    ])
   })
 
   it('leaves a file NRF is still uploading', async () => {
@@ -153,6 +155,24 @@ describe('fake SSCL service over SFTP', { timeout: 30000 }, () => {
 
     expect(await service.processPushFolder()).toEqual([])
     expect(await namesIn('push')).toEqual([partial])
+  })
+
+  it('rejects and takes a well named file over the size limit', async () => {
+    const service = createService({ maxFileBytes: 10 })
+    await putInSftpTestFolder({
+      direction: 'push',
+      folders,
+      filename: ssclTestInvoiceFilename,
+      data: Buffer.alloc(11)
+    })
+
+    await service.processPushFolder()
+
+    expect(service.records()).toMatchObject([
+      { accepted: false, size: 11, problems: ['File is over 10 bytes'] }
+    ])
+    expect(await namesIn('push')).toEqual([])
+    expect(await namesIn('pull')).toEqual([])
   })
 
   it('rejects a file over the size limit, with any name problems, and does not reply', async () => {
@@ -182,7 +202,7 @@ describe('fake SSCL service over SFTP', { timeout: 30000 }, () => {
     ['unsigned-reply', 'unverified'],
     ['wrong-key-reply', 'unverified'],
     ['oversized-reply', 'too-large'],
-    [fakeSsclReplyFaults.oddName, 'download-failed']
+    ['odd-name-reply', 'download-failed']
   ])(
     'with the %s fault, sends a reply NRF rejects as %s and leaves in the pull folder',
     async (fault, status) => {
@@ -208,7 +228,7 @@ describe('fake SSCL service over SFTP', { timeout: 30000 }, () => {
     expect(await pullStatuses()).toEqual([])
   })
 
-  it('with the slow-reply fault, waits before replying', async () => {
+  it('with the slow-reply fault, waits before replying, whatever fault is set meanwhile', async () => {
     const slowReplyMs = 500
     const waitStarted = Promise.withResolvers()
     const waitFinished = Promise.withResolvers()
@@ -224,10 +244,13 @@ describe('fake SSCL service over SFTP', { timeout: 30000 }, () => {
     expect(wait).toHaveBeenCalledWith(slowReplyMs)
     expect(await namesIn('pull')).toEqual([])
 
+    service.setFault('odd-name-reply')
     waitFinished.resolve()
     await sending
 
-    expect(await namesIn('pull')).toEqual([fakeSsclStartupReplyFilename])
+    expect(await pullStatuses()).toEqual([
+      { filename: fakeSsclStartupReplyFilename, status: 'received' }
+    ])
   })
 
   it('replies normally to the next file once the fault is cleared', async () => {
@@ -248,7 +271,7 @@ describe('fake SSCL service over SFTP', { timeout: 30000 }, () => {
 
   it('clears the pull folder of replies NRF will never take, whatever their names', async () => {
     const service = createService({
-      fault: fakeSsclReplyFaults.oddName
+      fault: 'odd-name-reply'
     })
     const sent = await service.sendStartupReply()
 
