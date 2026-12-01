@@ -1,7 +1,7 @@
 import path from 'node:path'
 
 import { withSftpSession } from '../services/sftp/sftp-client.js'
-import { withPlainSftpClient } from './plain-sftp-client.js'
+import { emptySftpFolder, withPlainSftpClient } from './plain-sftp-client.js'
 
 /**
  * @typedef {import('../services/sftp/sftp-client.js').SftpSession} SftpSession
@@ -10,7 +10,6 @@ import { withPlainSftpClient } from './plain-sftp-client.js'
  */
 
 /**
- * The fake SSCL's access to the push and pull folders.
  * @param {SftpTransportSettings} sftp
  */
 export function createFakeSsclFolders({
@@ -70,16 +69,7 @@ export function createFakeSsclFolders({
     clearPullFolder: () =>
       withPlainSftpClient({
         settings: pull,
-        work: async (client) => {
-          const entries = await client.list(pullFolder)
-          const names = entries
-            .filter((entry) => entry.type === '-')
-            .map((entry) => entry.name)
-          for (const name of names) {
-            await client.delete(path.posix.join(pullFolder, name), true)
-          }
-          return names
-        }
+        work: (client) => emptySftpFolder({ client, folder: pullFolder })
       })
   }
 }

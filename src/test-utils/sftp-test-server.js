@@ -2,7 +2,7 @@ import { config } from '../config.js'
 import { resetSsclClient } from '../services/sftp/get-sscl-client.js'
 import { withSftpSession } from '../services/sftp/sftp-client.js'
 import { toBase64 } from './base64.js'
-import { withPlainSftpClient } from './plain-sftp-client.js'
+import { emptySftpFolder, withPlainSftpClient } from './plain-sftp-client.js'
 import { readSftpTestKey, sftpTestKeyFiles } from './sftp-test-keys.js'
 import { pgpConfigFor } from './sscl-test-helpers.js'
 
@@ -114,15 +114,7 @@ export const asSftpTestUser = ({ direction, work, ...overrides }) =>
 const clearSftpTestFolder = ({ direction, folders }) =>
   withPlainSftpClient({
     settings: sftpTestSettings({ username: sftpTestUsers[direction] }),
-    work: async (client) => {
-      const folder = folders[direction]
-      const files = (await client.list(folder)).filter(
-        (entry) => entry.type === '-'
-      )
-      for (const file of files) {
-        await client.delete(`${folder}/${file.name}`)
-      }
-    }
+    work: (client) => emptySftpFolder({ client, folder: folders[direction] })
   })
 
 /**
