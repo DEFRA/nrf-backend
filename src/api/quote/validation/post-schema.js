@@ -1,10 +1,13 @@
 import joi from 'joi'
+import {
+  boundaryEntryTypeSchema,
+  emailSchema,
+  planningTypeSchema
+} from '@defra/nrf-library'
 
 import { validateSafeFilename } from '../../../common/helpers/safe-filename.js'
 
 const MAX_RESIDENTIAL_UNITS = 999999
-const MAX_EMAIL_LENGTH = 254
-
 const MAX_BOUNDARY_FILENAME_LENGTH = 255
 
 // Re-run the shared safe-filename rule as a joi custom validator so that
@@ -20,16 +23,8 @@ const safeBoundaryFilename = (value, helpers) => {
 }
 
 export const quoteSchema = joi.object({
-  planningType: joi
-    .string()
-    .valid(
-      'full-planning-permission',
-      'outline-planning-permission',
-      'hybrid-planning-permission',
-      'other'
-    )
-    .required(),
-  boundaryEntryType: joi.string().valid('draw', 'upload').required(),
+  planningType: planningTypeSchema,
+  boundaryEntryType: boundaryEntryTypeSchema,
   boundaryGeojson: joi.object().required(),
   // Required for 'upload' entries (the inner .shp for zips, or the uploaded
   // filename for standalone geojson/kml); absent or null for 'draw' entries.
@@ -52,12 +47,6 @@ export const quoteSchema = joi.object({
     .min(1)
     .max(MAX_RESIDENTIAL_UNITS)
     .required(),
-  email: joi
-    .string()
-    .trim()
-    .max(MAX_EMAIL_LENGTH)
-    .pattern(/^\S*$/)
-    .email({ tlds: { allow: false } })
-    .required(),
+  email: emailSchema,
   disableAnalyticsAudit: joi.boolean().optional()
 })
