@@ -10,7 +10,7 @@ const logger = createLogger()
 const faultPath = '/fault'
 
 /**
- * @typedef {ReturnType<typeof import('./fake-sscl-service.js').createFakeSsclService>} FakeSsclService
+ * @typedef {import('./fake-sscl-service.js').FakeSsclService} FakeSsclService
  */
 
 /**
@@ -30,8 +30,16 @@ const currentFault = (service) => ({ fault: service.fault() ?? null })
 export function createFakeSsclServer({ service, port }) {
   const server = Hapi.server({ port })
   server.route([
-    { method: 'GET', path: '/received', handler: () => service.records() },
-    { method: 'GET', path: faultPath, handler: () => currentFault(service) },
+    {
+      method: 'GET',
+      path: '/received',
+      handler: (_request, h) => h.response(service.records())
+    },
+    {
+      method: 'GET',
+      path: faultPath,
+      handler: (_request, h) => h.response(currentFault(service))
+    },
     {
       method: 'PUT',
       path: faultPath,
@@ -49,24 +57,24 @@ export function createFakeSsclServer({ service, port }) {
               .takeover()
         }
       },
-      handler(request) {
+      handler(request, h) {
         service.setFault(request.query.fault || undefined)
         const fault = currentFault(service)
         logger.info({ fakeSscl: fault }, 'Fake SSCL fault set')
-        return fault
+        return h.response(fault)
       }
     },
     {
       method: 'DELETE',
       path: '/pull-folder',
-      async handler() {
+      async handler(_request, h) {
         try {
           const removed = await service.clearPullFolder()
           logger.info(
             { fakeSscl: { removed } },
             'Fake SSCL cleared the pull folder'
           )
-          return { removed }
+          return h.response({ removed })
         } catch (error) {
           logger.error(error, 'Fake SSCL could not clear the pull folder')
           throw error

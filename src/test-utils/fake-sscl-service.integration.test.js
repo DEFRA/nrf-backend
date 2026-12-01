@@ -1,13 +1,15 @@
+import { setTimeout as wait } from 'node:timers/promises'
 import SftpClient from 'ssh2-sftp-client'
 
-import { fakeSsclReplyFaults, fakeSsclReplyFilename } from './fake-sscl.js'
+import { fakeSsclReplyFaults } from './fake-sscl.js'
 import { pushedByNrf } from './fake-sscl-test-helpers.js'
 import {
+  fakeSsclInvoiceReplyFilename,
   fakeSsclReplyTime,
   fakeSsclStartupReplyFilename,
   ssclBadlyNamedTestFilename,
   ssclTestInvoiceFilename,
-  ssclTestInvoiceStem
+  ssclTestLaterInvoiceFilename
 } from './fixtures/sscl.js'
 import { setupFakeSsclService } from './setup-fake-sscl-service.js'
 import {
@@ -15,15 +17,21 @@ import {
   sftpFakeSsclTestFolders as folders
 } from './sftp-test-server.js'
 
-const invoice = { filename: ssclTestInvoiceFilename, data: Buffer.from('x') }
-const laterInvoice = {
-  filename: invoice.filename.replace('05.dat', '06.dat'),
-  data: invoice.data
-}
+vi.mock('node:timers/promises', { spy: true })
+
+const data = Buffer.from('x')
+const invoice = { filename: ssclTestInvoiceFilename, data }
+const laterInvoice = { filename: ssclTestLaterInvoiceFilename, data }
 
 describe('fake SSCL service over SFTP', { timeout: 30000 }, () => {
-  const { getClient, getPgpKeys, createService, pullStatuses, namesIn } =
-    setupFakeSsclService({ folders })
+  const {
+    getClient,
+    getPgpKeys,
+    createService,
+    pullStatuses,
+    namesIn,
+    putPushedFileWithAnyName
+  } = setupFakeSsclService({ folders })
 
   it('sends a startup reply NRF can pull', async () => {
     await createService().sendStartupReply()
@@ -39,10 +47,6 @@ describe('fake SSCL service over SFTP', { timeout: 30000 }, () => {
 
     const received = await service.processPushFolder()
 
-    const replyFilename = fakeSsclReplyFilename({
-      about: ssclTestInvoiceStem,
-      time: fakeSsclReplyTime
-    })
     expect(received).toEqual([
       {
         filename: ssclTestInvoiceFilename,
@@ -50,13 +54,13 @@ describe('fake SSCL service over SFTP', { timeout: 30000 }, () => {
         size: expect.any(Number),
         accepted: true,
         problems: [],
-        replyFilename
+        replyFilename: fakeSsclInvoiceReplyFilename
       }
     ])
     expect(service.records()).toEqual(received)
     expect(await namesIn('push')).toEqual([])
     expect(await pullStatuses()).toEqual([
-      { filename: replyFilename, status: 'received' }
+      { filename: fakeSsclInvoiceReplyFilename, status: 'received' }
     ])
   })
 
@@ -64,7 +68,7 @@ describe('fake SSCL service over SFTP', { timeout: 30000 }, () => {
     const service = createService()
     await getClient().pushFile({
       filename: ssclBadlyNamedTestFilename,
-      data: Buffer.from('x')
+      data
     })
 
     const [entry] = await service.processPushFolder()
@@ -74,6 +78,25 @@ describe('fake SSCL service over SFTP', { timeout: 30000 }, () => {
       problems: [expect.stringMatching(/^Name does not match/)]
     })
     expect(entry.replyFilename).toBeUndefined()
+    expect(service.records()).toEqual([entry])
+    expect(await namesIn('push')).toEqual([])
+    expect(await namesIn('pull')).toEqual([])
+  })
+
+  it('rejects and takes a file whose name is not safe to download', async () => {
+    const service = createService()
+    const unsafeName = 'not safe.dat.pgp'
+    await putPushedFileWithAnyName({ filename: unsafeName, data })
+
+    await service.processPushFolder()
+
+    expect(service.records()).toMatchObject([
+      {
+        filename: unsafeName,
+        accepted: false,
+        problems: [expect.stringMatching(/^Name does not match/)]
+      }
+    ])
     expect(await namesIn('push')).toEqual([])
     expect(await namesIn('pull')).toEqual([])
   })
@@ -115,6 +138,7 @@ describe('fake SSCL service over SFTP', { timeout: 30000 }, () => {
       accepted: false,
       problems: ['A file with this name was already received']
     })
+    expect(service.records()).toHaveLength(2)
   })
 
   it('leaves a file NRF is still uploading', async () => {
@@ -179,29 +203,44 @@ describe('fake SSCL service over SFTP', { timeout: 30000 }, () => {
     const [entry] = await service.processPushFolder()
 
     expect(entry).toMatchObject({ accepted: true, replyFilename: undefined })
+    expect(service.records()).toEqual([entry])
     expect(await namesIn('push')).toEqual([])
-    expect(await namesIn('pull')).toEqual([])
+    expect(await pullStatuses()).toEqual([])
   })
 
   it('with the slow-reply fault, waits before replying', async () => {
     const slowReplyMs = 500
+    const waitStarted = Promise.withResolvers()
+    const waitFinished = Promise.withResolvers()
+    vi.mocked(wait).mockImplementationOnce(() => {
+      waitStarted.resolve()
+      return waitFinished.promise
+    })
     const service = createService({ fault: 'slow-reply', slowReplyMs })
-    const started = Date.now()
 
-    await service.sendStartupReply()
+    const sending = service.sendStartupReply()
+    await waitStarted.promise
 
-    expect(Date.now() - started).toBeGreaterThanOrEqual(slowReplyMs)
+    expect(wait).toHaveBeenCalledWith(slowReplyMs)
+    expect(await namesIn('pull')).toEqual([])
+
+    waitFinished.resolve()
+    await sending
+
     expect(await namesIn('pull')).toEqual([fakeSsclStartupReplyFilename])
   })
 
-  it('replies normally again once the fault is cleared', async () => {
+  it('replies normally to the next file once the fault is cleared', async () => {
     const service = createService({ fault: 'no-reply' })
-
     await getClient().pushFile(invoice)
+    await service.processPushFolder()
+
     service.setFault(undefined)
-    const [{ replyFilename }] = await service.processPushFolder()
+    await getClient().pushFile(laterInvoice)
+    const [{ filename, replyFilename }] = await service.processPushFolder()
 
     expect(service.fault()).toBeUndefined()
+    expect(filename).toBe(laterInvoice.filename)
     expect(await pullStatuses()).toEqual([
       { filename: replyFilename, status: 'received' }
     ])
@@ -251,24 +290,19 @@ describe('fake SSCL service over SFTP', { timeout: 30000 }, () => {
     const service = createService()
     await getClient().pushFile(invoice)
     await getClient().pushFile(laterInvoice)
-    service.setFault(fakeSsclReplyFaults.oddName)
-    let calls = 0
-    const original = SftpClient.prototype.put
     const put = vi
       .spyOn(SftpClient.prototype, 'put')
-      .mockImplementation(function failFirst(...args) {
-        calls++
-        return calls === 1
-          ? Promise.reject(new Error('disk full'))
-          : original.apply(this, args)
-      })
+      .mockRejectedValueOnce(new Error('disk full'))
     try {
-      const entries = await service.processPushFolder()
+      const [failed, replied] = await service.processPushFolder()
 
-      expect(entries.map((entry) => Boolean(entry.replyFilename))).toEqual([
-        false,
-        true
-      ])
+      expect(failed).toMatchObject({
+        filename: invoice.filename,
+        accepted: true
+      })
+      expect(failed.replyFilename).toBeUndefined()
+      expect(replied.filename).toBe(laterInvoice.filename)
+      expect(await namesIn('pull')).toEqual([replied.replyFilename])
     } finally {
       put.mockRestore()
     }

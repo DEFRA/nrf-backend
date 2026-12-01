@@ -1,22 +1,22 @@
-import path from 'node:path'
-import SftpClient from 'ssh2-sftp-client'
+import { setTimeout as wait } from 'node:timers/promises'
 
 import { createLogger } from '../common/helpers/logging/logger.js'
-import { createHostVerifier } from '../common/helpers/sscl/host-key.js'
 import { partialSuffix } from '../services/sftp/partial-suffix.js'
-import { withSftpSession } from '../services/sftp/sftp-client.js'
 import {
   buildReply,
   checkPushedFilename,
   fakeSsclReplyFaults,
-  receivePushedFile
+  receivePushedFile,
+  ssclPushFilenamePattern
 } from './fake-sscl.js'
+import { createFakeSsclFolders } from './fake-sscl-folders.js'
 
 const logger = createLogger()
 
 /** Faults the service adds to those buildReply makes. */
 export const fakeSsclServiceFaults = {
   noReply: 'no-reply',
+  /** Holds up taking later files too, as replies are sent one at a time. */
   slowReply: 'slow-reply'
 }
 
@@ -37,8 +37,17 @@ const assertKnownFault = (fault) => {
 /**
  * @typedef {import('../services/sftp/sftp-client.js').SftpSession} SftpSession
  * @typedef {import('../services/sftp/sftp-client.js').SftpFile} SftpFile
- * @typedef {import('../services/sftp/sftp-transport.js').SsclFile} SsclFile
- * @typedef {import('../services/sftp/sftp-transport.js').SftpTransportSettings} SftpTransportSettings
+ */
+
+/**
+ * @typedef {{
+ *   sftp: import('../services/sftp/sftp-transport.js').SftpTransportSettings,
+ *   keys: import('./fake-sscl.js').FakeSsclKeys,
+ *   maxFileBytes: number,
+ *   fault?: string,
+ *   slowReplyMs?: number,
+ *   now?: () => Date
+ * }} FakeSsclServiceParams
  */
 
 /**
@@ -53,23 +62,15 @@ const assertKnownFault = (fault) => {
  */
 
 /**
- * @param {number} ms
+ * @typedef {ReturnType<typeof createFakeSsclService>} FakeSsclService
  */
-const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms))
 
 /**
  * SSCL's side of the exchange over a real SFTP server, for the local
  * fake-sscl container: picks up what NRF pushes, checks it with the fake SSCL
  * rules, takes it out of the push folder as MOVEit does, and puts a reply in
  * the pull folder.
- * @param {{
- *   sftp: SftpTransportSettings,
- *   keys: import('./fake-sscl.js').FakeSsclKeys,
- *   maxFileBytes: number,
- *   fault?: string,
- *   slowReplyMs?: number,
- *   now?: () => Date
- * }} params
+ * @param {FakeSsclServiceParams} params
  */
 export function createFakeSsclService({
   sftp,
@@ -80,65 +81,11 @@ export function createFakeSsclService({
   now = () => new Date()
 }) {
   assertKnownFault(fault)
+  const folders = createFakeSsclFolders(sftp)
   /** @type {FakeSsclRecord[]} */
   const records = []
   const archivedNames = new Set()
   let currentFault = fault
-
-  /**
-   * @template T
-   * @param {{ direction: 'push' | 'pull', work: (session: SftpSession) => Promise<T> }} params
-   */
-  const asUser = ({ direction, work }) =>
-    withSftpSession({
-      settings: {
-        ...sftp.connection,
-        username: direction === 'push' ? sftp.pushUser : sftp.pullUser
-      },
-      work
-    })
-
-  /**
-   * Works on the pull folder with a plain SFTP client, which unlike NRF's
-   * accepts any file name, so the fake can send names NRF must refuse.
-   * @template T
-   * @param {(client: SftpClient) => Promise<T>} work
-   * @returns {Promise<T>}
-   */
-  const inPullFolderWithAnyName = async (work) => {
-    const client = new SftpClient()
-    const { host, port, privateKey, hostKey, timeoutMs } = sftp.connection
-    await client.connect({
-      host,
-      port,
-      username: sftp.pullUser,
-      privateKey,
-      hostVerifier: createHostVerifier(hostKey),
-      readyTimeout: timeoutMs
-    })
-    try {
-      return await work(client)
-    } finally {
-      await client.end()
-    }
-  }
-
-  /**
-   * @param {{ reply: SsclFile, fault?: string }} params
-   */
-  const putReply = ({ reply, fault: replyFault }) =>
-    replyFault === fakeSsclReplyFaults.oddName
-      ? inPullFolderWithAnyName((client) =>
-          client.put(
-            reply.data,
-            path.posix.join(sftp.pullFolder, reply.filename)
-          )
-        )
-      : asUser({
-          direction: 'pull',
-          work: (session) =>
-            session.upload({ folder: sftp.pullFolder, ...reply })
-        })
 
   /**
    * @param {{ about: string }} params
@@ -160,28 +107,32 @@ export function createFakeSsclService({
       maxFileBytes,
       fault: replyFault
     })
-    await putReply({ reply, fault: replyFault })
+    await (replyFault === fakeSsclReplyFaults.oddName
+      ? folders.putReplyWithAnyName(reply)
+      : folders.putReply(reply))
     return reply.filename
   }
 
   /**
-   * Checks a file without downloading one too large to accept.
+   * Checks a file, without downloading one too large to accept or one with a
+   * bad name, which may not be safe to download.
    * @param {{ session: SftpSession, file: SftpFile }} params
+   * @returns {Promise<Pick<FakeSsclRecord, 'accepted' | 'problems'>>}
    */
   const checkFile = async ({ session, file }) => {
+    const problems = checkPushedFilename({ filename: file.name, archivedNames })
     if (file.size > maxFileBytes) {
-      return {
-        accepted: false,
-        problems: [
-          ...checkPushedFilename({ filename: file.name, archivedNames }),
-          `File is over ${maxFileBytes} bytes`
-        ]
-      }
+      problems.push(`File is over ${maxFileBytes} bytes`)
+      return { accepted: false, problems }
+    }
+    if (!ssclPushFilenamePattern.test(file.name)) {
+      return { accepted: false, problems }
     }
     const data = await session.download({
       folder: sftp.pushFolder,
       filename: file.name,
-      maxBytes: maxFileBytes
+      maxBytes: maxFileBytes,
+      size: file.size
     })
     return receivePushedFile({
       filename: file.name,
@@ -200,7 +151,9 @@ export function createFakeSsclService({
    */
   const takeFile = async ({ session, file }) => {
     const { accepted, problems } = await checkFile({ session, file })
-    await session.remove({ folder: sftp.pushFolder, filename: file.name })
+    await (ssclPushFilenamePattern.test(file.name)
+      ? session.remove({ folder: sftp.pushFolder, filename: file.name })
+      : folders.removePushedFileWithAnyName(file.name))
     archivedNames.add(file.name)
     const entry = {
       filename: file.name,
@@ -254,10 +207,7 @@ export function createFakeSsclService({
      * @returns {Promise<FakeSsclRecord[]>} what was received this time
      */
     async processPushFolder() {
-      const received = await asUser({
-        direction: 'push',
-        work: takePushedFiles
-      })
+      const received = await folders.inPushFolder(takePushedFiles)
       for (const entry of received.filter(({ accepted }) => accepted)) {
         try {
           entry.replyFilename = await sendReply({
@@ -275,16 +225,6 @@ export function createFakeSsclService({
      * NRF will never take, whatever its name.
      * @returns {Promise<string[]>} the names removed
      */
-    clearPullFolder: () =>
-      inPullFolderWithAnyName(async (client) => {
-        const entries = await client.list(sftp.pullFolder)
-        const names = entries
-          .filter((entry) => entry.type === '-')
-          .map((entry) => entry.name)
-        for (const name of names) {
-          await client.delete(path.posix.join(sftp.pullFolder, name))
-        }
-        return names
-      })
+    clearPullFolder: folders.clearPullFolder
   }
 }

@@ -41,6 +41,21 @@ describe('startFakeSsclLoops', () => {
     )
   })
 
+  it('does not claim to have sent a startup reply when the fault stopped it', async () => {
+    service.sendStartupReply.mockResolvedValue(undefined)
+
+    start()
+    await vi.advanceTimersByTimeAsync(startupRetryMs)
+
+    expect(service.sendStartupReply).toHaveBeenCalledTimes(1)
+    expect(mockLogger.info.mock.calls).toEqual([
+      [
+        { fakeSscl: { filename: undefined } },
+        'Fake SSCL sent no startup reply, because of its no-reply fault'
+      ]
+    ])
+  })
+
   it('tries the startup reply again until it gets through', async () => {
     service.sendStartupReply
       .mockRejectedValueOnce(error)
