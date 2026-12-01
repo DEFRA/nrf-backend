@@ -17,13 +17,12 @@ import { fromBase64 } from './sscl-test-helpers.js'
 import { decryptAndVerify, encryptAndSign } from '../common/helpers/sscl/pgp.js'
 
 const maxDecompressedBytes = 1024
-const keyFileNames = [
-  'backend.env',
-  'backend.pub',
-  'fake-sscl.env',
-  'fake-sscl.pub',
-  'ssh_host_ed25519_key'
-]
+const backendEnv = 'backend.env'
+const backendPub = 'backend.pub'
+const fakeSsclEnv = 'fake-sscl.env'
+const fakeSsclPub = 'fake-sscl.pub'
+const hostKey = 'ssh_host_ed25519_key'
+const keyFileNames = [backendEnv, backendPub, fakeSsclEnv, fakeSsclPub, hostKey]
 
 describe('generateLocalSsclKeys', () => {
   let files
@@ -32,8 +31,8 @@ describe('generateLocalSsclKeys', () => {
 
   beforeAll(async () => {
     files = await generateLocalSsclKeys()
-    backend = parseEnv(files['backend.env'])
-    fakeSscl = parseEnv(files['fake-sscl.env'])
+    backend = parseEnv(files[backendEnv])
+    fakeSscl = parseEnv(files[fakeSsclEnv])
   })
 
   it('points the backend at the local sscl-sftp container', () => {
@@ -44,7 +43,7 @@ describe('generateLocalSsclKeys', () => {
   })
 
   it('gives the backend and fake-sscl the host key sscl-sftp uses', () => {
-    const host = ssh2.utils.parseKey(files.ssh_host_ed25519_key)
+    const host = ssh2.utils.parseKey(files[hostKey])
     const hostPublic = host.getPublicSSH().toString('base64')
 
     for (const env of [
@@ -56,8 +55,8 @@ describe('generateLocalSsclKeys', () => {
   })
 
   it.each([
-    ['backend', 'backend.pub', () => backend.SSCL_SFTP_PRIVATE_KEY],
-    ['fake-sscl', 'fake-sscl.pub', () => fakeSscl.FAKE_SSCL_SFTP_PRIVATE_KEY]
+    ['backend', backendPub, () => backend.SSCL_SFTP_PRIVATE_KEY],
+    ['fake-sscl', fakeSsclPub, () => fakeSscl.FAKE_SSCL_SFTP_PRIVATE_KEY]
   ])(
     "authorises the %s's SSH client key on sscl-sftp",
     (_who, publicFile, privateKey) => {
@@ -74,7 +73,7 @@ describe('generateLocalSsclKeys', () => {
     const configured = ssh2.utils.parseKey(
       fromBase64(backend.SSCL_SFTP_PUBLIC_KEY)
     )
-    const authorised = ssh2.utils.parseKey(files['backend.pub'])
+    const authorised = ssh2.utils.parseKey(files[backendPub])
 
     expect(configured.getPublicSSH()).toEqual(authorised.getPublicSSH())
   })
@@ -144,23 +143,23 @@ describe('writeLocalSsclKeys', () => {
     const generated = await writeLocalSsclKeys({ dir })
 
     expect(generated).toBe(true)
-    expect((await readdir(dir)).sort()).toEqual(keyFileNames)
-    expect(parseEnv((await readKeys())['backend.env']).SSCL_SFTP_HOST).toBe(
+    expect((await readdir(dir)).sort()).toEqual([...keyFileNames].sort())
+    expect(parseEnv((await readKeys())[backendEnv]).SSCL_SFTP_HOST).toBe(
       'sscl-sftp'
     )
   })
 
   it.each([
-    ['backend.pub', 0o644],
-    ['fake-sscl.pub', 0o644],
-    ['backend.env', 0o600],
-    ['fake-sscl.env', 0o600],
-    ['ssh_host_ed25519_key', 0o600]
-  ])('gives %s mode %o', async (name, mode) => {
+    [backendPub, '644'],
+    [fakeSsclPub, '644'],
+    [backendEnv, '600'],
+    [fakeSsclEnv, '600'],
+    [hostKey, '600']
+  ])('gives %s mode %s', async (name, mode) => {
     await writeLocalSsclKeys({ dir })
 
     const { mode: written } = await stat(path.join(dir, name))
-    expect(written & 0o777).toBe(mode)
+    expect((written & 0o777).toString(8)).toBe(mode)
   })
 
   it('leaves keys from an earlier run unchanged', async () => {
@@ -174,12 +173,25 @@ describe('writeLocalSsclKeys', () => {
   })
 
   it.each([
-    ['backend.env missing, from a run that died part way', 'backend.env'],
-    ['fake-sscl.env missing, from before fake-sscl existed', 'fake-sscl.env']
-  ])('replaces every key with %s', async (_case, missing) => {
+    [
+      'backend.env is missing, as after a run that died part way',
+      () => rm(path.join(dir, backendEnv))
+    ],
+    [
+      'fake-sscl.env is missing, as in keys from before fake-sscl',
+      () => rm(path.join(dir, fakeSsclEnv))
+    ],
+    [
+      'the host key is a folder, as Docker makes at a missing mount path',
+      async () => {
+        await rm(path.join(dir, hostKey))
+        await mkdir(path.join(dir, hostKey))
+      }
+    ]
+  ])('replaces every key when %s', async (_case, breakKeys) => {
     await writeLocalSsclKeys({ dir })
     const before = await readKeys()
-    await rm(path.join(dir, missing))
+    await breakKeys()
 
     const generated = await writeLocalSsclKeys({ dir })
 
@@ -191,15 +203,16 @@ describe('writeLocalSsclKeys', () => {
   })
 
   it('replaces folders made where key files belong, and a leftover temp file', async () => {
-    // Docker makes a folder at a bind mount path whose file is missing.
-    await mkdir(path.join(dir, 'ssh_host_ed25519_key'))
-    await mkdir(path.join(dir, 'backend.pub'))
-    await writeFile(path.join(dir, 'backend.env.tmp'), 'half written')
+    await mkdir(path.join(dir, hostKey))
+    await mkdir(path.join(dir, backendPub))
+    await writeFile(path.join(dir, `${backendEnv}.tmp`), 'half written')
 
     await writeLocalSsclKeys({ dir })
 
-    expect((await readdir(dir)).sort()).toEqual(keyFileNames)
-    expect((await stat(path.join(dir, 'backend.pub'))).isFile()).toBe(true)
+    expect((await readdir(dir)).sort()).toEqual([...keyFileNames].sort())
+    for (const name of keyFileNames) {
+      expect((await stat(path.join(dir, name))).isFile()).toBe(true)
+    }
   })
 
   it('leaves other files in the folder alone', async () => {
