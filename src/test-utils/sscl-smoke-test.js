@@ -95,7 +95,7 @@ const waitForReply = async ({ fakeSsclUrl, filename, pollMs, timeoutMs }) => {
       url: `${fakeSsclUrl}/received`,
       timeoutMs: fakeSsclTimeoutMs
     })
-    const entry = records.find((record) => record.filename === filename)
+    const entry = records.findLast((record) => record.filename === filename)
     if (entry && !entry.accepted) {
       throw new Error(
         `The fake SSCL rejected ${filename}: ${entry.problems.join('; ')}`
