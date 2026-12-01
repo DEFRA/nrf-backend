@@ -12,19 +12,19 @@ const maxFileBytes = 20 * 1024 * 1024
  */
 export function fakeSsclSettingsFrom(env) {
   /**
-   * @param {string} name
+   * @param {string} setting
    */
-  const required = (name) => {
-    const value = env[name]
+  const required = (setting) => {
+    const value = env[setting]
     if (!value) {
-      throw new Error(`${name} is not set`)
+      throw new Error(`${setting} is not set`)
     }
     return value
   }
   /**
-   * @param {string} name
+   * @param {string} setting
    */
-  const key = (name) => fromBase64(required(name))
+  const key = (setting) => fromBase64(required(setting))
 
   return {
     sftp: {

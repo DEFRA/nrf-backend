@@ -1,6 +1,11 @@
+import path from 'node:path'
 import SftpClient from 'ssh2-sftp-client'
 
+import { withTimeout } from '../common/helpers/with-timeout.js'
 import { createHostVerifier } from '../common/helpers/sscl/host-key.js'
+
+/** Covers connecting and all the work, where readyTimeout covers sign-in only. */
+const sessionLimitMs = 30000
 
 /**
  * @typedef {import('../services/sftp/sftp-client.js').SftpConnectionSettings} SftpConnectionSettings
@@ -16,19 +21,46 @@ import { createHostVerifier } from '../common/helpers/sscl/host-key.js'
 export async function withPlainSftpClient({ settings, work }) {
   const { host, port, username, privateKey, hostKey, timeoutMs } = settings
   const client = new SftpClient()
-  // The library closes a connection that fails to open, so only an open one
-  // needs ending
-  await client.connect({
-    host,
-    port,
-    username,
-    privateKey,
-    hostVerifier: createHostVerifier(hostKey),
-    readyTimeout: timeoutMs
-  })
-  try {
-    return await work(client)
-  } finally {
-    await client.end()
+
+  const runSession = async () => {
+    // The library closes a connection that fails to open, so only an open one
+    // needs ending
+    await client.connect({
+      host,
+      port,
+      username,
+      privateKey,
+      hostVerifier: createHostVerifier(hostKey),
+      readyTimeout: timeoutMs
+    })
+    try {
+      return await work(client)
+    } finally {
+      await client.end()
+    }
   }
+
+  return withTimeout({
+    timeoutMs: sessionLimitMs,
+    work: runSession,
+    makeError: () =>
+      new Error(`Plain SFTP session timed out after ${sessionLimitMs}ms`),
+    onTimeout: () => client.client.destroy()
+  })
+}
+
+/**
+ * Removes every file in a folder, whatever its name.
+ * @param {{ client: SftpClient, folder: string }} params
+ * @returns {Promise<string[]>} the names removed
+ */
+export async function emptySftpFolder({ client, folder }) {
+  const entries = await client.list(folder)
+  const filenames = entries
+    .filter((entry) => entry.type === '-')
+    .map((entry) => entry.name)
+  for (const filename of filenames) {
+    await client.delete(path.posix.join(folder, filename), true)
+  }
+  return filenames
 }
