@@ -18,6 +18,16 @@ import {
 
 vi.mock('node:timers/promises', { spy: true })
 
+const mockLogger = vi.hoisted(() => ({
+  info: vi.fn(),
+  warn: vi.fn(),
+  error: vi.fn(),
+  debug: vi.fn()
+}))
+vi.mock('../common/helpers/logging/logger.js', () => ({
+  createLogger: () => mockLogger
+}))
+
 const data = Buffer.from('x')
 const invoice = { filename: ssclTestInvoiceFilename, data }
 const laterInvoice = { filename: ssclTestLaterInvoiceFilename, data }
@@ -313,9 +323,10 @@ describe('fake SSCL service over SFTP', { timeout: 30000 }, () => {
     const service = createService()
     await getClient().pushFile(invoice)
     await getClient().pushFile(laterInvoice)
+    const error = new Error('disk full')
     const put = vi
       .spyOn(SftpClient.prototype, 'put')
-      .mockRejectedValueOnce(new Error('disk full'))
+      .mockRejectedValueOnce(error)
     try {
       const [failed, replied] = await service.processPushFolder()
 
@@ -324,6 +335,10 @@ describe('fake SSCL service over SFTP', { timeout: 30000 }, () => {
         accepted: true
       })
       expect(failed.replyFilename).toBeUndefined()
+      expect(mockLogger.error).toHaveBeenCalledWith(
+        expect.objectContaining({ message: error.message }),
+        `Fake SSCL could not reply to ${invoice.filename}`
+      )
       expect(replied.filename).toBe(laterInvoice.filename)
       expect(await namesIn('pull')).toEqual([replied.replyFilename])
     } finally {

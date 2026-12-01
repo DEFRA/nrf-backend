@@ -1,11 +1,14 @@
 import path from 'node:path'
 import SftpClient from 'ssh2-sftp-client'
 
+import { createLogger } from '../common/helpers/logging/logger.js'
 import { withTimeout } from '../common/helpers/with-timeout.js'
 import { createHostVerifier } from '../common/helpers/sscl/host-key.js'
 
+const logger = createLogger()
+
 /** Covers connecting and all the work, where readyTimeout covers sign-in only. */
-const sessionLimitMs = 30000
+const sessionLimitMs = 15000
 
 /**
  * @typedef {import('../services/sftp/sftp-client.js').SftpConnectionSettings} SftpConnectionSettings
@@ -36,7 +39,9 @@ export async function withPlainSftpClient({ settings, work }) {
     try {
       return await work(client)
     } finally {
-      await client.end()
+      await client
+        .end()
+        .catch((error) => logger.error(error, 'Plain SFTP disconnect failed'))
     }
   }
 
