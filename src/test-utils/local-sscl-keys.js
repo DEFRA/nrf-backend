@@ -1,5 +1,36 @@
-import { generatePgpTestKeys } from './pgp-test-keys.js'
+import {
+  access,
+  chmod,
+  chown,
+  rename,
+  rm,
+  stat,
+  writeFile
+} from 'node:fs/promises'
+import path from 'node:path'
+
+import { generatePgpTestKeyPair } from './pgp-test-keys.js'
 import { generateSshTestKeyPair } from './ssh-test-keys.js'
+
+/**
+ * @typedef {{
+ *   ssh_host_ed25519_key: string,
+ *   'backend.pub': string,
+ *   'fake-sscl.pub': string,
+ *   'fake-sscl.env': string,
+ *   'backend.env': string
+ * }} LocalSsclKeyFiles
+ */
+
+// Written last, so its presence means an earlier run finished.
+const doneFile = 'backend.env'
+// Missing from keys written before fake-sscl existed, which are replaced.
+const layoutFile = 'fake-sscl.env'
+// sshd in sscl-sftp refuses a host private key not owned by root.
+const rootOwnedFile = 'ssh_host_ed25519_key'
+// sscl-sftp reads the public keys as another user.
+const publicFileMode = 0o644
+const privateFileMode = 0o600
 
 /**
  * @param {string} text
@@ -15,22 +46,34 @@ const envFile = (values) =>
     .join('\n') + '\n'
 
 /**
+ * @param {string} file
+ */
+const exists = (file) =>
+  access(file).then(
+    () => true,
+    () => false
+  )
+
+/**
  * Throwaway SSH and PGP keys for the local stand-ins for SSCL: the sscl-sftp
  * container (MOVEit) and the fake-sscl container (SSCL's side). Local use
  * only: never use these keys anywhere else.
  *
- * Returns the files to write to compose/sscl-sftp/keys, by name:
  * - ssh_host_ed25519_key: sscl-sftp's SSH host key
  * - backend.pub, fake-sscl.pub: SSH client keys sscl-sftp accepts
  * - backend.env: the backend's SSCL settings
  * - fake-sscl.env: fake-sscl's settings
- * @returns {Promise<Record<string, string>>}
+ * @returns {Promise<LocalSsclKeyFiles>}
  */
 export async function generateLocalSsclKeys() {
   const host = generateSshTestKeyPair()
   const backendClient = generateSshTestKeyPair()
   const fakeSsclClient = generateSshTestKeyPair()
-  const pgp = await generatePgpTestKeys()
+  const [nrf, ssclEncryption, ssclSigning] = await Promise.all([
+    generatePgpTestKeyPair('NRF local'),
+    generatePgpTestKeyPair('SSCL local encryption'),
+    generatePgpTestKeyPair('SSCL local signing')
+  ])
 
   return {
     ssh_host_ed25519_key: host.private,
@@ -40,11 +83,11 @@ export async function generateLocalSsclKeys() {
     'fake-sscl.env': envFile({
       FAKE_SSCL_SFTP_HOST_KEY: toBase64(host.public),
       FAKE_SSCL_SFTP_PRIVATE_KEY: toBase64(fakeSsclClient.private),
-      FAKE_SSCL_ENCRYPTION_PRIVATE_KEY: toBase64(pgp.ssclEncryption.privateKey),
-      FAKE_SSCL_ENCRYPTION_PASSPHRASE: pgp.ssclEncryption.passphrase,
-      FAKE_SSCL_SIGNING_PRIVATE_KEY: toBase64(pgp.ssclSigning.privateKey),
-      FAKE_SSCL_SIGNING_PASSPHRASE: pgp.ssclSigning.passphrase,
-      FAKE_SSCL_NRF_PUBLIC_KEY: toBase64(pgp.nrf.publicKey)
+      FAKE_SSCL_ENCRYPTION_PRIVATE_KEY: toBase64(ssclEncryption.privateKey),
+      FAKE_SSCL_ENCRYPTION_PASSPHRASE: ssclEncryption.passphrase,
+      FAKE_SSCL_SIGNING_PRIVATE_KEY: toBase64(ssclSigning.privateKey),
+      FAKE_SSCL_SIGNING_PASSPHRASE: ssclSigning.passphrase,
+      FAKE_SSCL_NRF_PUBLIC_KEY: toBase64(nrf.publicKey)
     }),
     'backend.env': envFile({
       SSCL_SFTP_HOST: 'sscl-sftp',
@@ -52,13 +95,57 @@ export async function generateLocalSsclKeys() {
       SSCL_SFTP_HOST_KEY: toBase64(host.public),
       SSCL_SFTP_PRIVATE_KEY: toBase64(backendClient.private),
       SSCL_SFTP_PUBLIC_KEY: toBase64(backendClient.public),
-      SSCL_PGP_NRF_PRIVATE_KEY: toBase64(pgp.nrf.privateKey),
-      SSCL_PGP_NRF_PASSPHRASE: pgp.nrf.passphrase,
-      SSCL_PGP_NRF_PUBLIC_KEY: toBase64(pgp.nrf.publicKey),
-      SSCL_PGP_SSCL_ENCRYPTION_PUBLIC_KEY: toBase64(
-        pgp.ssclEncryption.publicKey
-      ),
-      SSCL_PGP_SSCL_SIGNING_PUBLIC_KEY: toBase64(pgp.ssclSigning.publicKey)
+      SSCL_PGP_NRF_PRIVATE_KEY: toBase64(nrf.privateKey),
+      SSCL_PGP_NRF_PASSPHRASE: nrf.passphrase,
+      SSCL_PGP_NRF_PUBLIC_KEY: toBase64(nrf.publicKey),
+      SSCL_PGP_SSCL_ENCRYPTION_PUBLIC_KEY: toBase64(ssclEncryption.publicKey),
+      SSCL_PGP_SSCL_SIGNING_PUBLIC_KEY: toBase64(ssclSigning.publicKey)
     })
   }
+}
+
+/**
+ * Writes the keys from generateLocalSsclKeys into a folder, unless an earlier
+ * run already did. Public keys are readable by all, the rest by the owner only.
+ * @param {{ dir: string }} params
+ * @returns {Promise<boolean>} false when the keys were already there
+ */
+export async function writeLocalSsclKeys({ dir }) {
+  const present = await Promise.all(
+    [doneFile, layoutFile].map((name) => exists(path.join(dir, name)))
+  )
+  if (present.every(Boolean)) {
+    return false
+  }
+
+  const files = await generateLocalSsclKeys()
+  const tmpName = `${doneFile}.tmp`
+  // Clears a run that died part way, and folders Docker made at mount paths.
+  await Promise.all(
+    [...Object.keys(files), tmpName].map((name) =>
+      rm(path.join(dir, name), { recursive: true, force: true })
+    )
+  )
+
+  // Run as root on a folder the developer owns (Linux, WSL), hand the files
+  // over so containers running as the developer can read them.
+  const { uid, gid } = await stat(dir)
+  /** @param {{ name: string, content: string, writeAs?: string }} params */
+  const write = async ({ name, content, writeAs = name }) => {
+    const file = path.join(dir, writeAs)
+    await writeFile(file, content)
+    await chmod(file, name.endsWith('.pub') ? publicFileMode : privateFileMode)
+    if (uid !== 0 && name !== rootOwnedFile) {
+      await chown(file, uid, gid)
+    }
+    return file
+  }
+
+  const { [doneFile]: done, ...rest } = files
+  await Promise.all(
+    Object.entries(rest).map(([name, content]) => write({ name, content }))
+  )
+  const tmp = await write({ name: doneFile, content: done, writeAs: tmpName })
+  await rename(tmp, path.join(dir, doneFile))
+  return true
 }
