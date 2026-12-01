@@ -1,12 +1,4 @@
-import {
-  access,
-  chmod,
-  chown,
-  rename,
-  rm,
-  stat,
-  writeFile
-} from 'node:fs/promises'
+import { chmod, chown, rename, rm, stat, writeFile } from 'node:fs/promises'
 import path from 'node:path'
 
 import { generatePgpTestKeyPair } from './pgp-test-keys.js'
@@ -24,8 +16,13 @@ import { generateSshTestKeyPair } from './ssh-test-keys.js'
 
 // Written last, so its presence means an earlier run finished.
 const doneFile = 'backend.env'
-// Missing from keys written before fake-sscl existed, which are replaced.
-const layoutFile = 'fake-sscl.env'
+const keyFileNames = [
+  'ssh_host_ed25519_key',
+  'backend.pub',
+  'fake-sscl.pub',
+  'fake-sscl.env',
+  doneFile
+]
 // sshd in sscl-sftp refuses a host private key not owned by root.
 const rootOwnedFile = 'ssh_host_ed25519_key'
 // sscl-sftp reads the public keys as another user.
@@ -48,9 +45,9 @@ const envFile = (values) =>
 /**
  * @param {string} file
  */
-const exists = (file) =>
-  access(file).then(
-    () => true,
+const isFile = (file) =>
+  stat(file).then(
+    (found) => found.isFile(),
     () => false
   )
 
@@ -112,7 +109,7 @@ export async function generateLocalSsclKeys() {
  */
 export async function writeLocalSsclKeys({ dir }) {
   const present = await Promise.all(
-    [doneFile, layoutFile].map((name) => exists(path.join(dir, name)))
+    keyFileNames.map((name) => isFile(path.join(dir, name)))
   )
   if (present.every(Boolean)) {
     return false
@@ -122,7 +119,7 @@ export async function writeLocalSsclKeys({ dir }) {
   const tmpName = `${doneFile}.tmp`
   // Clears a run that died part way, and folders Docker made at mount paths.
   await Promise.all(
-    [...Object.keys(files), tmpName].map((name) =>
+    [...keyFileNames, tmpName].map((name) =>
       rm(path.join(dir, name), { recursive: true, force: true })
     )
   )
@@ -130,12 +127,16 @@ export async function writeLocalSsclKeys({ dir }) {
   // Run as root on a folder the developer owns (Linux, WSL), hand the files
   // over so containers running as the developer can read them.
   const { uid, gid } = await stat(dir)
+  const handOver = process.getuid?.() === 0 && uid !== 0
   /** @param {{ name: string, content: string, writeAs?: string }} params */
   const write = async ({ name, content, writeAs = name }) => {
     const file = path.join(dir, writeAs)
-    await writeFile(file, content)
-    await chmod(file, name.endsWith('.pub') ? publicFileMode : privateFileMode)
-    if (uid !== 0 && name !== rootOwnedFile) {
+    const mode = name.endsWith('.pub') ? publicFileMode : privateFileMode
+    // Created with its mode, so a private key is never readable by others,
+    // then set again, as the umask can reduce it.
+    await writeFile(file, content, { mode })
+    await chmod(file, mode)
+    if (handOver && name !== rootOwnedFile) {
       await chown(file, uid, gid)
     }
     return file
