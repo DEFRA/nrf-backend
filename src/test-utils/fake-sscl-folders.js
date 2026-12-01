@@ -40,8 +40,7 @@ export function createFakeSsclFolders({
     removePushedFileWithAnyName: (filename) =>
       withPlainSftpClient({
         settings: push,
-        work: (client) =>
-          client.delete(path.posix.join(pushFolder, filename), true)
+        work: (client) => client.delete(path.posix.join(pushFolder, filename))
       }),
 
     /**

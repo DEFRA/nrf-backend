@@ -1,9 +1,11 @@
+import ssh2 from 'ssh2'
 import SftpClient from 'ssh2-sftp-client'
 
 import { withPlainSftpClient } from './plain-sftp-client.js'
+import { startSftpFaultServer } from './sftp-fault-server.js'
 import { generateSshTestKeyPair } from './ssh-test-keys.js'
 
-const mockLogger = vi.hoisted(() => ({ error: vi.fn() }))
+const mockLogger = vi.hoisted(() => ({ error: vi.fn(), warn: vi.fn() }))
 vi.mock('../common/helpers/logging/logger.js', () => ({
   createLogger: () => mockLogger
 }))
@@ -30,6 +32,7 @@ describe('withPlainSftpClient', () => {
   })
 
   afterEach(() => {
+    vi.restoreAllMocks()
     vi.useRealTimers()
   })
 
@@ -65,13 +68,31 @@ describe('withPlainSftpClient', () => {
     )
   })
 
-  it('does not end a connection that failed to open', async () => {
+  it('does no work when the connection fails to open', async () => {
     connect.mockRejectedValue(error)
     const work = vi.fn()
 
     await expect(withPlainSftpClient({ settings, work })).rejects.toBe(error)
     expect(work).not.toHaveBeenCalled()
-    expect(end).not.toHaveBeenCalled()
+  })
+
+  it('closes the connection when sign-in works but the SFTP session fails', async () => {
+    connect.mockRestore()
+    const server = await startSftpFaultServer({ folders: [] })
+    vi.spyOn(ssh2.Client.prototype, 'sftp').mockImplementation((callback) =>
+      callback(error)
+    )
+
+    try {
+      await expect(
+        withPlainSftpClient({ settings: server.settings(), work: vi.fn() })
+      ).rejects.toThrow('refused')
+
+      expect(server.logins()).toHaveLength(1)
+      await vi.waitFor(() => expect(server.openConnections()).toBe(0))
+    } finally {
+      await server.close()
+    }
   })
 
   it('closes the connection and fails when the work never finishes', async () => {

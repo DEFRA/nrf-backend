@@ -10,6 +10,13 @@ const logger = createLogger()
 /** Covers connecting and all the work, where readyTimeout covers sign-in only. */
 const sessionLimitMs = 15000
 
+/** The library's defaults write to the console. */
+const quietEvents = {
+  error: (error) => logger.warn(error, 'Plain SFTP connection error'),
+  end: () => {},
+  close: () => {}
+}
+
 /**
  * @typedef {import('../services/sftp/sftp-client.js').SftpConnectionSettings} SftpConnectionSettings
  */
@@ -23,19 +30,24 @@ const sessionLimitMs = 15000
  */
 export async function withPlainSftpClient({ settings, work }) {
   const { host, port, username, privateKey, hostKey, timeoutMs } = settings
-  const client = new SftpClient()
+  const client = new SftpClient('plain-sftp', quietEvents)
 
   const runSession = async () => {
-    // The library closes a connection that fails to open, so only an open one
-    // needs ending
-    await client.connect({
-      host,
-      port,
-      username,
-      privateKey,
-      hostVerifier: createHostVerifier(hostKey),
-      readyTimeout: timeoutMs
-    })
+    try {
+      await client.connect({
+        host,
+        port,
+        username,
+        privateKey,
+        hostVerifier: createHostVerifier(hostKey),
+        readyTimeout: timeoutMs
+      })
+    } catch (error) {
+      // The library leaves the connection open if sign-in works but the SFTP
+      // session does not
+      client.client.destroy()
+      throw error
+    }
     try {
       return await work(client)
     } finally {
