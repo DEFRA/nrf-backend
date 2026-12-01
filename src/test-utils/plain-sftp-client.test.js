@@ -3,6 +3,11 @@ import SftpClient from 'ssh2-sftp-client'
 import { withPlainSftpClient } from './plain-sftp-client.js'
 import { generateSshTestKeyPair } from './ssh-test-keys.js'
 
+const mockLogger = vi.hoisted(() => ({ error: vi.fn() }))
+vi.mock('../common/helpers/logging/logger.js', () => ({
+  createLogger: () => mockLogger
+}))
+
 const error = new Error('refused')
 
 describe('withPlainSftpClient', () => {
@@ -45,6 +50,21 @@ describe('withPlainSftpClient', () => {
     expect(end).toHaveBeenCalledTimes(1)
   })
 
+  it('logs a failed disconnect and still returns what the work returned', async () => {
+    end.mockRejectedValue(error)
+
+    const result = await withPlainSftpClient({
+      settings,
+      work: async () => 'done'
+    })
+
+    expect(result).toBe('done')
+    expect(mockLogger.error).toHaveBeenCalledWith(
+      error,
+      'Plain SFTP disconnect failed'
+    )
+  })
+
   it('does not end a connection that failed to open', async () => {
     connect.mockRejectedValue(error)
     const work = vi.fn()
@@ -64,8 +84,8 @@ describe('withPlainSftpClient', () => {
 
     const outcome = expect(
       withPlainSftpClient({ settings, work })
-    ).rejects.toThrow('Plain SFTP session timed out after 30000ms')
-    await vi.advanceTimersByTimeAsync(30000)
+    ).rejects.toThrow('Plain SFTP session timed out after 15000ms')
+    await vi.advanceTimersByTimeAsync(15000)
     await outcome
 
     expect(destroy).toHaveBeenCalledTimes(1)
