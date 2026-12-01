@@ -33,12 +33,16 @@ export function createFakeSsclServer({ service, port }) {
     {
       method: 'GET',
       path: '/received',
-      handler: (_request, h) => h.response(service.records())
+      handler(_request, h) {
+        return h.response(service.records())
+      }
     },
     {
       method: 'GET',
       path: faultPath,
-      handler: (_request, h) => h.response(currentFault(service))
+      handler(_request, h) {
+        return h.response(currentFault(service))
+      }
     },
     {
       method: 'PUT',
