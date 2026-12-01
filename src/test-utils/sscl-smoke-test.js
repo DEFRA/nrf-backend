@@ -92,6 +92,33 @@ const waitForReply = async ({ fakeSsclUrl, filename, pollMs, timeoutMs }) => {
 }
 
 /**
+ * Fails unless the reply was received, and every pulled file was dealt with.
+ * @param {{ files: { filename: string, status: string }[], replyFilename: string }} params
+ */
+const assertReplyPulled = ({ files, replyFilename }) => {
+  const reply = files.find((file) => file.filename === replyFilename)
+  if (!reply) {
+    throw new Error(
+      `The backend did not pull ${replyFilename}; it pulled ${JSON.stringify(files.map((file) => file.filename))}`
+    )
+  }
+  // gone is fine for other files, but this reply was there to be pulled
+  if (reply.status !== 'received') {
+    throw new Error(
+      `The reply ${replyFilename} was ${reply.status}, not received`
+    )
+  }
+  const notReceived = files.filter(
+    (file) => !completedPullStatuses.has(file.status)
+  )
+  if (notReceived.length > 0) {
+    throw new Error(
+      `Pulled files not received and removed: ${JSON.stringify(notReceived)}`
+    )
+  }
+}
+
+/**
  * Runs the NRF side of the SSCL exchange against the local stack and checks the
  * fake SSCL's side of it:
  * 1. the backend pushes a test file and the fake SSCL accepts it and replies
@@ -125,31 +152,14 @@ export async function runSsclSmokeTest({
   const second = await postTestFile({ backendUrl, apiKey })
   // The fake SSCL can reply while the first exchange is still running, so the
   // first exchange may pull the reply to its own push.
-  const pulled = [...first.pulled.files, ...second.pulled.files]
-  const reply = pulled.find((file) => file.filename === replyFilename)
-  if (!reply) {
-    throw new Error(
-      `The backend did not pull ${replyFilename}; it pulled ${JSON.stringify(pulled.map((file) => file.filename))}`
-    )
-  }
-  // gone is fine for other files, but this reply was there to be pulled
-  if (reply.status !== 'received') {
-    throw new Error(
-      `The reply ${replyFilename} was ${reply.status}, not received`
-    )
-  }
-  const notReceived = pulled.filter(
-    (file) => !completedPullStatuses.has(file.status)
-  )
-  if (notReceived.length > 0) {
-    throw new Error(
-      `Pulled files not received and removed: ${JSON.stringify(notReceived)}`
-    )
-  }
+  assertReplyPulled({
+    files: [...first.pulled.files, ...second.pulled.files],
+    replyFilename
+  })
   if (second.pushFolder.files.some((file) => file.name === pushed)) {
     throw new Error(`${pushed} is still in the push folder`)
   }
-  log(`Backend pulled ${pulled.length} file(s), verified and deleted each`)
+  log(`Backend pulled ${replyFilename}, verified and deleted it`)
 
   return { pushed, reply: replyFilename }
 }
