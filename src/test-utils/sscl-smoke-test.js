@@ -1,4 +1,4 @@
-import { completedPullStatuses } from '../services/sftp/sscl-client.js'
+import { setTimeout as wait } from 'node:timers/promises'
 
 const backendTimeoutMs = 120000
 const fakeSsclTimeoutMs = 5000
@@ -15,23 +15,49 @@ const fakeSsclTimeoutMs = 5000
  */
 
 /**
- * @param {number} ms
+ * @typedef {import('./fake-sscl-service.js').FakeSsclRecord} FakeSsclRecord
+ * @typedef {import('../services/sftp/sscl-client.js').PulledFile} PulledFile
+ * @typedef {Awaited<ReturnType<typeof import('../services/sftp/test-exchange.js').runSsclTestExchange>>} SsclTestExchange
  */
-const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms))
+
+/**
+ * The response to a request, or an error that names the request. The error has
+ * a cause when there was no response.
+ * @param {{ url: string, timeoutMs: number, method?: string, headers?: Record<string, string> }} params
+ * @returns {Promise<any>}
+ */
+const requestJson = async ({ url, timeoutMs, method = 'GET', headers }) => {
+  let response
+  try {
+    response = await fetch(url, {
+      method,
+      headers,
+      signal: AbortSignal.timeout(timeoutMs)
+    })
+  } catch (error) {
+    // fetch puts the reason it could not connect in the cause
+    const reason = error.cause?.code ?? error.message
+    throw new Error(`${method} ${url} got no response (${reason})`, {
+      cause: error
+    })
+  }
+  if (!response.ok) {
+    throw new Error(`${method} ${url} returned ${response.status}`)
+  }
+  return response.json()
+}
 
 /**
  * @param {{ backendUrl: string, apiKey: string }} params
+ * @returns {Promise<SsclTestExchange>}
  */
 const postTestFile = async ({ backendUrl, apiKey }) => {
-  const response = await fetch(`${backendUrl}/sftp/test-file`, {
+  const exchange = await requestJson({
+    url: `${backendUrl}/sftp/test-file`,
+    timeoutMs: backendTimeoutMs,
     method: 'POST',
-    headers: { 'x-api-key': apiKey },
-    signal: AbortSignal.timeout(backendTimeoutMs)
+    headers: { 'x-api-key': apiKey }
   })
-  if (!response.ok) {
-    throw new Error(`POST /sftp/test-file returned ${response.status}`)
-  }
-  const exchange = await response.json()
   if (!exchange.ok) {
     throw new Error(
       `The test exchange failed: ${JSON.stringify(exchange)}. Check the backend logs.`
@@ -46,13 +72,10 @@ const postTestFile = async ({ backendUrl, apiKey }) => {
  * @param {{ fakeSsclUrl: string }} params
  */
 const assertNoFault = async ({ fakeSsclUrl }) => {
-  const response = await fetch(`${fakeSsclUrl}/fault`, {
-    signal: AbortSignal.timeout(fakeSsclTimeoutMs)
+  const { fault } = await requestJson({
+    url: `${fakeSsclUrl}/fault`,
+    timeoutMs: fakeSsclTimeoutMs
   })
-  if (!response.ok) {
-    throw new Error(`GET /fault returned ${response.status}`)
-  }
-  const { fault } = await response.json()
   if (fault) {
     throw new Error(
       `The fake SSCL has the ${fault} fault set. Clear it with PUT ${fakeSsclUrl}/fault, and remove any faulty reply with DELETE ${fakeSsclUrl}/pull-folder`
@@ -63,18 +86,16 @@ const assertNoFault = async ({ fakeSsclUrl }) => {
 /**
  * Waits for the fake SSCL to take a pushed file and reply to it.
  * @param {{ fakeSsclUrl: string, filename: string, pollMs: number, timeoutMs: number }} params
- * @returns {Promise<import('./fake-sscl-service.js').FakeSsclRecord>}
+ * @returns {Promise<FakeSsclRecord>}
  */
 const waitForReply = async ({ fakeSsclUrl, filename, pollMs, timeoutMs }) => {
   const stopAt = Date.now() + timeoutMs
   while (Date.now() < stopAt) {
-    const response = await fetch(`${fakeSsclUrl}/received`, {
-      signal: AbortSignal.timeout(fakeSsclTimeoutMs)
+    /** @type {FakeSsclRecord[]} */
+    const records = await requestJson({
+      url: `${fakeSsclUrl}/received`,
+      timeoutMs: fakeSsclTimeoutMs
     })
-    if (!response.ok) {
-      throw new Error(`GET /received returned ${response.status}`)
-    }
-    const records = await response.json()
     const entry = records.find((record) => record.filename === filename)
     if (entry && !entry.accepted) {
       throw new Error(
@@ -92,28 +113,25 @@ const waitForReply = async ({ fakeSsclUrl, filename, pollMs, timeoutMs }) => {
 }
 
 /**
- * Fails unless the reply was received, and every pulled file was dealt with.
- * @param {{ files: { filename: string, status: string }[], replyFilename: string }} params
+ * Fails unless the reply was received. The exchange itself reports any other
+ * file that was not dealt with.
+ * @param {{ exchanges: SsclTestExchange[], replyFilename: string }} params
  */
-const assertReplyPulled = ({ files, replyFilename }) => {
+const assertReplyPulled = ({ exchanges, replyFilename }) => {
+  /** @type {PulledFile[]} */
+  const files = exchanges.flatMap((exchange) => exchange.pulled.files)
   const reply = files.find((file) => file.filename === replyFilename)
   if (!reply) {
+    const names = JSON.stringify(files.map((file) => file.filename))
+    const left = exchanges.at(-1).pulled.notProcessed
     throw new Error(
-      `The backend did not pull ${replyFilename}; it pulled ${JSON.stringify(files.map((file) => file.filename))}`
+      `The backend did not pull ${replyFilename}; it pulled ${names} and left ${left} for a later pull`
     )
   }
   // gone is fine for other files, but this reply was there to be pulled
   if (reply.status !== 'received') {
     throw new Error(
       `The reply ${replyFilename} was ${reply.status}, not received`
-    )
-  }
-  const notReceived = files.filter(
-    (file) => !completedPullStatuses.has(file.status)
-  )
-  if (notReceived.length > 0) {
-    throw new Error(
-      `Pulled files not received and removed: ${JSON.stringify(notReceived)}`
     )
   }
 }
@@ -152,11 +170,13 @@ export async function runSsclSmokeTest({
   const second = await postTestFile({ backendUrl, apiKey })
   // The fake SSCL can reply while the first exchange is still running, so the
   // first exchange may pull the reply to its own push.
-  assertReplyPulled({
-    files: [...first.pulled.files, ...second.pulled.files],
-    replyFilename
-  })
-  if (second.pushFolder.files.some((file) => file.name === pushed)) {
+  assertReplyPulled({ exchanges: [first, second], replyFilename })
+  // File names are by the second, so the second push can have the same name.
+  const reusedName = second.pushed.filename === pushed
+  if (
+    !reusedName &&
+    second.pushFolder.files.some((file) => file.name === pushed)
+  ) {
     throw new Error(`${pushed} is still in the push folder`)
   }
   log(`Backend pulled ${replyFilename}, verified and deleted it`)
