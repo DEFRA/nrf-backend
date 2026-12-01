@@ -3,7 +3,7 @@ import { parseEnv } from 'node:util'
 import { fakeSsclSettingsFrom } from './fake-sscl-settings.js'
 import { fakeSsclComposeEnv } from './fixtures/sscl.js'
 import { generateLocalSsclKeys } from './local-sscl-keys.js'
-import { fromBase64 } from './sscl-test-helpers.js'
+import { fromBase64 } from './base64.js'
 
 describe('fakeSsclSettingsFrom', () => {
   let env
