@@ -1,11 +1,11 @@
 import joi from 'joi'
+import { addressSchema } from '@defra/nrf-library'
 import {
   currencySchema,
   levyCalculationFields,
   modelVersionSchema
 } from './levy-calculation-fields.js'
 import {
-  addressSchema,
   amendmentSchema,
   developerFullNameSchema,
   quoteAnswersSchema

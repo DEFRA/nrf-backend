@@ -1,45 +1,7 @@
-import {
-  addressSchema,
-  amendmentSchema,
-  quoteAnswersSchema
-} from './request-to-use-schema.js'
+import { amendmentSchema, quoteAnswersSchema } from './request-to-use-schema.js'
 import { commitmentRequestToUse } from '../../../test-utils/fixtures/quotePayloads.js'
 
-const { address, quote } = commitmentRequestToUse
-
-describe('addressSchema', () => {
-  it.each([
-    ['postcode is too long', { postcode: 'SW1A 1AAA1' }],
-    ['postcode has no digits', { postcode: 'ABCDE' }],
-    ['first line is empty', { addressLine1: '' }],
-    ['first line is only angle brackets', { addressLine1: '<>' }],
-    ['town is missing', { townOrCity: undefined }],
-    ['second line is too long', { addressLine2: 'a'.repeat(256) }]
-  ])('rejects an address when the %s', (_name, overrides) => {
-    const { error } = addressSchema.validate({ ...address, ...overrides })
-
-    expect(error).toBeDefined()
-  })
-
-  it('normalises the postcode', () => {
-    const { value } = addressSchema.validate({
-      ...address,
-      postcode: ' sw1a-1aa '
-    })
-
-    expect(value.postcode).toBe('SW1A1AA')
-  })
-
-  it('accepts empty optional lines', () => {
-    const { error } = addressSchema.validate({
-      ...address,
-      addressLine2: '',
-      county: ''
-    })
-
-    expect(error).toBeUndefined()
-  })
-})
+const { quote } = commitmentRequestToUse
 
 describe('amendmentSchema', () => {
   it.each([
