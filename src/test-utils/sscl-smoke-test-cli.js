@@ -26,7 +26,9 @@ export async function runSsclSmokeTestCli({ env, output }) {
   } catch (error) {
     output.error(`SSCL local smoke test failed: ${error.message}`)
     if (error.cause) {
-      output.error('Are the backend and fake-sscl running? Try: tilt up')
+      output.error(
+        'Check the backend and fake-sscl are running and healthy (tilt up)'
+      )
     }
     return 1
   }

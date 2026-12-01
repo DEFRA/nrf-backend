@@ -9,7 +9,7 @@ import {
 } from './sscl-smoke-test-stubs.js'
 import {
   fakeSsclInvoiceReplyFilename as replyFilename,
-  ssclTestExchangeResponse as exchange,
+  ssclTestExchangesWithReply,
   ssclTestInvoiceFilename as pushed
 } from './fixtures/sscl.js'
 
@@ -34,10 +34,7 @@ describe('runSsclSmokeTestCli', () => {
   it('passes and reports the file pushed and the reply pulled', async () => {
     stubSsclSmokeTestServices({
       mswServer,
-      exchanges: [
-        exchange(),
-        exchange({ pulled: [[replyFilename, 'received']] })
-      ]
+      exchanges: ssclTestExchangesWithReply
     })
 
     expect(await run()).toBe(0)
@@ -69,8 +66,8 @@ describe('runSsclSmokeTestCli', () => {
 
     expect(await run({ ...env, FAKE_SSCL_URL: closedUrl })).toBe(1)
     expect(output.error.mock.calls.flat()).toEqual([
-      `SSCL local smoke test failed: GET ${closedUrl}/fault got no response (ECONNREFUSED)`,
-      'Are the backend and fake-sscl running? Try: tilt up'
+      `SSCL local smoke test failed: GET ${closedUrl}/fault failed (ECONNREFUSED)`,
+      'Check the backend and fake-sscl are running and healthy (tilt up)'
     ])
   })
 
@@ -81,18 +78,15 @@ describe('runSsclSmokeTestCli', () => {
     expect(await run()).toBe(1)
 
     expect(output.error.mock.calls.flat()).toEqual([
-      `SSCL local smoke test failed: GET ${url} got no response (Failed to fetch)`,
-      'Are the backend and fake-sscl running? Try: tilt up'
+      `SSCL local smoke test failed: GET ${url} failed (Failed to fetch)`,
+      'Check the backend and fake-sscl are running and healthy (tilt up)'
     ])
   })
 
   it('uses the local stack when no settings are given', async () => {
     stubSsclSmokeTestServices({
       mswServer,
-      exchanges: [
-        exchange(),
-        exchange({ pulled: [[replyFilename, 'received']] })
-      ],
+      exchanges: ssclTestExchangesWithReply,
       backendUrl: 'http://localhost:3001',
       fakeSsclUrl: 'http://localhost:3020',
       apiKey: 'local-dev-backend-key'
