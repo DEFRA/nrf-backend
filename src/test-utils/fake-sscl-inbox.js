@@ -112,7 +112,10 @@ export function createFakeSsclInbox({
       try {
         taken.push(await takeFile({ session, file }))
       } catch (error) {
-        logger.error(error, `Fake SSCL could not take ${file.name}`)
+        logger.error(
+          error,
+          `Fake SSCL could not take ${JSON.stringify(file.name)}`
+        )
       }
     }
     return taken
