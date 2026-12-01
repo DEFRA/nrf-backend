@@ -62,8 +62,13 @@ describe('startFakeSsclLoops', () => {
       .mockRejectedValueOnce(error)
 
     start()
-    await vi.advanceTimersByTimeAsync(startupRetryMs * 4)
+    await vi.advanceTimersByTimeAsync(startupRetryMs - 1)
+    expect(service.sendStartupReply).toHaveBeenCalledTimes(1)
 
+    await vi.advanceTimersByTimeAsync(1)
+    expect(service.sendStartupReply).toHaveBeenCalledTimes(2)
+
+    await vi.advanceTimersByTimeAsync(startupRetryMs * 3)
     expect(service.sendStartupReply).toHaveBeenCalledTimes(3)
     expect(mockLogger.error).toHaveBeenCalledWith(
       error,
