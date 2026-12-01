@@ -12,8 +12,8 @@ import path from 'node:path'
 import { parseEnv } from 'node:util'
 import ssh2 from 'ssh2'
 
+import { fromBase64 } from './base64.js'
 import { generateLocalSsclKeys, writeLocalSsclKeys } from './local-sscl-keys.js'
-import { fromBase64 } from './sscl-test-helpers.js'
 import { decryptAndVerify, encryptAndSign } from '../common/helpers/sscl/pgp.js'
 
 const maxDecompressedBytes = 1024
@@ -35,11 +35,38 @@ describe('generateLocalSsclKeys', () => {
     fakeSscl = parseEnv(files[fakeSsclEnv])
   })
 
-  it('points the backend at the local sscl-sftp container', () => {
-    expect(backend).toMatchObject({
-      SSCL_SFTP_HOST: 'sscl-sftp',
-      SSCL_SFTP_PORT: '22'
-    })
+  // When a list here changes, raise keysVersion, then the version here.
+  it.each([
+    [
+      backendEnv,
+      [
+        'SSCL_SFTP_HOST_KEY',
+        'SSCL_SFTP_PRIVATE_KEY',
+        'SSCL_SFTP_PUBLIC_KEY',
+        'SSCL_PGP_NRF_PRIVATE_KEY',
+        'SSCL_PGP_NRF_PASSPHRASE',
+        'SSCL_PGP_NRF_PUBLIC_KEY',
+        'SSCL_PGP_SSCL_ENCRYPTION_PUBLIC_KEY',
+        'SSCL_PGP_SSCL_SIGNING_PUBLIC_KEY'
+      ]
+    ],
+    [
+      fakeSsclEnv,
+      [
+        'FAKE_SSCL_SFTP_HOST_KEY',
+        'FAKE_SSCL_SFTP_PRIVATE_KEY',
+        'FAKE_SSCL_ENCRYPTION_PRIVATE_KEY',
+        'FAKE_SSCL_ENCRYPTION_PASSPHRASE',
+        'FAKE_SSCL_SIGNING_PRIVATE_KEY',
+        'FAKE_SSCL_SIGNING_PASSPHRASE',
+        'FAKE_SSCL_NRF_PUBLIC_KEY'
+      ]
+    ]
+  ])('gives version 1 of %s its settings', (name, settings) => {
+    expect(files[name].split('\n')[0]).toBe('# local-sscl-keys v1')
+    expect(Object.keys(parseEnv(files[name])).sort()).toEqual(
+      [...settings].sort()
+    )
   })
 
   it('gives the backend and fake-sscl the host key sscl-sftp uses', () => {
@@ -131,6 +158,16 @@ describe('writeLocalSsclKeys', () => {
       )
     )
 
+  /**
+   * @param {string} name
+   * @param {string} line
+   */
+  const replaceVersionLine = async (name, line) => {
+    const file = path.join(dir, name)
+    const content = await readFile(file, 'utf8')
+    await writeFile(file, content.replace(/^#.*\n/, line))
+  }
+
   beforeEach(async () => {
     dir = await mkdtemp(path.join(tmpdir(), 'local-sscl-keys-'))
   })
@@ -144,9 +181,6 @@ describe('writeLocalSsclKeys', () => {
 
     expect(generated).toBe(true)
     expect((await readdir(dir)).sort()).toEqual([...keyFileNames].sort())
-    expect(parseEnv((await readKeys())[backendEnv]).SSCL_SFTP_HOST).toBe(
-      'sscl-sftp'
-    )
   })
 
   it.each([
@@ -187,6 +221,18 @@ describe('writeLocalSsclKeys', () => {
         await rm(path.join(dir, hostKey))
         await mkdir(path.join(dir, hostKey))
       }
+    ],
+    [
+      'backend.env is from another version',
+      () => replaceVersionLine(backendEnv, '# local-sscl-keys v0\n')
+    ],
+    [
+      'fake-sscl.env is from another version',
+      () => replaceVersionLine(fakeSsclEnv, '# local-sscl-keys v0\n')
+    ],
+    [
+      'backend.env has no version line',
+      () => replaceVersionLine(backendEnv, '')
     ]
   ])('replaces every key when %s', async (_case, breakKeys) => {
     await writeLocalSsclKeys({ dir })

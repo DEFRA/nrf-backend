@@ -10,6 +10,6 @@ if (!dir) {
 const generated = await writeLocalSsclKeys({ dir })
 console.log(
   generated
-    ? `Generated local SSCL keys in ${dir}`
+    ? `Generated local SSCL keys in ${dir}. If the stack was already running, take it down and up again`
     : `Local SSCL keys already in ${dir}`
 )

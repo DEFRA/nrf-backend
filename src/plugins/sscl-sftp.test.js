@@ -1,11 +1,11 @@
 import { config } from '../config.js'
 import { ssclSftp } from './sscl-sftp.js'
+import { toBase64 } from '../test-utils/base64.js'
 import { generatePgpTestKeys } from '../test-utils/pgp-test-keys.js'
 import { registerOnTestServer } from '../test-utils/plugin-test-server.js'
 import {
   loadMoveitTestConfig,
-  loadUsableMoveitTestConfig,
-  toBase64
+  loadUsableMoveitTestConfig
 } from '../test-utils/sscl-test-helpers.js'
 
 const environmentSetting = 'cdpEnvironment'
