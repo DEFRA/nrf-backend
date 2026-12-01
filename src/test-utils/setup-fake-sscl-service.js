@@ -52,6 +52,8 @@ export const setupFakeSsclService = ({ folders }) => {
     /** NRF's SSCL client, pushing to and pulling from the same folders. */
     getClient: () => client,
 
+    getPgpKeys: () => keys,
+
     /**
      * A fake SSCL service on the test folders, with its clock fixed at
      * fakeSsclReplyTime.

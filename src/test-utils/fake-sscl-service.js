@@ -124,10 +124,10 @@ export function createFakeSsclService({
   }
 
   /**
-   * @param {SsclFile} reply
+   * @param {{ reply: SsclFile, fault?: string }} params
    */
-  const putReply = (reply) =>
-    currentFault === fakeSsclReplyFaults.oddName
+  const putReply = ({ reply, fault: replyFault }) =>
+    replyFault === fakeSsclReplyFaults.oddName
       ? inPullFolderWithAnyName((client) =>
           client.put(
             reply.data,
@@ -145,10 +145,12 @@ export function createFakeSsclService({
    * @returns {Promise<string | undefined>} the reply's name, if one was sent
    */
   const sendReply = async ({ about }) => {
-    if (currentFault === fakeSsclServiceFaults.noReply) {
+    // Read once, as the fault can be changed while a reply is being sent.
+    const replyFault = currentFault
+    if (replyFault === fakeSsclServiceFaults.noReply) {
       return undefined
     }
-    if (currentFault === fakeSsclServiceFaults.slowReply) {
+    if (replyFault === fakeSsclServiceFaults.slowReply) {
       await wait(slowReplyMs)
     }
     const reply = await buildReply({
@@ -156,9 +158,9 @@ export function createFakeSsclService({
       time: now(),
       keys,
       maxFileBytes,
-      fault: currentFault
+      fault: replyFault
     })
-    await putReply(reply)
+    await putReply({ reply, fault: replyFault })
     return reply.filename
   }
 
@@ -191,13 +193,14 @@ export function createFakeSsclService({
   }
 
   /**
-   * Records a pushed file, then takes it out of the push folder, so a failure
-   * part way never loses a file that was not recorded.
+   * Takes a pushed file out of the push folder, then records it, so a file
+   * that could not be removed is checked again and recorded only once.
    * @param {{ session: SftpSession, file: SftpFile }} params
    * @returns {Promise<FakeSsclRecord>}
    */
   const takeFile = async ({ session, file }) => {
     const { accepted, problems } = await checkFile({ session, file })
+    await session.remove({ folder: sftp.pushFolder, filename: file.name })
     archivedNames.add(file.name)
     const entry = {
       filename: file.name,
@@ -207,11 +210,11 @@ export function createFakeSsclService({
       problems
     }
     records.push(entry)
-    await session.remove({ folder: sftp.pushFolder, filename: file.name })
     return entry
   }
 
   /**
+   * A file that cannot be taken is left, and the others are still taken.
    * @param {SftpSession} session
    * @returns {Promise<FakeSsclRecord[]>}
    */
@@ -221,7 +224,11 @@ export function createFakeSsclService({
     )
     const taken = []
     for (const file of files) {
-      taken.push(await takeFile({ session, file }))
+      try {
+        taken.push(await takeFile({ session, file }))
+      } catch (error) {
+        logger.error(error, `Fake SSCL could not take ${file.name}`)
+      }
     }
     return taken
   }

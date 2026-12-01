@@ -1,0 +1,78 @@
+import Hapi from '@hapi/hapi'
+import Joi from 'joi'
+
+import { createLogger } from '../common/helpers/logging/logger.js'
+import { statusCodes } from '../common/constants/status-codes.js'
+import { fakeSsclFaults } from './fake-sscl-service.js'
+
+const logger = createLogger()
+
+const faultPath = '/fault'
+
+/**
+ * @typedef {ReturnType<typeof import('./fake-sscl-service.js').createFakeSsclService>} FakeSsclService
+ */
+
+/**
+ * @param {FakeSsclService} service
+ */
+const currentFault = (service) => ({ fault: service.fault() ?? null })
+
+/**
+ * The fake SSCL's HTTP API, for tests and people:
+ * - GET /received: what NRF has pushed, with each file's problems
+ * - GET /fault: the fault in force, if any
+ * - PUT /fault?fault=<name>: sets a fault; no fault param clears it
+ * - DELETE /pull-folder: removes every file waiting for NRF, such as a faulty
+ *   reply NRF will never take
+ * @param {{ service: FakeSsclService, port?: number }} params
+ */
+export function createFakeSsclServer({ service, port }) {
+  const server = Hapi.server({ port })
+  server.route([
+    { method: 'GET', path: '/received', handler: () => service.records() },
+    { method: 'GET', path: faultPath, handler: () => currentFault(service) },
+    {
+      method: 'PUT',
+      path: faultPath,
+      options: {
+        validate: {
+          query: Joi.object({
+            fault: Joi.string()
+              .allow('')
+              .valid(...fakeSsclFaults)
+          }),
+          failAction: (_request, h) =>
+            h
+              .response({ faults: [...fakeSsclFaults] })
+              .code(statusCodes.badRequest)
+              .takeover()
+        }
+      },
+      handler(request) {
+        service.setFault(request.query.fault || undefined)
+        const fault = currentFault(service)
+        logger.info({ fakeSscl: fault }, 'Fake SSCL fault set')
+        return fault
+      }
+    },
+    {
+      method: 'DELETE',
+      path: '/pull-folder',
+      async handler() {
+        try {
+          const removed = await service.clearPullFolder()
+          logger.info(
+            { fakeSscl: { removed } },
+            'Fake SSCL cleared the pull folder'
+          )
+          return { removed }
+        } catch (error) {
+          logger.error(error, 'Fake SSCL could not clear the pull folder')
+          throw error
+        }
+      }
+    }
+  ])
+  return server
+}
