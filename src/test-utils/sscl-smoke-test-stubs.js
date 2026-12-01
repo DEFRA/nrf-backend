@@ -19,21 +19,26 @@ export const ssclSmokeTestParams = {
 /**
  * Stubs the backend's test exchange and the fake SSCL's HTTP API for the smoke
  * test. Each POST to the backend gets the next of the exchanges; one without
- * the smoke test API key is refused.
+ * the API key is refused.
  * @param {{
  *   mswServer: import('msw/node').SetupServer,
  *   exchanges: SsclTestExchangeResponse[],
  *   fakeSsclRecords?: Partial<FakeSsclRecord>[],
- *   fault?: string | null
+ *   fault?: string | null,
+ *   backendUrl?: string,
+ *   fakeSsclUrl?: string,
+ *   apiKey?: string
  * }} params
  */
 export const stubSsclSmokeTestServices = ({
   mswServer,
   exchanges,
   fakeSsclRecords = fakeSsclReceivedWithReply,
-  fault = null
+  fault = null,
+  backendUrl = ssclSmokeTestParams.backendUrl,
+  fakeSsclUrl = ssclSmokeTestParams.fakeSsclUrl,
+  apiKey = ssclSmokeTestParams.apiKey
 }) => {
-  const { backendUrl, fakeSsclUrl, apiKey } = ssclSmokeTestParams
   const queue = [...exchanges]
   mswServer.use(
     http.get(`${fakeSsclUrl}/fault`, () => HttpResponse.json({ fault })),
