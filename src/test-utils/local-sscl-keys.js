@@ -1,6 +1,15 @@
-import { chmod, chown, rename, rm, stat, writeFile } from 'node:fs/promises'
+import {
+  chmod,
+  chown,
+  readFile,
+  rename,
+  rm,
+  stat,
+  writeFile
+} from 'node:fs/promises'
 import path from 'node:path'
 
+import { toBase64 } from './base64.js'
 import { generatePgpTestKeyPair } from './pgp-test-keys.js'
 import { generateSshTestKeyPair } from './ssh-test-keys.js'
 
@@ -14,6 +23,11 @@ import { generateSshTestKeyPair } from './ssh-test-keys.js'
  * }} LocalSsclKeyFiles
  */
 
+// Raise this when what any file holds changes (a setting added or renamed, a
+// key type), so machines with older keys get new ones.
+const keysVersion = 1
+const versionLine = `# local-sscl-keys v${keysVersion}`
+const envFileNames = ['backend.env', 'fake-sscl.env']
 // Written last, so its presence means an earlier run finished.
 const doneFile = 'backend.env'
 const keyFileNames = [
@@ -30,17 +44,13 @@ const publicFileMode = 0o644
 const privateFileMode = 0o600
 
 /**
- * @param {string} text
- */
-const toBase64 = (text) => Buffer.from(text).toString('base64')
-
-/**
- * @param {Record<string, string | number>} values
+ * @param {Record<string, string>} values
  */
 const envFile = (values) =>
-  Object.entries(values)
-    .map(([name, value]) => `${name}=${value}`)
-    .join('\n') + '\n'
+  [
+    versionLine,
+    ...Object.entries(values).map(([name, value]) => `${name}=${value}`)
+  ].join('\n') + '\n'
 
 /**
  * @param {string} file
@@ -52,14 +62,39 @@ const isFile = (file) =>
   )
 
 /**
+ * @param {string} file
+ */
+const isCurrentVersion = async (file) => {
+  const [firstLine] = (await readFile(file, 'utf8')).split('\n')
+  return firstLine === versionLine
+}
+
+/**
+ * True when an earlier run finished and wrote what this version writes.
+ * @param {string} dir
+ */
+const hasCurrentKeys = async (dir) => {
+  const present = await Promise.all(
+    keyFileNames.map((name) => isFile(path.join(dir, name)))
+  )
+  if (!present.every(Boolean)) {
+    return false
+  }
+  const current = await Promise.all(
+    envFileNames.map((name) => isCurrentVersion(path.join(dir, name)))
+  )
+  return current.every(Boolean)
+}
+
+/**
  * Throwaway SSH and PGP keys for the local stand-ins for SSCL: the sscl-sftp
  * container (MOVEit) and the fake-sscl container (SSCL's side). Local use
  * only: never use these keys anywhere else.
  *
  * - ssh_host_ed25519_key: sscl-sftp's SSH host key
  * - backend.pub, fake-sscl.pub: SSH client keys sscl-sftp accepts
- * - backend.env: the backend's SSCL settings
- * - fake-sscl.env: fake-sscl's settings
+ * - backend.env: the backend's SSCL keys
+ * - fake-sscl.env: fake-sscl's keys
  * @returns {Promise<LocalSsclKeyFiles>}
  */
 export async function generateLocalSsclKeys() {
@@ -87,8 +122,6 @@ export async function generateLocalSsclKeys() {
       FAKE_SSCL_NRF_PUBLIC_KEY: toBase64(nrf.publicKey)
     }),
     'backend.env': envFile({
-      SSCL_SFTP_HOST: 'sscl-sftp',
-      SSCL_SFTP_PORT: 22,
       SSCL_SFTP_HOST_KEY: toBase64(host.public),
       SSCL_SFTP_PRIVATE_KEY: toBase64(backendClient.private),
       SSCL_SFTP_PUBLIC_KEY: toBase64(backendClient.public),
@@ -103,21 +136,18 @@ export async function generateLocalSsclKeys() {
 
 /**
  * Writes the keys from generateLocalSsclKeys into a folder, unless an earlier
- * run already did. Public keys are readable by all, the rest by the owner only.
+ * run of this version already did. Public keys are readable by all, the rest by the owner only.
  * @param {{ dir: string }} params
  * @returns {Promise<boolean>} false when the keys were already there
  */
 export async function writeLocalSsclKeys({ dir }) {
-  const present = await Promise.all(
-    keyFileNames.map((name) => isFile(path.join(dir, name)))
-  )
-  if (present.every(Boolean)) {
+  if (await hasCurrentKeys(dir)) {
     return false
   }
 
   const files = await generateLocalSsclKeys()
   const tmpName = `${doneFile}.tmp`
-  // Clears a run that died part way, and folders Docker made at mount paths.
+  // Clears older keys, a run that died part way, and folders Docker made at mount paths.
   await Promise.all(
     [...keyFileNames, tmpName].map((name) =>
       rm(path.join(dir, name), { recursive: true, force: true })

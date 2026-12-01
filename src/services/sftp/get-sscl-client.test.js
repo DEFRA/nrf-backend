@@ -7,6 +7,7 @@ import {
   resetSsclClient
 } from './get-sscl-client.js'
 import { decryptAndVerify } from '../../common/helpers/sscl/pgp.js'
+import { toBase64 } from '../../test-utils/base64.js'
 import {
   collectPulledFiles,
   loadFaultServerMoveitTestConfig,
@@ -15,7 +16,6 @@ import {
   moveitTestFolders,
   moveitTestUsers,
   ssclTestLimits,
-  toBase64,
   wrapBase64
 } from '../../test-utils/sscl-test-helpers.js'
 import { sentBySscl } from '../../test-utils/fake-sscl-test-helpers.js'
