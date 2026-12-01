@@ -1,0 +1,104 @@
+import { startFakeSsclLoops } from './fake-sscl-loops.js'
+import {
+  fakeSsclInvoiceRecord,
+  fakeSsclStartupReplyFilename
+} from './fixtures/sscl.js'
+
+const mockLogger = vi.hoisted(() => ({ info: vi.fn(), error: vi.fn() }))
+vi.mock('../common/helpers/logging/logger.js', () => ({
+  createLogger: () => mockLogger
+}))
+
+const pollMs = 2000
+const startupRetryMs = 3000
+const error = new Error('no connection')
+
+describe('startFakeSsclLoops', () => {
+  let service
+
+  const start = () => startFakeSsclLoops({ service, pollMs, startupRetryMs })
+
+  beforeEach(() => {
+    vi.useFakeTimers()
+    service = {
+      sendStartupReply: vi.fn().mockResolvedValue(fakeSsclStartupReplyFilename),
+      processPushFolder: vi.fn().mockResolvedValue([])
+    }
+  })
+
+  afterEach(() => {
+    vi.useRealTimers()
+  })
+
+  it('sends one startup reply', async () => {
+    start()
+    await vi.advanceTimersByTimeAsync(startupRetryMs * 2)
+
+    expect(service.sendStartupReply).toHaveBeenCalledTimes(1)
+    expect(mockLogger.info).toHaveBeenCalledWith(
+      { fakeSscl: { filename: fakeSsclStartupReplyFilename } },
+      'Fake SSCL sent its startup reply'
+    )
+  })
+
+  it('tries the startup reply again until it gets through', async () => {
+    service.sendStartupReply
+      .mockRejectedValueOnce(error)
+      .mockRejectedValueOnce(error)
+
+    start()
+    await vi.advanceTimersByTimeAsync(startupRetryMs * 4)
+
+    expect(service.sendStartupReply).toHaveBeenCalledTimes(3)
+    expect(mockLogger.error).toHaveBeenCalledWith(
+      error,
+      'Fake SSCL could not send its startup reply'
+    )
+  })
+
+  it('takes pushed files at each interval and logs each one', async () => {
+    service.processPushFolder
+      .mockResolvedValueOnce([])
+      .mockResolvedValueOnce([fakeSsclInvoiceRecord])
+
+    start()
+    await vi.advanceTimersByTimeAsync(pollMs)
+
+    expect(service.processPushFolder).toHaveBeenCalledTimes(2)
+    expect(mockLogger.info).toHaveBeenCalledWith(
+      { fakeSscl: fakeSsclInvoiceRecord },
+      'Fake SSCL received a file'
+    )
+  })
+
+  it('keeps polling after a poll fails', async () => {
+    service.processPushFolder.mockRejectedValueOnce(error)
+
+    start()
+    await vi.advanceTimersByTimeAsync(pollMs)
+
+    expect(mockLogger.error).toHaveBeenCalledWith(
+      error,
+      'Fake SSCL poll failed'
+    )
+    expect(service.processPushFolder).toHaveBeenCalledTimes(2)
+  })
+
+  it('does not start a poll while one is running', async () => {
+    service.processPushFolder.mockReturnValue(new Promise(() => {}))
+
+    start()
+    await vi.advanceTimersByTimeAsync(pollMs * 3)
+
+    expect(service.processPushFolder).toHaveBeenCalledTimes(1)
+  })
+
+  it('takes pushed files while a slow startup reply is being sent', async () => {
+    service.sendStartupReply.mockReturnValue(new Promise(() => {}))
+
+    start()
+    await vi.advanceTimersByTimeAsync(pollMs)
+
+    expect(service.processPushFolder).toHaveBeenCalledTimes(2)
+  })
+})
