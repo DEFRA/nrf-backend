@@ -63,7 +63,7 @@ describe('createFakeSsclInbox', () => {
 
     expect(mockLogger.error).toHaveBeenCalledWith(
       error,
-      `Fake SSCL could not take ${oversized.name}`
+      `Fake SSCL could not take "${oversized.name}"`
     )
     expect(inbox.records().map(({ filename }) => filename)).toEqual([
       badlyNamed.name
