@@ -97,3 +97,17 @@ export const ssclTestExchangeResponse = ({
 export const fakeSsclReceivedWithReply = [
   { ...fakeSsclInvoiceRecord, replyFilename: fakeSsclInvoiceReplyFilename }
 ]
+
+/** Two exchanges, of which the second pulls the reply to the first's push. */
+export const ssclTestExchangesWithReply = [
+  ssclTestExchangeResponse(),
+  ssclTestExchangeResponse({
+    pulled: [[fakeSsclInvoiceReplyFilename, 'received']]
+  })
+]
+
+/** A customer file as the fake SSCL records it. */
+export const fakeSsclCustomerRecord = {
+  ...fakeSsclInvoiceRecord,
+  filename: ssclTestCustomerFilename
+}
