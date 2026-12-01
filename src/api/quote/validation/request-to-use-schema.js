@@ -2,11 +2,13 @@ import joi from 'joi'
 import {
   planningTypeSchema,
   postcodeSchema,
-  referencePattern,
+  referenceParam,
   sanitizedText
 } from '@defra/nrf-library'
 
 const MAX_TEXT_LENGTH = 255
+
+export const developerFullNameSchema = sanitizedText(MAX_TEXT_LENGTH).min(1)
 
 export const addressSchema = joi.object({
   addressLine1: sanitizedText(MAX_TEXT_LENGTH).min(1).required(),
@@ -25,14 +27,11 @@ export const amendmentSchema = joi.object({
     then: joi.required(),
     otherwise: joi.forbidden()
   }),
-  originalNrlReference: joi
-    .string()
-    .pattern(new RegExp(`^${referencePattern.source}$`))
-    .when('isOriginalNrl', {
-      is: true,
-      then: joi.required(),
-      otherwise: joi.forbidden()
-    })
+  originalNrlReference: referenceParam.when('isOriginalNrl', {
+    is: true,
+    then: joi.required(),
+    otherwise: joi.forbidden()
+  })
 })
 
 // The quote answers as they stand in the user's session, which they may have
