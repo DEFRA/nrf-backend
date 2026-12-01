@@ -1,9 +1,17 @@
 import joi from 'joi'
+import { sanitizedText } from '@defra/nrf-library'
 import {
   currencySchema,
   levyCalculationFields,
   modelVersionSchema
 } from './levy-calculation-fields.js'
+import {
+  addressSchema,
+  amendmentSchema,
+  quoteAnswersSchema
+} from './request-to-use-schema.js'
+
+const MAX_TEXT_LENGTH = 255
 
 // The levy calculation the impact assessor returned for the user's request to
 // use, relayed by the frontend. It has the fields of a quote results callback's
@@ -21,5 +29,9 @@ export const levyCalculationSchema = joi
 
 export const commitmentCertificateSchema = joi.object({
   createCommitmentCertificate: joi.boolean().valid(true).required(),
-  levy: levyCalculationSchema.required()
+  levy: levyCalculationSchema.required(),
+  developerFullName: sanitizedText(MAX_TEXT_LENGTH).min(1).required(),
+  address: addressSchema.required(),
+  amendment: amendmentSchema.required(),
+  quote: quoteAnswersSchema.required()
 })

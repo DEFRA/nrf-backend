@@ -9,6 +9,9 @@ const baseRow = {
   id: 1,
   reference: 'NRL-000001',
   user_id: 'a1b2c3d4-e5f6-7890-abcd-ef1234567890',
+  developer_full_name: null,
+  address_line1: null,
+  is_amendment: null,
   created_at: '2026-03-23T00:00:00.000Z',
   residential_building_count: 10,
   boundary_geodata: '{"type":"Polygon"}',
@@ -30,6 +33,58 @@ describe('mapQuoteRows', () => {
     ])
 
     expect(result.commitmentCertificateCreatedAt).toBe(createdAt)
+  })
+
+  it('maps the request to use answers once completed', () => {
+    const result = mapQuoteRows([
+      {
+        ...baseRow,
+        edp_id: null,
+        developer_full_name: 'Pat Developer',
+        address_line1: '1 Test Street',
+        address_line2: '',
+        town_or_city: 'Bristol',
+        county: '',
+        postcode: 'BS1 1AA',
+        is_amendment: true,
+        is_original_nrl: true,
+        original_nrl_reference: 'NRL-000042'
+      }
+    ])
+
+    expect(result).toMatchObject({
+      developerFullName: 'Pat Developer',
+      address: {
+        addressLine1: '1 Test Street',
+        addressLine2: '',
+        townOrCity: 'Bristol',
+        county: '',
+        postcode: 'BS1 1AA'
+      },
+      amendment: {
+        isAmendment: true,
+        isOriginalNrl: true,
+        originalNrlReference: 'NRL-000042'
+      }
+    })
+  })
+
+  it('maps an amendment answer of no, which has no original permission answers', () => {
+    const result = mapQuoteRows([
+      {
+        ...baseRow,
+        edp_id: null,
+        is_amendment: false,
+        is_original_nrl: null,
+        original_nrl_reference: null
+      }
+    ])
+
+    expect(result.amendment).toEqual({
+      isAmendment: false,
+      isOriginalNrl: null,
+      originalNrlReference: null
+    })
   })
 
   it('returns mapped quote with EDPs when given populated rows', () => {
@@ -58,6 +113,9 @@ describe('mapQuoteRows', () => {
       id: 1,
       reference: 'NRL-000001',
       userId: 'a1b2c3d4-e5f6-7890-abcd-ef1234567890',
+      developerFullName: null,
+      address: null,
+      amendment: null,
       createdAt: '2026-03-23T00:00:00.000Z',
       commitmentCertificateCreatedAt: null,
       planningType: undefined,

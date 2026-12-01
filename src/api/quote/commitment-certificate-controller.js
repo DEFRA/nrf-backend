@@ -20,7 +20,9 @@ import { referenceParamSchema } from './validation/reference-param-schema.js'
  *       Stamps the quote's commitment_certificate_created_at with the current
  *       time, and records the levy calculation the user accepted as a new row
  *       in the quote's calculation history (journey request_to_use), even if
- *       the amounts are unchanged. The two are written together. This can
+ *       the amounts are unchanged. It also saves the address, developer name,
+ *       amendment answers and planning type on the quote. Everything is
+ *       written together or not at all. This can
  *       happen once per quote: a repeat call is rejected with 409
  *       and leaves the original timestamp unchanged. 404 and 409 are
  *       distinct because the only caller is the frontend service, which sends
@@ -43,6 +45,10 @@ import { referenceParamSchema } from './validation/reference-param-schema.js'
  *             required:
  *               - createCommitmentCertificate
  *               - levy
+ *               - developerFullName
+ *               - address
+ *               - amendment
+ *               - quote
  *             properties:
  *               createCommitmentCertificate:
  *                 type: boolean
@@ -77,6 +83,50 @@ import { referenceParamSchema } from './validation/reference-param-schema.js'
  *                     type: number
  *                   originalBaseChargePerUnit:
  *                     type: number
+ *               developerFullName:
+ *                 type: string
+ *                 maxLength: 255
+ *               address:
+ *                 type: object
+ *                 required: [addressLine1, townOrCity, postcode]
+ *                 properties:
+ *                   addressLine1:
+ *                     type: string
+ *                     maxLength: 255
+ *                   addressLine2:
+ *                     type: string
+ *                     maxLength: 255
+ *                   townOrCity:
+ *                     type: string
+ *                     maxLength: 255
+ *                   county:
+ *                     type: string
+ *                     maxLength: 255
+ *                   postcode:
+ *                     type: string
+ *                     maxLength: 8
+ *                     description: A UK postcode with letters and digits, saved normalised (uppercase, punctuation removed, at most one space before the inward code)
+ *               amendment:
+ *                 type: object
+ *                 required: [isAmendment]
+ *                 properties:
+ *                   isAmendment:
+ *                     type: boolean
+ *                   isOriginalNrl:
+ *                     type: boolean
+ *                     description: Required for an amendment, forbidden otherwise
+ *                   originalNrlReference:
+ *                     type: string
+ *                     pattern: ^NRL-\d{6}$
+ *                     description: Required when isOriginalNrl is true, forbidden otherwise
+ *               quote:
+ *                 type: object
+ *                 description: The quote answers as they stand in the user's session
+ *                 required: [planningType]
+ *                 properties:
+ *                   planningType:
+ *                     type: string
+ *                     enum: [full-planning-permission, outline-planning-permission, hybrid-planning-permission, other]
  *     responses:
  *       200:
  *         description: Commitment certificate creation recorded
@@ -96,11 +146,24 @@ export const commitmentCertificateController = {
   },
   async handler(request, h) {
     const { reference } = request.params
+    const {
+      levy,
+      developerFullName,
+      address,
+      amendment,
+      quote: quoteAnswers
+    } = request.payload
 
     const outcome = await dbCreateCommitmentCertificate({
       db: request.pg,
       reference,
-      levy: request.payload.levy
+      levy,
+      answers: {
+        developerFullName,
+        address,
+        amendment,
+        quote: quoteAnswers
+      }
     })
 
     if (outcome === COMMITMENT_CERTIFICATE_CREATED) {

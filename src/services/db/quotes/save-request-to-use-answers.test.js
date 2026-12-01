@@ -1,0 +1,58 @@
+import { dbSaveRequestToUseAnswers } from './save-request-to-use-answers.js'
+import {
+  commitmentFullAddress,
+  commitmentOriginalNrlAmendment,
+  commitmentRequestToUse
+} from '../../../test-utils/fixtures/quotePayloads.js'
+
+const save = async (answers = commitmentRequestToUse) => {
+  const db = { query: vi.fn().mockResolvedValue({}) }
+  await dbSaveRequestToUseAnswers({ db, quoteId: 7, answers })
+  return db.query.mock.calls[0]
+}
+
+describe('dbSaveRequestToUseAnswers', () => {
+  it('updates the quote with the developer name, address, amendment and planning type', async () => {
+    const [sql, params] = await save()
+
+    expect(sql).toContain('UPDATE quotes')
+    expect(params).toEqual([
+      7,
+      'Sam Developer',
+      '1 Test Street',
+      '',
+      'Bristol',
+      '',
+      'BS1 1AA',
+      false,
+      null,
+      null,
+      'full-planning-permission'
+    ])
+  })
+
+  it('saves every line of a full address and the original permission answers of an amendment', async () => {
+    const [, params] = await save({
+      ...commitmentRequestToUse,
+      address: commitmentFullAddress,
+      amendment: commitmentOriginalNrlAmendment
+    })
+
+    expect(params.slice(2, 10)).toEqual([
+      '2 Test Road',
+      'Floor 3',
+      'Leeds',
+      'West Yorkshire',
+      'LS1 1AA',
+      true,
+      true,
+      'NRL-000042'
+    ])
+  })
+
+  it('leaves the housing units and boundary as they are', async () => {
+    const [sql] = await save()
+
+    expect(sql).not.toMatch(/residential_building_count|boundary_/)
+  })
+})

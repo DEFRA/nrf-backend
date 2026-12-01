@@ -1,0 +1,39 @@
+<?xml version="1.1" encoding="UTF-8" standalone="no"?>
+<databaseChangeLog
+  xmlns="http://www.liquibase.org/xml/ns/dbchangelog"
+  xmlns:ext="http://www.liquibase.org/xml/ns/dbchangelog-ext"
+  xmlns:pro="http://www.liquibase.org/xml/ns/pro"
+  xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+  xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog-ext
+                      http://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-ext.xsd
+                      http://www.liquibase.org/xml/ns/pro http://www.liquibase.org/xml/ns/pro/liquibase-pro-3.9.xsd
+                      http://www.liquibase.org/xml/ns/dbchangelog http://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-3.9.xsd">
+
+  <changeSet id="39" author="jon.wyatt">
+    <!-- Snapshot of the request to use answers at the point the user completed it. All nullable:
+         quotes that have not completed request to use have none of these. -->
+    <addColumn tableName="quotes">
+      <column name="address_line1" type="VARCHAR(255)"/>
+      <column name="address_line2" type="VARCHAR(255)"/>
+      <column name="town_or_city" type="VARCHAR(255)"/>
+      <column name="county" type="VARCHAR(255)"/>
+      <column name="postcode" type="VARCHAR(10)"/>
+      <column name="developer_full_name" type="VARCHAR(255)"/>
+      <column name="is_amendment" type="BOOLEAN"/>
+      <column name="is_original_nrl" type="BOOLEAN"/>
+      <column name="original_nrl_reference" type="VARCHAR(10)"/>
+    </addColumn>
+    <rollback>
+      <dropColumn tableName="quotes" columnName="address_line1"/>
+      <dropColumn tableName="quotes" columnName="address_line2"/>
+      <dropColumn tableName="quotes" columnName="town_or_city"/>
+      <dropColumn tableName="quotes" columnName="county"/>
+      <dropColumn tableName="quotes" columnName="postcode"/>
+      <dropColumn tableName="quotes" columnName="developer_full_name"/>
+      <dropColumn tableName="quotes" columnName="is_amendment"/>
+      <dropColumn tableName="quotes" columnName="is_original_nrl"/>
+      <dropColumn tableName="quotes" columnName="original_nrl_reference"/>
+    </rollback>
+  </changeSet>
+
+</databaseChangeLog>

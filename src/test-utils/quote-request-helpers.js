@@ -4,6 +4,7 @@ import { routePath } from '../routes/quote.js'
 import { generateToken } from '../common/helpers/token/generate-token.js'
 import {
   commitmentLevy,
+  commitmentRequestToUse,
   validQuotePayload,
   validEdpsPayload
 } from './fixtures/quotePayloads.js'
@@ -60,7 +61,11 @@ export const sendPatchRequest = ({ server, reference, payload }) =>
 export const sendCommitmentCertificateRequest = ({
   server,
   reference,
-  payload = { createCommitmentCertificate: true, levy: commitmentLevy }
+  payload = {
+    createCommitmentCertificate: true,
+    levy: commitmentLevy,
+    ...commitmentRequestToUse
+  }
 }) =>
   server.inject({
     method: 'PATCH',

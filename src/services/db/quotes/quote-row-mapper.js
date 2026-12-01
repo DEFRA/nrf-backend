@@ -15,6 +15,8 @@ const quoteEmailTypeLiterals = QUOTE_EMAIL_TYPES.map(
 // validates the SRID it's given, a single row with a bad/legacy SRID would
 // otherwise fail this query for every quote, not just that row.
 export const QUOTE_SELECT_SQL = `SELECT q.id, q.reference, q.user_id, q.planning_type, q.boundary_entry_type, q.boundary_filename, q.residential_building_count, q.disable_analytics_audit, q.created_at, q.commitment_certificate_created_at,
+        q.developer_full_name, q.address_line1, q.address_line2, q.town_or_city, q.county, q.postcode,
+        q.is_amendment, q.is_original_nrl, q.original_nrl_reference,
         CASE
           WHEN EXISTS (SELECT 1 FROM spatial_ref_sys WHERE srid = ST_SRID(q.boundary_geodata))
           THEN ST_AsGeoJSON(ST_Transform(q.boundary_geodata, 4326))
@@ -127,6 +129,22 @@ export const QUOTE_SELECT_SQL = `SELECT q.id, q.reference, q.user_id, q.planning
  */
 
 /**
+ * @typedef {object} MappedAddress
+ * @property {string} addressLine1
+ * @property {string|null} addressLine2
+ * @property {string} townOrCity
+ * @property {string|null} county
+ * @property {string} postcode
+ */
+
+/**
+ * @typedef {object} MappedAmendment
+ * @property {boolean} isAmendment
+ * @property {boolean|null} isOriginalNrl
+ * @property {string|null} originalNrlReference
+ */
+
+/**
  * @typedef {object} MappedQuote
  * @property {number} id
  * @property {string} reference
@@ -136,6 +154,9 @@ export const QUOTE_SELECT_SQL = `SELECT q.id, q.reference, q.user_id, q.planning
  * @property {string|null} planningType
  * @property {number|null} housingUnits - maps quotes.residential_building_count
  * @property {{ geoJsonWgs84: string|null, userInputType: string, filename: string|null }} boundary
+ * @property {string|null} developerFullName
+ * @property {MappedAddress|null} address - the address given in request to use, a snapshot per quote
+ * @property {MappedAmendment|null} amendment
  * @property {MappedEmail} email - the quote's headline email status: the latest email of a type in QUOTE_EMAIL_TYPES, so another kind of email cannot displace it
  * @property {object[]} emailNotifications - every email sent for the quote, whatever its type
  * @property {boolean} disableAnalyticsAudit
@@ -157,6 +178,34 @@ const mapEmail = (row) => ({
     ? buildNotifyStatusUrl(row.email_notification_id)
     : null
 })
+
+/**
+ * @param {object} row - raw DB row
+ * @returns {MappedAddress|null}
+ */
+const mapAddress = (row) =>
+  row.address_line1
+    ? {
+        addressLine1: row.address_line1,
+        addressLine2: row.address_line2,
+        townOrCity: row.town_or_city,
+        county: row.county,
+        postcode: row.postcode
+      }
+    : null
+
+/**
+ * @param {object} row - raw DB row
+ * @returns {MappedAmendment|null}
+ */
+const mapAmendment = (row) =>
+  (row.is_amendment ?? null) === null
+    ? null
+    : {
+        isAmendment: row.is_amendment,
+        isOriginalNrl: row.is_original_nrl,
+        originalNrlReference: row.original_nrl_reference
+      }
 
 /**
  * @param {{ emailType: string, notifySendStatus: string|null, sendRetryCount: number|null, sendRequestAt: Date|null, notificationId?: string|null }} n - an email notification record
@@ -236,6 +285,9 @@ export const mapQuoteRows = (rows) => {
       userInputType: row.boundary_entry_type,
       filename: row.boundary_filename
     },
+    developerFullName: row.developer_full_name,
+    address: mapAddress(row),
+    amendment: mapAmendment(row),
     email: mapEmail(row),
     emailNotifications: (row.email_notifications ?? []).map(
       mapEmailNotification
