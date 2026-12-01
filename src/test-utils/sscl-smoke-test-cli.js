@@ -24,11 +24,8 @@ export async function runSsclSmokeTestCli({ env, output }) {
     output.log('SSCL local smoke test passed')
     return 0
   } catch (error) {
-    // fetch puts the reason it could not connect in the cause
-    const { cause } = error
-    const reason = cause ? ` (${cause.code ?? cause.message})` : ''
-    output.error(`SSCL local smoke test failed: ${error.message}${reason}`)
-    if (cause) {
+    output.error(`SSCL local smoke test failed: ${error.message}`)
+    if (error.cause) {
       output.error('Are the backend and fake-sscl running? Try: tilt up')
     }
     return 1
