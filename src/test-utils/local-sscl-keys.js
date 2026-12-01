@@ -27,7 +27,6 @@ import { generateSshTestKeyPair } from './ssh-test-keys.js'
 // key type), so machines with older keys get new ones.
 const keysVersion = 1
 const versionLine = `# local-sscl-keys v${keysVersion}`
-const envFileNames = ['backend.env', 'fake-sscl.env']
 // Written last, so its presence means an earlier run finished.
 const doneFile = 'backend.env'
 const keyFileNames = [
@@ -37,8 +36,7 @@ const keyFileNames = [
   'fake-sscl.env',
   doneFile
 ]
-// sshd in sscl-sftp refuses a host private key not owned by root.
-const rootOwnedFile = 'ssh_host_ed25519_key'
+const envFileNames = keyFileNames.filter((name) => name.endsWith('.env'))
 // sscl-sftp reads the public keys as another user.
 const publicFileMode = 0o644
 const privateFileMode = 0o600
@@ -166,7 +164,7 @@ export async function writeLocalSsclKeys({ dir }) {
     // then set again, as the umask can reduce it.
     await writeFile(file, content, { mode })
     await chmod(file, mode)
-    if (handOver && name !== rootOwnedFile) {
+    if (handOver) {
       await chown(file, uid, gid)
     }
     return file
