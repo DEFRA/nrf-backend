@@ -1,4 +1,4 @@
-import { fromBase64 } from './sscl-test-helpers.js'
+import { fromBase64 } from './base64.js'
 
 const sftpPort = 22
 const sftpTimeoutMs = 10000
