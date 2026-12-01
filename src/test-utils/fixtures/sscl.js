@@ -66,32 +66,34 @@ export const fakeSsclInvoiceRecord = {
   problems: []
 }
 
-export const fakeSsclInvoiceReplyFilename = 'fake_sscl_reply_one.txt.pgp'
-
 /**
  * The backend's response to POST /sftp/test-file.
- * @param {{ ok?: boolean, pushFolder?: string[], pulled?: [string, string][] }} [params] - pulled is [filename, status] pairs
+ * @param {{
+ *   ok?: boolean,
+ *   pushed?: string,
+ *   pushFolder?: string[],
+ *   pulled?: [string, import('../../services/sftp/sscl-client.js').PullStatus][],
+ *   notProcessed?: number
+ * }} [params] - pulled is [filename, status] pairs
  */
 export const ssclTestExchangeResponse = ({
   ok = true,
+  pushed = ssclTestInvoiceFilename,
   pushFolder = [],
-  pulled = []
+  pulled = [],
+  notProcessed = 0
 } = {}) => ({
   ok,
-  pushed: { ok: true, filename: ssclTestInvoiceFilename },
+  pushed: { ok: true, filename: pushed },
   pushFolder: { ok: true, files: pushFolder.map((name) => ({ name })) },
   pulled: {
-    ok: true,
-    files: pulled.map(([filename, status]) => ({ filename, status }))
+    ok,
+    files: pulled.map(([filename, status]) => ({ filename, status })),
+    notProcessed
   }
 })
 
 /** What the fake SSCL's GET /received shows once it has replied to the invoice. */
 export const fakeSsclReceivedWithReply = [
-  {
-    filename: ssclTestInvoiceFilename,
-    accepted: true,
-    problems: [],
-    replyFilename: fakeSsclInvoiceReplyFilename
-  }
+  { ...fakeSsclInvoiceRecord, replyFilename: fakeSsclInvoiceReplyFilename }
 ]

@@ -1,4 +1,4 @@
-import { http, passthrough } from 'msw'
+import { http, HttpResponse, passthrough } from 'msw'
 
 import { startEchoServer } from './echo-server.js'
 import { setupMswServer } from './setup-msw-server.js'
@@ -62,14 +62,26 @@ describe('runSsclSmokeTestCli', () => {
   })
 
   it('asks whether the stack is up when it cannot connect', async () => {
-    const closed = await startEchoServer()
-    const closedUrl = `http://127.0.0.1:${closed.address().port}`
-    await new Promise((resolve) => closed.close(resolve))
+    const echoServer = await startEchoServer()
+    const closedUrl = `http://127.0.0.1:${echoServer.address().port}`
+    await new Promise((resolve) => echoServer.close(resolve))
     mswServer.use(http.get(`${closedUrl}/fault`, () => passthrough()))
 
     expect(await run({ ...env, FAKE_SSCL_URL: closedUrl })).toBe(1)
     expect(output.error.mock.calls.flat()).toEqual([
-      'SSCL local smoke test failed: fetch failed (ECONNREFUSED)',
+      `SSCL local smoke test failed: GET ${closedUrl}/fault got no response (ECONNREFUSED)`,
+      'Are the backend and fake-sscl running? Try: tilt up'
+    ])
+  })
+
+  it('gives the reason when a request fails with no error code', async () => {
+    const url = `${fakeSsclUrl}/fault`
+    mswServer.use(http.get(url, () => HttpResponse.error()))
+
+    expect(await run()).toBe(1)
+
+    expect(output.error.mock.calls.flat()).toEqual([
+      `SSCL local smoke test failed: GET ${url} got no response (Failed to fetch)`,
       'Are the backend and fake-sscl running? Try: tilt up'
     ])
   })

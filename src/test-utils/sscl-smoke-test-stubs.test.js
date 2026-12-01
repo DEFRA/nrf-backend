@@ -29,6 +29,20 @@ describe('stubSsclSmokeTestServices', () => {
     expect(await received.json()).toEqual(fakeSsclReceivedWithReply)
   })
 
+  it('answers each list of what the fake SSCL received in turn, then the last again', async () => {
+    stubSsclSmokeTestServices({
+      mswServer,
+      exchanges: [],
+      receivedLists: [[], fakeSsclReceivedWithReply]
+    })
+    const getReceived = async () =>
+      (await fetch(`${fakeSsclUrl}/received`)).json()
+
+    expect(await getReceived()).toEqual([])
+    expect(await getReceived()).toEqual(fakeSsclReceivedWithReply)
+    expect(await getReceived()).toEqual(fakeSsclReceivedWithReply)
+  })
+
   it('refuses a backend request without the smoke test API key', async () => {
     stubSsclSmokeTestServices({ mswServer, exchanges: [exchange()] })
 
