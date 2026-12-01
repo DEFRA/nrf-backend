@@ -22,7 +22,7 @@ const fakeSsclTimeoutMs = 5000
 
 /**
  * The response to a request, or an error that names the request. The error has
- * a cause when there was no response.
+ * a cause when there was no usable response.
  * @param {{ url: string, timeoutMs: number, method?: string, headers?: Record<string, string> }} params
  * @returns {Promise<any>}
  */
@@ -34,24 +34,22 @@ const requestJson = async ({ url, timeoutMs, method = 'GET', headers }) => {
       headers,
       signal: AbortSignal.timeout(timeoutMs)
     })
+    if (response.ok) {
+      return await response.json()
+    }
   } catch (error) {
     // fetch puts the reason it could not connect in the cause
     const reason = error.cause?.code ?? error.message
-    throw new Error(`${method} ${url} got no response (${reason})`, {
-      cause: error
-    })
+    throw new Error(`${method} ${url} failed (${reason})`, { cause: error })
   }
-  if (!response.ok) {
-    throw new Error(`${method} ${url} returned ${response.status}`)
-  }
-  return response.json()
+  throw new Error(`${method} ${url} returned ${response.status}`)
 }
 
 /**
- * @param {{ backendUrl: string, apiKey: string }} params
+ * @param {Pick<SsclSmokeTestParams, 'backendUrl' | 'fakeSsclUrl' | 'apiKey'>} params
  * @returns {Promise<SsclTestExchange>}
  */
-const postTestFile = async ({ backendUrl, apiKey }) => {
+const postTestFile = async ({ backendUrl, fakeSsclUrl, apiKey }) => {
   const exchange = await requestJson({
     url: `${backendUrl}/sftp/test-file`,
     timeoutMs: backendTimeoutMs,
@@ -60,7 +58,7 @@ const postTestFile = async ({ backendUrl, apiKey }) => {
   })
   if (!exchange.ok) {
     throw new Error(
-      `The test exchange failed: ${JSON.stringify(exchange)}. Check the backend logs.`
+      `The test exchange failed: ${JSON.stringify(exchange)}. Check the backend logs. If an earlier fault left a faulty reply, remove it with DELETE ${fakeSsclUrl}/pull-folder`
     )
   }
   return exchange
@@ -90,6 +88,7 @@ const assertNoFault = async ({ fakeSsclUrl }) => {
  */
 const waitForReply = async ({ fakeSsclUrl, filename, pollMs, timeoutMs }) => {
   const stopAt = Date.now() + timeoutMs
+  let accepted = false
   while (Date.now() < stopAt) {
     /** @type {FakeSsclRecord[]} */
     const records = await requestJson({
@@ -105,10 +104,13 @@ const waitForReply = async ({ fakeSsclUrl, filename, pollMs, timeoutMs }) => {
     if (entry?.replyFilename) {
       return entry
     }
+    accepted = Boolean(entry)
     await wait(pollMs)
   }
   throw new Error(
-    `The fake SSCL did not accept and reply to ${filename} within ${timeoutMs}ms`
+    accepted
+      ? `The fake SSCL accepted ${filename} but did not reply within ${timeoutMs}ms`
+      : `The fake SSCL did not receive ${filename} within ${timeoutMs}ms`
   )
 }
 
@@ -142,7 +144,6 @@ const assertReplyPulled = ({ exchanges, replyFilename }) => {
  * 1. the backend pushes a test file and the fake SSCL accepts it and replies
  * 2. by the end of the next exchange the backend has pulled that reply,
  *    verified it and deleted it from the pull folder
- * Fails at once if a fault is set on the fake SSCL.
  * @param {SsclSmokeTestParams} params
  * @returns {Promise<{ pushed: string, reply: string }>}
  */
@@ -155,7 +156,7 @@ export async function runSsclSmokeTest({
   log = () => {}
 }) {
   await assertNoFault({ fakeSsclUrl })
-  const first = await postTestFile({ backendUrl, apiKey })
+  const first = await postTestFile({ backendUrl, fakeSsclUrl, apiKey })
   const pushed = first.pushed.filename
   log(`Backend pushed ${pushed}`)
 
@@ -167,7 +168,7 @@ export async function runSsclSmokeTest({
   })
   log(`Fake SSCL accepted it and replied with ${replyFilename}`)
 
-  const second = await postTestFile({ backendUrl, apiKey })
+  const second = await postTestFile({ backendUrl, fakeSsclUrl, apiKey })
   // The fake SSCL can reply while the first exchange is still running, so the
   // first exchange may pull the reply to its own push.
   assertReplyPulled({ exchanges: [first, second], replyFilename })
