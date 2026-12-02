@@ -2,9 +2,12 @@ import { mockNotifyClient } from '../../test-utils/mock-notify-client.js'
 import { statusCodes } from '../../common/constants/status-codes.js'
 import { config } from '../../config.js'
 import { setupTestServer } from '../../test-utils/setup-test-server.js'
+import { validEdpsPayload } from '../../test-utils/fixtures/quotePayloads.js'
 import {
   createQuote,
   issueAccessToken,
+  sendPatchRequest,
+  sendCommitmentCertificateRequest,
   redeemToken,
   sendEmailQuoteLinkRequest,
   getAccessTokenRowsForReference,
@@ -17,6 +20,9 @@ vi.mock('../../services/sns/publish-event.js')
 
 const OWNER_EMAIL = 'developer@housebuilder.com'
 const UNKNOWN_REFERENCE = 'NRL-999999'
+const OTHER_EMAIL = 'someone.else@example.com'
+const RETRIEVE_EMAIL_TYPE = 'retrieve_quote_link'
+const MATCHED_NOT_COMMITTED = { matched: true, committed: false }
 
 describe('Email quote link endpoint', () => {
   const getServer = setupTestServer()
@@ -41,7 +47,7 @@ describe('Email quote link endpoint', () => {
       const response = await emailQuoteLink({ reference, email: OWNER_EMAIL })
 
       expect(response.statusCode).toBe(statusCodes.ok)
-      expect(JSON.parse(response.payload)).toEqual({ matched: true })
+      expect(JSON.parse(response.payload)).toEqual(MATCHED_NOT_COMMITTED)
       expect(notifySendEmail).toHaveBeenCalledTimes(1)
       const [templateId, recipient, options] = notifySendEmail.mock.calls[0]
       expect(templateId).toBe(config.get('notify.templateIds.retrieveQuote'))
@@ -67,7 +73,7 @@ describe('Email quote link endpoint', () => {
         email: OWNER_EMAIL.toUpperCase()
       })
 
-      expect(JSON.parse(response.payload)).toEqual({ matched: true })
+      expect(JSON.parse(response.payload)).toEqual(MATCHED_NOT_COMMITTED)
     })
 
     it('issues a single-use token that the emailed link redeems once', async () => {
@@ -112,7 +118,7 @@ describe('Email quote link endpoint', () => {
         reference
       })
       expect(notifications.map((n) => n.email_type)).toContain(
-        'retrieve_quote_link'
+        RETRIEVE_EMAIL_TYPE
       )
     })
 
@@ -123,7 +129,7 @@ describe('Email quote link endpoint', () => {
       const response = await emailQuoteLink({ reference, email: OWNER_EMAIL })
 
       expect(response.statusCode).toBe(statusCodes.ok)
-      expect(JSON.parse(response.payload)).toEqual({ matched: true })
+      expect(JSON.parse(response.payload)).toEqual(MATCHED_NOT_COMMITTED)
     })
 
     it('records the failed send without a Notify id so it can be retried', async () => {
@@ -138,16 +144,62 @@ describe('Email quote link endpoint', () => {
       })
       expect(notifications).toEqual([
         expect.objectContaining({
-          email_type: 'retrieve_quote_link',
+          email_type: RETRIEVE_EMAIL_TYPE,
           notification_id: null
         })
       ])
     })
   })
 
+  describe('when the reference and email match a committed quote', () => {
+    const createCommittedQuoteReference = async () => {
+      const reference = await createQuoteReference()
+      await sendPatchRequest({
+        server: getServer(),
+        reference,
+        payload: validEdpsPayload
+      })
+      await sendCommitmentCertificateRequest({ server: getServer(), reference })
+      return reference
+    }
+
+    it('reports a committed match and sends no magic link', async () => {
+      const reference = await createCommittedQuoteReference()
+
+      const response = await emailQuoteLink({ reference, email: OWNER_EMAIL })
+
+      expect(response.statusCode).toBe(statusCodes.ok)
+      expect(JSON.parse(response.payload)).toEqual({
+        matched: true,
+        committed: true
+      })
+      const notifications = await getEmailNotificationRowsForReference({
+        server: getServer(),
+        reference
+      })
+      expect(notifications.map((n) => n.email_type)).not.toContain(
+        RETRIEVE_EMAIL_TYPE
+      )
+    })
+
+    it('reports no match when the email is not the owner, so the commitment is not revealed', async () => {
+      const reference = await createCommittedQuoteReference()
+
+      const response = await emailQuoteLink({
+        reference,
+        email: OTHER_EMAIL
+      })
+
+      expect(JSON.parse(response.payload)).toEqual({
+        matched: false,
+        committed: false
+      })
+    })
+  })
+
   describe('when nothing matches', () => {
     it.each([
-      ['the email is not the quote owner', 'someone.else@example.com'],
+      ['the email is not the quote owner', OTHER_EMAIL],
       ['the reference does not exist', OWNER_EMAIL]
     ])('reports no match and sends nothing when %s', async (name, email) => {
       const reference =
@@ -158,7 +210,10 @@ describe('Email quote link endpoint', () => {
       const response = await emailQuoteLink({ reference, email })
 
       expect(response.statusCode).toBe(statusCodes.ok)
-      expect(JSON.parse(response.payload)).toEqual({ matched: false })
+      expect(JSON.parse(response.payload)).toEqual({
+        matched: false,
+        committed: false
+      })
       expect(notifySendEmail).not.toHaveBeenCalled()
       if (reference !== UNKNOWN_REFERENCE) {
         const tokens = await getAccessTokenRowsForReference({
