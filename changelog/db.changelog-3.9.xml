@@ -24,6 +24,7 @@
       <column name="original_nrl_reference" type="VARCHAR(10)"/>
     </addColumn>
     <rollback>
+      <!-- Dropping the columns discards every recorded request to use answer -->
       <dropColumn tableName="quotes" columnName="address_line1"/>
       <dropColumn tableName="quotes" columnName="address_line2"/>
       <dropColumn tableName="quotes" columnName="town_or_city"/>

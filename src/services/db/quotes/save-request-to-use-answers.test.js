@@ -50,6 +50,22 @@ describe('dbSaveRequestToUseAnswers', () => {
     ])
   })
 
+  it('saves an empty second line and county when the address leaves them out', async () => {
+    const { addressLine1, townOrCity, postcode } = commitmentFullAddress
+    const [, params] = await save({
+      ...commitmentRequestToUse,
+      address: { addressLine1, townOrCity, postcode }
+    })
+
+    expect(params.slice(2, 7)).toEqual([
+      '2 Test Road',
+      '',
+      'Leeds',
+      '',
+      'LS1 1AA'
+    ])
+  })
+
   it('leaves the housing units and boundary as they are', async () => {
     const [sql] = await save()
 

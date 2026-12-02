@@ -4,10 +4,10 @@ import {
   commitmentFullAddress,
   commitmentLevy,
   commitmentOriginalNrlAmendment,
-  commitmentRequestToUse,
   validEdpsPayload
 } from '../../test-utils/fixtures/quotePayloads.js'
 import {
+  buildCommitmentCertificatePayload,
   createQuote,
   sendGetRequest,
   sendPatchRequest,
@@ -120,25 +120,19 @@ describe('Commitment certificate endpoint', () => {
   })
 
   it.each([
-    ['false', { createCommitmentCertificate: false, levy: commitmentLevy }],
-    ['missing', {}],
-    [
-      'not a boolean',
-      { createCommitmentCertificate: 'yes', levy: commitmentLevy }
-    ],
-    [
-      'an unexpected extra field',
-      { createCommitmentCertificate: true, levy: commitmentLevy, other: 1 }
-    ]
+    ['false', { createCommitmentCertificate: false }],
+    ['missing', { createCommitmentCertificate: undefined }],
+    ['not a boolean', { createCommitmentCertificate: 'yes' }],
+    ['sent with an unexpected extra field', { other: 1 }]
   ])(
     'should return 400 and not record the time when the flag is %s',
-    async (_description, payload) => {
+    async (_description, overrides) => {
       const reference = await createReference()
 
       const response = await sendCommitmentCertificateRequest({
         server: getServer(),
         reference,
-        payload
+        payload: buildCommitmentCertificatePayload(overrides)
       })
 
       const quote = await getQuote(reference)
@@ -193,11 +187,7 @@ describe('Commitment certificate endpoint', () => {
       await sendCommitmentCertificateRequest({
         server: getServer(),
         reference,
-        payload: {
-          createCommitmentCertificate: true,
-          levy: same,
-          ...commitmentRequestToUse
-        }
+        payload: buildCommitmentCertificatePayload({ levy: same })
       })
 
       const { edps } = await getQuote(reference)
@@ -224,7 +214,7 @@ describe('Commitment certificate endpoint', () => {
       const response = await sendCommitmentCertificateRequest({
         server: getServer(),
         reference,
-        payload: { createCommitmentCertificate: true }
+        payload: buildCommitmentCertificatePayload({ levy: undefined })
       })
 
       const quote = await getQuote(reference)
@@ -235,13 +225,6 @@ describe('Commitment certificate endpoint', () => {
   })
 
   describe('request to use answers', () => {
-    const requestToUse = (overrides = {}) => ({
-      createCommitmentCertificate: true,
-      levy: commitmentLevy,
-      ...commitmentRequestToUse,
-      ...overrides
-    })
-
     const complete = ({ reference, payload }) =>
       sendCommitmentCertificateRequest({
         server: getServer(),
@@ -266,7 +249,7 @@ describe('Commitment certificate endpoint', () => {
 
       const response = await complete({
         reference,
-        payload: requestToUse({
+        payload: buildCommitmentCertificatePayload({
           developerFullName: 'Pat Developer',
           address: commitmentFullAddress,
           amendment: commitmentOriginalNrlAmendment
@@ -295,7 +278,10 @@ describe('Commitment certificate endpoint', () => {
     it('should save no original permission answers when the development is not an amendment', async () => {
       const reference = await createQuoteWithResults()
 
-      await complete({ reference, payload: requestToUse() })
+      await complete({
+        reference,
+        payload: buildCommitmentCertificatePayload()
+      })
 
       const quote = await getQuote(reference)
       expect(quote.amendment).toEqual({
@@ -310,7 +296,7 @@ describe('Commitment certificate endpoint', () => {
 
       await complete({
         reference,
-        payload: requestToUse({
+        payload: buildCommitmentCertificatePayload({
           address: { ...commitmentFullAddress, postcode: ' ls1-1aa ' }
         })
       })
@@ -325,7 +311,7 @@ describe('Commitment certificate endpoint', () => {
 
       await complete({
         reference,
-        payload: requestToUse({
+        payload: buildCommitmentCertificatePayload({
           quote: { planningType: 'outline-planning-permission' }
         })
       })
@@ -343,7 +329,9 @@ describe('Commitment certificate endpoint', () => {
 
       await complete({
         reference,
-        payload: requestToUse({ developerFullName: '<script>Sam</script>' })
+        payload: buildCommitmentCertificatePayload({
+          developerFullName: '<script>Sam</script>'
+        })
       })
 
       const quote = await getQuote(reference)
@@ -366,7 +354,7 @@ describe('Commitment certificate endpoint', () => {
 
         const response = await complete({
           reference,
-          payload: requestToUse(overrides)
+          payload: buildCommitmentCertificatePayload(overrides)
         })
 
         const quote = await getQuote(reference)

@@ -58,14 +58,23 @@ export const sendPatchRequest = ({ server, reference, payload }) =>
     payload
   })
 
+/**
+ * A valid commitment certificate payload, with any fields overridden; an
+ * undefined override leaves that field out of the request.
+ * @param {object} [overrides]
+ * @returns {object}
+ */
+export const buildCommitmentCertificatePayload = (overrides = {}) => ({
+  createCommitmentCertificate: true,
+  levy: commitmentLevy,
+  ...commitmentRequestToUse,
+  ...overrides
+})
+
 export const sendCommitmentCertificateRequest = ({
   server,
   reference,
-  payload = {
-    createCommitmentCertificate: true,
-    levy: commitmentLevy,
-    ...commitmentRequestToUse
-  }
+  payload = buildCommitmentCertificatePayload()
 }) =>
   server.inject({
     method: 'PATCH',

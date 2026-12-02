@@ -1,8 +1,8 @@
 /**
  * @typedef {object} RequestToUseAnswers
  * @property {string} developerFullName
- * @property {{ addressLine1: string, addressLine2?: string, townOrCity: string, county?: string, postcode: string }} address
- * @property {{ isAmendment: boolean, isOriginalNrl?: boolean, originalNrlReference?: string }} amendment
+ * @property {import('./quote-row-mapper.js').RequestToUseAddress} address
+ * @property {import('./quote-row-mapper.js').RequestToUseAmendment} amendment
  * @property {{ planningType: string }} quote
  */
 

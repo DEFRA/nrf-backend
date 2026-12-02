@@ -129,19 +129,22 @@ export const QUOTE_SELECT_SQL = `SELECT q.id, q.reference, q.user_id, q.planning
  */
 
 /**
- * @typedef {object} MappedAddress
+ * The request to use address, as it is saved and read back.
+ * @typedef {object} RequestToUseAddress
  * @property {string} addressLine1
- * @property {string|null} addressLine2
+ * @property {string} [addressLine2] - saved as '' when not given, so always a string when read back
  * @property {string} townOrCity
- * @property {string|null} county
+ * @property {string} [county] - saved as '' when not given, so always a string when read back
  * @property {string} postcode
  */
 
 /**
- * @typedef {object} MappedAmendment
+ * The request to use planning amendment answers, as they are saved and read
+ * back.
+ * @typedef {object} RequestToUseAmendment
  * @property {boolean} isAmendment
- * @property {boolean|null} isOriginalNrl
- * @property {string|null} originalNrlReference
+ * @property {boolean|null} [isOriginalNrl] - only for an amendment; null when read back otherwise
+ * @property {string|null} [originalNrlReference] - only when the original permission was committed to the levy; null when read back otherwise
  */
 
 /**
@@ -155,8 +158,8 @@ export const QUOTE_SELECT_SQL = `SELECT q.id, q.reference, q.user_id, q.planning
  * @property {number|null} housingUnits - maps quotes.residential_building_count
  * @property {{ geoJsonWgs84: string|null, userInputType: string, filename: string|null }} boundary
  * @property {string|null} developerFullName
- * @property {MappedAddress|null} address - the address given in request to use, a snapshot per quote
- * @property {MappedAmendment|null} amendment
+ * @property {RequestToUseAddress|null} address - the address given in request to use, a snapshot per quote
+ * @property {RequestToUseAmendment|null} amendment
  * @property {MappedEmail} email - the quote's headline email status: the latest email of a type in QUOTE_EMAIL_TYPES, so another kind of email cannot displace it
  * @property {object[]} emailNotifications - every email sent for the quote, whatever its type
  * @property {boolean} disableAnalyticsAudit
@@ -180,8 +183,8 @@ const mapEmail = (row) => ({
 })
 
 /**
- * @param {object} row - raw DB row
- * @returns {MappedAddress|null}
+ * @param {{ address_line1: string|null, address_line2: string|null, town_or_city: string|null, county: string|null, postcode: string|null }} row - raw DB row
+ * @returns {RequestToUseAddress|null}
  */
 const mapAddress = (row) =>
   row.address_line1
@@ -195,8 +198,8 @@ const mapAddress = (row) =>
     : null
 
 /**
- * @param {object} row - raw DB row
- * @returns {MappedAmendment|null}
+ * @param {{ is_amendment: boolean|null, is_original_nrl: boolean|null, original_nrl_reference: string|null }} row - raw DB row
+ * @returns {RequestToUseAmendment|null}
  */
 const mapAmendment = (row) =>
   (row.is_amendment ?? null) === null

@@ -15,7 +15,7 @@ describe('dbCreateCommitmentCertificate', () => {
   const setup = ({ stampRows, insertedRows }) => {
     const client = {
       query: vi.fn().mockImplementation(async (sql) => {
-        if (sql.includes('UPDATE quotes')) {
+        if (sql.includes('SET commitment_certificate_created_at')) {
           return { rows: stampRows }
         }
         if (sql.includes('INSERT INTO quote_edp_results')) {
@@ -107,6 +107,27 @@ describe('dbCreateCommitmentCertificate', () => {
     await expect(commit(db)).rejects.toThrow('database is down')
 
     expect(statements(client).at(-1)).toBe('ROLLBACK')
+    expect(client.release).toHaveBeenCalled()
+  })
+  it('rolls back the stamp and the history row when saving the answers fails', async () => {
+    const { client, db } = setup({ stampRows: [{ id: 7 }], insertedRows: 1 })
+    const runQuery = client.query.getMockImplementation()
+    client.query.mockImplementation(async (sql) => {
+      if (sql.includes('SET developer_full_name')) {
+        throw new Error('answers update failed')
+      }
+      return runQuery(sql)
+    })
+
+    await expect(commit(db)).rejects.toThrow('answers update failed')
+
+    expect(statements(client)).toEqual([
+      'BEGIN',
+      expect.stringContaining('SET commitment_certificate_created_at'),
+      expect.stringContaining('INSERT INTO quote_edp_results'),
+      expect.stringContaining('SET developer_full_name'),
+      'ROLLBACK'
+    ])
     expect(client.release).toHaveBeenCalled()
   })
 })
