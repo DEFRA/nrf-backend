@@ -7,7 +7,7 @@ import { buildZip } from '../../test-utils/build-zip.js'
  * Build a stub yauzl ZipFile for tests that need to simulate a malicious or
  * malformed central directory that the real yazl writer would refuse to
  * produce.
- * @param {Array<object>} entries
+ * @param {Array<{ fileName: string, uncompressedSize: number, compressedSize: number }>} entries
  * @param {{ openReadStream?: Function }} [overrides]
  */
 function makeFakeZipfile(entries, overrides = {}) {
