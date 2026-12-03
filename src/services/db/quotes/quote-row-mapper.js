@@ -15,6 +15,8 @@ const quoteEmailTypeLiterals = QUOTE_EMAIL_TYPES.map(
 // validates the SRID it's given, a single row with a bad/legacy SRID would
 // otherwise fail this query for every quote, not just that row.
 export const QUOTE_SELECT_SQL = `SELECT q.id, q.reference, q.user_id, q.planning_type, q.boundary_entry_type, q.boundary_filename, q.residential_building_count, q.disable_analytics_audit, q.created_at, q.commitment_certificate_created_at,
+        q.developer_full_name, q.address_line1, q.address_line2, q.town_or_city, q.county, q.postcode,
+        q.is_amendment, q.is_original_nrl, q.original_nrl_reference,
         CASE
           WHEN EXISTS (SELECT 1 FROM spatial_ref_sys WHERE srid = ST_SRID(q.boundary_geodata))
           THEN ST_AsGeoJSON(ST_Transform(q.boundary_geodata, 4326))
@@ -127,6 +129,25 @@ export const QUOTE_SELECT_SQL = `SELECT q.id, q.reference, q.user_id, q.planning
  */
 
 /**
+ * The request to use address, as it is saved and read back.
+ * @typedef {object} RequestToUseAddress
+ * @property {string} addressLine1
+ * @property {string} [addressLine2] - saved as '' when not given, so always a string when read back
+ * @property {string} townOrCity
+ * @property {string} [county] - saved as '' when not given, so always a string when read back
+ * @property {string} postcode
+ */
+
+/**
+ * The request to use planning amendment answers, as they are saved and read
+ * back.
+ * @typedef {object} RequestToUseAmendment
+ * @property {boolean} isAmendment
+ * @property {boolean|null} [isOriginalNrl] - only for an amendment; null when read back otherwise
+ * @property {string|null} [originalNrlReference] - only when the original permission was committed to the levy; null when read back otherwise
+ */
+
+/**
  * @typedef {object} MappedQuote
  * @property {number} id
  * @property {string} reference
@@ -136,6 +157,9 @@ export const QUOTE_SELECT_SQL = `SELECT q.id, q.reference, q.user_id, q.planning
  * @property {string|null} planningType
  * @property {number|null} housingUnits - maps quotes.residential_building_count
  * @property {{ geoJsonWgs84: string|null, userInputType: string, filename: string|null }} boundary
+ * @property {string|null} developerFullName
+ * @property {RequestToUseAddress|null} address - the address given in request to use, a snapshot per quote
+ * @property {RequestToUseAmendment|null} amendment
  * @property {MappedEmail} email - the quote's headline email status: the latest email of a type in QUOTE_EMAIL_TYPES, so another kind of email cannot displace it
  * @property {object[]} emailNotifications - every email sent for the quote, whatever its type
  * @property {boolean} disableAnalyticsAudit
@@ -157,6 +181,34 @@ const mapEmail = (row) => ({
     ? buildNotifyStatusUrl(row.email_notification_id)
     : null
 })
+
+/**
+ * @param {{ address_line1: string|null, address_line2: string|null, town_or_city: string|null, county: string|null, postcode: string|null }} row - raw DB row
+ * @returns {RequestToUseAddress|null}
+ */
+const mapAddress = (row) =>
+  row.address_line1
+    ? {
+        addressLine1: row.address_line1,
+        addressLine2: row.address_line2,
+        townOrCity: row.town_or_city,
+        county: row.county,
+        postcode: row.postcode
+      }
+    : null
+
+/**
+ * @param {{ is_amendment: boolean|null, is_original_nrl: boolean|null, original_nrl_reference: string|null }} row - raw DB row
+ * @returns {RequestToUseAmendment|null}
+ */
+const mapAmendment = (row) =>
+  (row.is_amendment ?? null) === null
+    ? null
+    : {
+        isAmendment: row.is_amendment,
+        isOriginalNrl: row.is_original_nrl,
+        originalNrlReference: row.original_nrl_reference
+      }
 
 /**
  * @param {{ emailType: string, notifySendStatus: string|null, sendRetryCount: number|null, sendRequestAt: Date|null, notificationId?: string|null }} n - an email notification record
@@ -236,6 +288,9 @@ export const mapQuoteRows = (rows) => {
       userInputType: row.boundary_entry_type,
       filename: row.boundary_filename
     },
+    developerFullName: row.developer_full_name,
+    address: mapAddress(row),
+    amendment: mapAmendment(row),
     email: mapEmail(row),
     emailNotifications: (row.email_notifications ?? []).map(
       mapEmailNotification

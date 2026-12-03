@@ -4,6 +4,7 @@ import { routePath } from '../routes/quote.js'
 import { generateToken } from '../common/helpers/token/generate-token.js'
 import {
   commitmentLevy,
+  commitmentRequestToUse,
   validQuotePayload,
   validEdpsPayload
 } from './fixtures/quotePayloads.js'
@@ -57,10 +58,23 @@ export const sendPatchRequest = ({ server, reference, payload }) =>
     payload
   })
 
+/**
+ * A valid commitment certificate payload, with any fields overridden; an
+ * undefined override leaves that field out of the request.
+ * @param {object} [overrides]
+ * @returns {object}
+ */
+export const buildCommitmentCertificatePayload = (overrides = {}) => ({
+  createCommitmentCertificate: true,
+  levy: commitmentLevy,
+  ...commitmentRequestToUse,
+  ...overrides
+})
+
 export const sendCommitmentCertificateRequest = ({
   server,
   reference,
-  payload = { createCommitmentCertificate: true, levy: commitmentLevy }
+  payload = buildCommitmentCertificatePayload()
 }) =>
   server.inject({
     method: 'PATCH',
