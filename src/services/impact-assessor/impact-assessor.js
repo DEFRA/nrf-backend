@@ -13,10 +13,31 @@ const logger = createLogger()
 const COMPARE_BOUNDARIES_PATH = '/compare-boundaries'
 
 /**
+ * A GeoJSON geometry, feature or feature collection.
+ * @typedef {object} GeoJson
+ * @property {string} type
+ * @property {unknown[]} [coordinates]
+ * @property {GeoJson | null} [geometry]
+ * @property {GeoJson[]} [features]
+ * @property {Record<string, unknown> | null} [properties]
+ * @property {{ type: string, properties: { name: string } }} [crs]
+ */
+
+/**
+ * The impact assessor's /check-boundary result for a valid boundary.
+ * @typedef {object} BoundaryCheck
+ * @property {GeoJson} boundaryGeometryOriginal
+ * @property {GeoJson} boundaryGeometryWgs84
+ * @property {Array<{ label: string, overlapAreaHa: number, catchments?: Array<{ label: string, catchmentOverlapPercentage: number }> }>} intersectingEdps
+ * @property {string[]} intersectingExcludedAreas
+ * @property {{ area: { hectares: number, acres: number }, perimeter: { kilometres: number, miles: number }, centre: number[], bounds: Record<'topLeft' | 'topRight' | 'bottomRight' | 'bottomLeft', number[]> }} boundaryMetadata
+ */
+
+/**
  * Build request headers for impact assessor calls: trace header plus the
  * service-to-service x-api-key when configured.
- * @param {object} [extraHeaders]
- * @returns {object}
+ * @param {Record<string, string>} [extraHeaders]
+ * @returns {Record<string, string>}
  */
 function impactAssessorHeaders(extraHeaders) {
   return buildServiceHeaders({
@@ -52,7 +73,7 @@ export function getImpactAssessorUrl() {
  * @param {string} filename - The original upload filename
  * @param {string} contentType - The file's content type
  * @param {{ boundaryFilename?: string }} [options]
- * @returns {Promise<{geojson?: object, error?: string}>}
+ * @returns {Promise<{geojson?: BoundaryCheck, error?: string}>}
  */
 export async function checkBoundary(
   fileBuffer,
@@ -75,8 +96,8 @@ export async function checkBoundary(
  * FeatureCollection. Bare Geometry and Feature inputs are wrapped here so
  * callers can pass any standard GeoJSON shape without knowing about that
  * constraint; FeatureCollection inputs are forwarded unchanged.
- * @param {object} input - GeoJSON Geometry, Feature, or FeatureCollection
- * @returns {Promise<{geojson?: object, error?: string}>}
+ * @param {GeoJson} input - GeoJSON Geometry, Feature, or FeatureCollection
+ * @returns {Promise<{geojson?: BoundaryCheck, error?: string}>}
  */
 export async function checkBoundaryGeometry(input) {
   const featureCollection = toFeatureCollection(input)
@@ -182,7 +203,7 @@ async function postBoundaryCheck(
 
 /**
  * Ask the impact assessor whether two boundaries are the same.
- * @param {{ boundaryOriginal: object, boundaryNew: object }} params - GeoJSON boundaries
+ * @param {{ boundaryOriginal: GeoJson, boundaryNew: GeoJson }} params - GeoJSON boundaries
  * @returns {Promise<{ boundariesMatch?: boolean, error?: string, statusCode?: number }>}
  */
 export async function compareBoundaries({ boundaryOriginal, boundaryNew }) {

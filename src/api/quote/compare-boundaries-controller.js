@@ -6,7 +6,7 @@ import { compareBoundariesPayloadSchema } from './validation/compare-boundaries-
 
 /**
  * @param {{ boundary: { geoJsonWgs84: string | null } } | null} quote
- * @returns {object | null} the quote's boundary GeoJSON, or null when there is none
+ * @returns {import('../../services/impact-assessor/impact-assessor.js').GeoJson | null} the quote's boundary GeoJSON, or null when there is none
  */
 const getBoundary = (quote) =>
   quote?.boundary.geoJsonWgs84 ? JSON.parse(quote.boundary.geoJsonWgs84) : null
