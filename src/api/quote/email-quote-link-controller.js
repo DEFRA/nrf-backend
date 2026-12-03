@@ -10,6 +10,14 @@ const emailMatches = (quote, submittedEmail) =>
   quote.email.address?.toLowerCase() === submittedEmail.toLowerCase()
 
 /**
+ * @param {import('@hapi/hapi').ResponseToolkit} h
+ * @param {{ matched: boolean, committed: boolean }} result
+ * @returns {import('@hapi/hapi').ResponseObject} 200 response with the result
+ */
+const respond = (h, { matched, committed }) =>
+  h.response({ matched, committed }).code(statusCodes.ok)
+
+/**
  * @openapi
  * /quotes/email-quote-link:
  *   post:
@@ -18,10 +26,13 @@ const emailMatches = (quote, submittedEmail) =>
  *     summary: Email a magic link to retrieve a saved quote
  *     description: >
  *       Looks up the quote for the reference and checks the email matches its
- *       owner (ignoring case). On a match, issues a single-use token that lasts
- *       24 hours (expiring any earlier one) and emails the magic link. Reports
- *       whether a quote matched so the caller can show the right page; both
- *       values are needed to match, which limits enumeration.
+ *       owner (ignoring case). On a match with a quote that has no commitment
+ *       certificate, issues a single-use token that lasts 24 hours (expiring
+ *       any earlier one) and emails the magic link. A matched quote that has a
+ *       commitment certificate is already committed, so no link is sent.
+ *       Reports whether a quote matched and whether it is committed so the
+ *       caller can show the right page; both values are needed to match, and
+ *       committed is only true on a match, which limits enumeration.
  *     requestBody:
  *       required: true
  *       content:
@@ -39,7 +50,7 @@ const emailMatches = (quote, submittedEmail) =>
  *                 type: string
  *     responses:
  *       200:
- *         description: Whether a quote matched; the email was sent when true
+ *         description: Whether a quote matched and whether it is committed; the email was sent when matched and not committed
  *         content:
  *           application/json:
  *             schema:
@@ -47,6 +58,9 @@ const emailMatches = (quote, submittedEmail) =>
  *               properties:
  *                 matched:
  *                   type: boolean
+ *                 committed:
+ *                   type: boolean
+ *                   description: True only when a quote matched and it has a commitment certificate
  *       400:
  *         description: Reference or email format is invalid
  */
@@ -61,7 +75,11 @@ export const emailQuoteLinkController = {
     const quote = await dbGetQuote({ db: request.pg, reference })
 
     if (!quote || !emailMatches(quote, email)) {
-      return h.response({ matched: false }).code(statusCodes.ok)
+      return respond(h, { matched: false, committed: false })
+    }
+
+    if (quote.commitmentCertificateCreatedAt) {
+      return respond(h, { matched: true, committed: true })
     }
 
     const emailSent = await sendRetrieveQuoteLink({ db: request.pg, quote })
@@ -75,6 +93,6 @@ export const emailQuoteLinkController = {
       )
     }
 
-    return h.response({ matched: true }).code(statusCodes.ok)
+    return respond(h, { matched: true, committed: false })
   }
 }
