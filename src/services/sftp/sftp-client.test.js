@@ -600,14 +600,30 @@ describe('withSftpSession', () => {
     )
   })
 
+  it('logs what a listing found, naming entries that are not files', async () => {
+    await inSession((session) => session.list(folder))
+
+    expect(mockLogger.info).toHaveBeenCalledWith(
+      { event: { action: 'sftp-list' } },
+      `SFTP listed ${folder}: 2 files: a.pgp (5 bytes), b.pgp (10 bytes), skipping entries that are not files: sub (type d)`
+    )
+  })
+
   it('logs the connection attempt and outcome without secrets', async () => {
     await inSession((session) => session.list(folder))
 
     const context = {
       sftp: { host: '127.0.0.1', port: settings.port, username: 'CDDEFTNRLIn' }
     }
-    expect(mockLogger.info).toHaveBeenCalledWith(context, 'SFTP connecting')
-    expect(mockLogger.info).toHaveBeenCalledWith(context, 'SFTP connected')
+    const where = `127.0.0.1:${settings.port} as CDDEFTNRLIn`
+    expect(mockLogger.info).toHaveBeenCalledWith(
+      context,
+      `SFTP connecting to ${where}`
+    )
+    expect(mockLogger.info).toHaveBeenCalledWith(
+      context,
+      `SFTP connected to ${where}`
+    )
     expect(JSON.stringify(mockLogger.info.mock.calls)).not.toContain(
       clientKey.private
     )
