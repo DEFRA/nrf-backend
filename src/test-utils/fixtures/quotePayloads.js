@@ -82,3 +82,30 @@ export const commitmentLevy = {
   calculatorVersion: 1,
   units: 10
 }
+
+export const commitmentRequestToUse = {
+  developerFullName: 'Sam Developer',
+  address: {
+    addressLine1: '1 Test Street',
+    addressLine2: '',
+    townOrCity: 'Bristol',
+    county: '',
+    postcode: 'BS1 1AA'
+  },
+  amendment: { isAmendment: false },
+  quote: { planningType: 'full-planning-permission' }
+}
+
+export const commitmentFullAddress = {
+  addressLine1: '2 Test Road',
+  addressLine2: 'Floor 3',
+  townOrCity: 'Leeds',
+  county: 'West Yorkshire',
+  postcode: 'LS1 1AA'
+}
+
+export const commitmentOriginalNrlAmendment = {
+  isAmendment: true,
+  isOriginalNrl: true,
+  originalNrlReference: 'NRL-000042'
+}

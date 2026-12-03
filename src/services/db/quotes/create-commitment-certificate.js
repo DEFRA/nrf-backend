@@ -1,28 +1,31 @@
 import { dbSaveLevyCalculation } from '../quote_edp_results/queries.js'
 import { JOURNEY_REQUEST_TO_USE } from '../../../common/constants/journey.js'
+import { dbSaveRequestToUseAnswers } from './save-request-to-use-answers.js'
 
 export const COMMITMENT_CERTIFICATE_CREATED = 'created'
 export const COMMITMENT_CERTIFICATE_UNAVAILABLE = 'unavailable'
 export const COMMITMENT_CERTIFICATE_NO_RESULTS = 'no_results'
 
 /**
- * Atomically records that the commitment certificate has been created, and the
- * levy calculation the user committed to as a new row in the quote's history.
+ * Atomically records that the commitment certificate has been created, the
+ * levy calculation the user committed to as a new row in the quote's history,
+ * and the request to use answers on the quote.
  * The commitment_certificate_created_at IS NULL guard means only the first of
  * any concurrent calls succeeds, and the original timestamp is never
- * overwritten. The certificate and the history row are written together or
- * not at all.
+ * overwritten. Everything is written together or not at all.
  *
  * @param {object} params
  * @param {{ connect: Function }} params.db the connection pool
  * @param {string} params.reference
  * @param {Parameters<typeof dbSaveLevyCalculation>[0]['levy']} params.levy the levy calculation the user accepted
+ * @param {import('./save-request-to-use-answers.js').RequestToUseAnswers} params.answers
  * @returns {Promise<'created' | 'unavailable' | 'no_results'>} `unavailable` when the quote is unknown or already has a certificate; `no_results` when the quote has no levy results to snapshot
  */
 export const dbCreateCommitmentCertificate = async ({
   db,
   reference,
-  levy
+  levy,
+  answers
 }) => {
   const client = await db.connect()
   try {
@@ -50,6 +53,12 @@ export const dbCreateCommitmentCertificate = async ({
       await client.query('ROLLBACK')
       return COMMITMENT_CERTIFICATE_NO_RESULTS
     }
+
+    await dbSaveRequestToUseAnswers({
+      db: client,
+      quoteId: rows[0].id,
+      answers
+    })
 
     await client.query('COMMIT')
     return COMMITMENT_CERTIFICATE_CREATED

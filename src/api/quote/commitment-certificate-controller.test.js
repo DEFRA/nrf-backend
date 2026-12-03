@@ -1,10 +1,13 @@
 import { mockNotifyClient } from '../../test-utils/mock-notify-client.js'
 import { setupTestServer } from '../../test-utils/setup-test-server.js'
 import {
+  commitmentFullAddress,
   commitmentLevy,
+  commitmentOriginalNrlAmendment,
   validEdpsPayload
 } from '../../test-utils/fixtures/quotePayloads.js'
 import {
+  buildCommitmentCertificatePayload,
   createQuote,
   sendGetRequest,
   sendPatchRequest,
@@ -117,25 +120,19 @@ describe('Commitment certificate endpoint', () => {
   })
 
   it.each([
-    ['false', { createCommitmentCertificate: false, levy: commitmentLevy }],
-    ['missing', {}],
-    [
-      'not a boolean',
-      { createCommitmentCertificate: 'yes', levy: commitmentLevy }
-    ],
-    [
-      'an unexpected extra field',
-      { createCommitmentCertificate: true, levy: commitmentLevy, other: 1 }
-    ]
+    ['false', { createCommitmentCertificate: false }],
+    ['missing', { createCommitmentCertificate: undefined }],
+    ['not a boolean', { createCommitmentCertificate: 'yes' }],
+    ['sent with an unexpected extra field', { other: 1 }]
   ])(
     'should return 400 and not record the time when the flag is %s',
-    async (_description, payload) => {
+    async (_description, overrides) => {
       const reference = await createReference()
 
       const response = await sendCommitmentCertificateRequest({
         server: getServer(),
         reference,
-        payload
+        payload: buildCommitmentCertificatePayload(overrides)
       })
 
       const quote = await getQuote(reference)
@@ -190,7 +187,7 @@ describe('Commitment certificate endpoint', () => {
       await sendCommitmentCertificateRequest({
         server: getServer(),
         reference,
-        payload: { createCommitmentCertificate: true, levy: same }
+        payload: buildCommitmentCertificatePayload({ levy: same })
       })
 
       const { edps } = await getQuote(reference)
@@ -217,7 +214,7 @@ describe('Commitment certificate endpoint', () => {
       const response = await sendCommitmentCertificateRequest({
         server: getServer(),
         reference,
-        payload: { createCommitmentCertificate: true }
+        payload: buildCommitmentCertificatePayload({ levy: undefined })
       })
 
       const quote = await getQuote(reference)
@@ -225,5 +222,145 @@ describe('Commitment certificate endpoint', () => {
       expect(quote.commitmentCertificateCreatedAt).toBeNull()
       expect(quote.edps[0].previousLevyCalculations).toEqual([])
     })
+  })
+
+  describe('request to use answers', () => {
+    const complete = ({ reference, payload }) =>
+      sendCommitmentCertificateRequest({
+        server: getServer(),
+        reference,
+        payload
+      })
+
+    it('should have no request to use answers on a new quote', async () => {
+      const reference = await createQuoteWithResults()
+
+      const quote = await getQuote(reference)
+
+      expect(quote).toMatchObject({
+        developerFullName: null,
+        address: null,
+        amendment: null
+      })
+    })
+
+    it('should save the address, developer name and amendment answers on the quote', async () => {
+      const reference = await createQuoteWithResults()
+
+      const response = await complete({
+        reference,
+        payload: buildCommitmentCertificatePayload({
+          developerFullName: 'Pat Developer',
+          address: commitmentFullAddress,
+          amendment: commitmentOriginalNrlAmendment
+        })
+      })
+
+      const quote = await getQuote(reference)
+      expect(response.statusCode).toBe(200)
+      expect(quote).toMatchObject({
+        developerFullName: 'Pat Developer',
+        address: {
+          addressLine1: '2 Test Road',
+          addressLine2: 'Floor 3',
+          townOrCity: 'Leeds',
+          county: 'West Yorkshire',
+          postcode: 'LS1 1AA'
+        },
+        amendment: {
+          isAmendment: true,
+          isOriginalNrl: true,
+          originalNrlReference: 'NRL-000042'
+        }
+      })
+    })
+
+    it('should save no original permission answers when the development is not an amendment', async () => {
+      const reference = await createQuoteWithResults()
+
+      await complete({
+        reference,
+        payload: buildCommitmentCertificatePayload()
+      })
+
+      const quote = await getQuote(reference)
+      expect(quote.amendment).toEqual({
+        isAmendment: false,
+        isOriginalNrl: null,
+        originalNrlReference: null
+      })
+    })
+
+    it('should save the postcode normalised', async () => {
+      const reference = await createQuoteWithResults()
+
+      await complete({
+        reference,
+        payload: buildCommitmentCertificatePayload({
+          address: { ...commitmentFullAddress, postcode: ' ls1-1aa ' }
+        })
+      })
+
+      const quote = await getQuote(reference)
+      expect(quote.address.postcode).toBe('LS11AA')
+    })
+
+    it('should re-save a changed planning type and keep the housing units and boundary', async () => {
+      const reference = await createQuoteWithResults()
+      const before = await getQuote(reference)
+
+      await complete({
+        reference,
+        payload: buildCommitmentCertificatePayload({
+          quote: { planningType: 'outline-planning-permission' }
+        })
+      })
+
+      const quote = await getQuote(reference)
+      expect(quote).toMatchObject({
+        planningType: 'outline-planning-permission',
+        housingUnits: before.housingUnits,
+        boundary: before.boundary
+      })
+    })
+
+    it('should strip angle brackets from free text', async () => {
+      const reference = await createQuoteWithResults()
+
+      await complete({
+        reference,
+        payload: buildCommitmentCertificatePayload({
+          developerFullName: '<script>Sam</script>'
+        })
+      })
+
+      const quote = await getQuote(reference)
+      expect(quote.developerFullName).toBe('scriptSam/script')
+    })
+
+    it.each([
+      ['the developer name is missing', { developerFullName: undefined }],
+      ['the address is missing', { address: undefined }],
+      ['the amendment is missing', { amendment: undefined }],
+      ['the quote answers are missing', { quote: undefined }],
+      [
+        'the planning type is unknown',
+        { quote: { planningType: 'other-type' } }
+      ]
+    ])(
+      'should return 400 and record nothing when %s',
+      async (_name, overrides) => {
+        const reference = await createQuoteWithResults()
+
+        const response = await complete({
+          reference,
+          payload: buildCommitmentCertificatePayload(overrides)
+        })
+
+        const quote = await getQuote(reference)
+        expect(response.statusCode).toBe(400)
+        expect(quote.commitmentCertificateCreatedAt).toBeNull()
+      }
+    )
   })
 })
