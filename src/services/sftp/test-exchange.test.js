@@ -122,6 +122,50 @@ describe('runSsclTestExchange', () => {
     expect(result.pulled).toEqual({ ok: true, files: [], notProcessed: 3 })
   })
 
+  describe('the summary it logs', () => {
+    const summary = () =>
+      mockLogger.info.mock.calls.find(
+        ([context]) => context?.event?.action === 'sscl-test-exchange'
+      )
+
+    it('names the file pushed, the push folder and what the pull did', async () => {
+      await runSsclTestExchange({ client, now })
+
+      const [context, message] = summary()
+      expect(context.event.outcome).toBe('success')
+      expect(message).toMatch(
+        new RegExp(
+          `^SSCL test exchange finished, ok\\. Push: sent ${testFilename}\\. Push folder: 1 file: ${testFilename} \\(\\d+ bytes\\)\\. Pull: ${replyFilename} received$`
+        )
+      )
+    })
+
+    it('says when there was nothing to pull', async () => {
+      await runSsclTestExchange({ client, now })
+      mockLogger.info.mockClear()
+
+      await runSsclTestExchange({
+        client,
+        now: new Date(now.getTime() + 60000)
+      })
+
+      expect(summary()[1]).toMatch(/\. Pull: nothing to pull$/)
+    })
+
+    it('says which steps failed', async () => {
+      sscl.transport.pushFile = () => Promise.reject(new Error('refused'))
+      sscl.transport.listPushFolder = () => Promise.reject(new Error('denied'))
+
+      await runSsclTestExchange({ client, now })
+
+      const [context, message] = summary()
+      expect(context.event.outcome).toBe('failure')
+      expect(message).toMatch(
+        /^SSCL test exchange finished, not ok\. Push: failed \(see the error logged for that step\)\. Push folder: failed \(see the error logged for that step\)\. Pull: /
+      )
+    })
+  })
+
   it('carries on with the other steps when pushing fails, without exposing the error', async () => {
     const error = new Error('connect ECONNREFUSED 10.0.0.1:3128')
     sscl.transport.pushFile = vi.fn(() => Promise.reject(error))
@@ -213,7 +257,11 @@ describe('runSsclTestExchange', () => {
           sha256: expect.stringMatching(/^[0-9a-f]{64}$/)
         }
       },
-      'SSCL test exchange pulled file, content discarded'
+      expect.stringMatching(
+        new RegExp(
+          `^SSCL test exchange pulled ${replyFilename} \\(\\d+ bytes decrypted\\), content discarded$`
+        )
+      )
     )
   })
 })

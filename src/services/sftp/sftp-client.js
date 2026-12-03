@@ -10,6 +10,7 @@ import {
   ssclError,
   ssclErrorCodes
 } from '../../common/helpers/sscl/sscl-errors.js'
+import { describeFiles } from './describe-files.js'
 import { openProxyTunnel } from './proxy-tunnel.js'
 import { partialSuffix } from './partial-suffix.js'
 import { assertSafeFilename } from './safe-filename.js'
@@ -326,11 +327,30 @@ const statFile = async ({ client, ref }) => {
  */
 const listFiles = async ({ client, folder }) => {
   const entries = await client.list(folder)
-  return entries
+  const files = entries
     .filter((entry) => entry.type === '-')
     .map(({ name, size, modifyTime }) => ({ name, size, modifyTime }))
     .sort((a, b) => a.name.localeCompare(b.name))
+  const skipped = entries.filter((entry) => entry.type !== '-')
+  const skippedNames = skipped
+    .map(({ name, type }) => `${name} (type ${type})`)
+    .join(', ')
+  const skippedNote =
+    skipped.length > 0
+      ? `, skipping entries that are not files: ${skippedNames}`
+      : ''
+  logger.info(
+    { event: { action: 'sftp-list' } },
+    `SFTP listed ${folder}: ${describeFiles(files)}${skippedNote}`
+  )
+  return files
 }
+
+/**
+ * Who connects where, for log messages: CDP drops the context fields.
+ * @param {SftpConnectionSettings} settings
+ */
+const where = ({ username, host, port }) => `${host}:${port} as ${username}`
 
 /**
  * @param {{ connection: Connection, timeoutMs: number, leftovers: SftpFileRef[] }} params
@@ -488,7 +508,7 @@ async function runSession({ settings, work, onSocket = () => {} }) {
   /** @type {SftpFileRef[]} */
   const leftovers = []
   try {
-    logger.info(context, 'SFTP connecting')
+    logger.info(context, `SFTP connecting to ${where(settings)}`)
     const socket = await openSocket(settings)
     onSocket(socket)
     connection = trackConnection({ client, socket })
@@ -501,7 +521,7 @@ async function runSession({ settings, work, onSocket = () => {} }) {
         client.connect(connectOptions({ settings, hostVerifier, socket })),
       onTimeout: () => socket.destroy()
     })
-    logger.info(context, 'SFTP connected')
+    logger.info(context, `SFTP connected to ${where(settings)}`)
     return await work(
       createSession({ connection, timeoutMs: settings.timeoutMs, leftovers })
     )
