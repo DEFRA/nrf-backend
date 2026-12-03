@@ -14,7 +14,11 @@ import { ssclTestInvoiceFilename as filename } from '../../test-utils/fixtures/s
 import { generateSshTestKeyPair } from '../../test-utils/ssh-test-keys.js'
 
 vi.mock('ssh2-sftp-client')
-const mockLogger = vi.hoisted(() => ({ info: vi.fn(), error: vi.fn() }))
+const mockLogger = vi.hoisted(() => ({
+  info: vi.fn(),
+  warn: vi.fn(),
+  error: vi.fn()
+}))
 vi.mock('../../common/helpers/logging/logger.js', () => ({
   createLogger: () => mockLogger
 }))
