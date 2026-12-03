@@ -50,7 +50,7 @@ describe('POST /sftp/test-file', { timeout: sftpRouteTestTimeoutMs }, () => {
 
     expect(response.statusCode).toBe(200)
     const connectedAs = info.mock.calls
-      .filter(([, message]) => message === 'SFTP connected')
+      .filter(([, message]) => message.startsWith('SFTP connected to '))
       .map(([context]) => context.sftp.username)
     expect(connectedAs.at(0)).toBe(sftpTestUsers.push)
     expect(connectedAs.at(-1)).toBe(sftpTestUsers.pull)

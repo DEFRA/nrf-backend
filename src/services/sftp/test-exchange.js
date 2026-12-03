@@ -1,6 +1,7 @@
 import { createLogger } from '../../common/helpers/logging/logger.js'
 import { ssclErrorCodes } from '../../common/helpers/sscl/sscl-errors.js'
 import { ssclFilename } from '../../common/helpers/sscl/sscl-filename.js'
+import { describeFiles } from './describe-files.js'
 import { completedPullStatuses } from './sscl-client.js'
 
 const logger = createLogger()
@@ -67,7 +68,7 @@ const pullTestFiles = async ({ client }) => {
     async onFile({ filename, data, sha256 }) {
       logger.info(
         { sscl: { filename, decryptedSize: data.length, sha256 } },
-        'SSCL test exchange pulled file, content discarded'
+        `SSCL test exchange pulled ${filename} (${data.length} bytes decrypted), content discarded`
       )
     }
   })
@@ -76,6 +77,34 @@ const pullTestFiles = async ({ client }) => {
     files,
     notProcessed
   }
+}
+
+const failed = 'failed (see the error logged for that step)'
+
+/**
+ * @param {{ files?: Array<{ filename: string, status: string }>, notProcessed?: number }} pulled
+ *   files is missing when the pull step failed
+ */
+const describePull = ({ files, notProcessed }) => {
+  if (!files) {
+    return failed
+  }
+  const tried =
+    files.length === 0
+      ? 'nothing to pull'
+      : files.map(({ filename, status }) => `${filename} ${status}`).join(', ')
+  return notProcessed > 0 ? `${tried}; ${notProcessed} not processed` : tried
+}
+
+/**
+ * One line saying what each step did, for the log: CDP drops the context
+ * fields, and the admin page only shows the counts.
+ * @param {{ ok: boolean, pushed: object, pushFolder: object, pulled: object }} result
+ */
+const summarise = ({ ok, pushed, pushFolder, pulled }) => {
+  const push = pushed.ok ? `sent ${pushed.filename}` : failed
+  const list = pushFolder.ok ? describeFiles(pushFolder.files) : failed
+  return `SSCL test exchange finished, ${ok ? 'ok' : 'not ok'}. Push: ${push}. Push folder: ${list}. Pull: ${describePull(pulled)}`
 }
 
 /**
@@ -106,6 +135,15 @@ export async function runSsclTestExchange({ client, now }) {
     pushFolder,
     pulled
   }
-  logger.info({ sscl: { ok: result.ok } }, 'SSCL test exchange finished')
+  logger.info(
+    {
+      sscl: { ok: result.ok },
+      event: {
+        action: 'sscl-test-exchange',
+        outcome: result.ok ? 'success' : 'failure'
+      }
+    },
+    summarise(result)
+  )
   return result
 }

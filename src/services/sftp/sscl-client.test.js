@@ -209,8 +209,15 @@ describe('SSCL client', () => {
     expect(stored).toEqual([])
     expect(await pullFolderNames(sscl.transport)).toEqual([replyFilename])
     expect(mockLogger.warn).toHaveBeenCalledWith(
-      { sscl: expect.objectContaining({ filename: replyFilename }) },
-      'SSCL file not received: changed'
+      {
+        sscl: expect.objectContaining({ filename: replyFilename }),
+        event: { action: 'sscl-pull-file', reason: 'changed' }
+      },
+      expect.stringMatching(
+        new RegExp(
+          `^SSCL file ${replyFilename} \\(\\d+ bytes\\) not received: changed$`
+        )
+      )
     )
   })
 
@@ -411,6 +418,47 @@ describe('SSCL client', () => {
     expect(result.notProcessed).toBe(1)
   })
 
+  describe('what the pull folder held', () => {
+    const planMessage = () =>
+      mockLogger.info.mock.calls.find(
+        ([context]) => context?.event?.action === 'sscl-pull-list'
+      )?.[1]
+
+    it('says when the pull folder holds nothing to pull', async () => {
+      await client.pullFiles(collectPulledFiles())
+      mockLogger.info.mockClear()
+
+      await client.pullFiles(collectPulledFiles())
+
+      expect(planMessage()).toBe('SSCL pull folder holds no files. Pulling 0')
+    })
+
+    it('names the files in the pull folder, and says which it skips and why', async () => {
+      ;({ sscl, client } = await createInMemorySsclClient({
+        limits: { maxFilesPerRun: 1 }
+      }))
+      sscl.dropInPullFolder(garbageFirstFile)
+      sscl.dropInPullFolder({
+        filename: `${garbageFile.filename}${partialSuffix}`,
+        data: Buffer.from('half')
+      })
+
+      await client.pullFiles(collectPulledFiles())
+
+      const message = planMessage()
+      expect(message).toMatch(/^SSCL pull folder holds 3 files: /)
+      expect(message).toContain(`${garbageFirstFile.filename} (`)
+      expect(message).toContain(
+        `${garbageFile.filename}${partialSuffix} (4 bytes)`
+      )
+      expect(message).toMatch(
+        new RegExp(
+          `Pulling 1; skipping 1 still uploading \\(\\${partialSuffix}\\), 1 left for a later pull$`
+        )
+      )
+    })
+  })
+
   it('tries files that failed before after new ones, so a bad file cannot block the pull', async () => {
     ;({ sscl, client } = await createInMemorySsclClient({
       limits: { maxFilesPerRun: 1 }
@@ -458,7 +506,7 @@ describe('SSCL client', () => {
     ])
     expect(mockLogger.warn).toHaveBeenCalledWith(
       { sscl: { retried: 1 } },
-      'SSCL pull only retried files that failed before'
+      'SSCL pull only retried files that failed before: 1 of them'
     )
   })
 
@@ -618,14 +666,13 @@ describe('SSCL client', () => {
       data: Buffer.from(content)
     })
 
+    const size = sscl.pushFolder.get(ssclTestInvoiceFilename).data.length
     expect(mockLogger.info).toHaveBeenCalledWith(
       {
-        sscl: {
-          filename: ssclTestInvoiceFilename,
-          size: sscl.pushFolder.get(ssclTestInvoiceFilename).data.length
-        }
+        sscl: { filename: ssclTestInvoiceFilename, size },
+        event: { action: 'sscl-push', outcome: 'success' }
       },
-      'SSCL file pushed'
+      `SSCL file ${ssclTestInvoiceFilename} pushed (${size} bytes encrypted)`
     )
     expect(JSON.stringify(mockLogger.info.mock.calls)).not.toContain(content)
   })
@@ -692,9 +739,12 @@ describe('SSCL client', () => {
           status: 'received',
           sha256: expect.any(String),
           decryptedSize: expect.any(Number)
-        }
+        },
+        event: { action: 'sscl-pull-file', reason: 'received' }
       },
-      'SSCL file received'
+      expect.stringMatching(
+        new RegExp(`^SSCL file ${replyFilename} \\(\\d+ bytes\\) received$`)
+      )
     )
     expect(JSON.stringify(mockLogger.info.mock.calls)).not.toContain(
       stored[0].data.toString()

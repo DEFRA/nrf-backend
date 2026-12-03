@@ -13,6 +13,7 @@ import {
   ssclErrorCodes
 } from '../../common/helpers/sscl/sscl-errors.js'
 
+import { describeFiles } from './describe-files.js'
 import { partialSuffix } from './partial-suffix.js'
 
 const logger = createLogger()
@@ -119,17 +120,19 @@ const whatHappened = ({ status }) =>
  */
 const report = ({ pulled, error, sftpError }) => {
   const problem = error ?? sftpError
+  const file = `SSCL file ${pulled.filename} (${pulled.size} bytes)`
+  const context = {
+    sscl: pulled,
+    event: { action: 'sscl-pull-file', reason: pulled.status }
+  }
   if (problem) {
-    logger.error(
-      problem,
-      `SSCL file ${pulled.filename} (${pulled.size} bytes) ${whatHappened(pulled)}`
-    )
+    logger.error(problem, `${file} ${whatHappened(pulled)}`)
   } else if (pulled.status === 'received') {
-    logger.info({ sscl: pulled }, 'SSCL file received')
+    logger.info(context, `${file} received`)
   } else if (pulled.status === 'gone') {
-    logger.info({ sscl: pulled }, 'SSCL file gone before it could be pulled')
+    logger.info(context, `${file} gone before it could be pulled`)
   } else {
-    logger.warn({ sscl: pulled }, `SSCL file ${whatHappened(pulled)}`)
+    logger.warn(context, `${file} ${whatHappened(pulled)}`)
   }
   return {
     pulled,
@@ -314,9 +317,30 @@ const warnIfOnlyRetried = ({ files, retried }) => {
   if (files.length > 0 && retried === files.length) {
     logger.warn(
       { sscl: { retried } },
-      'SSCL pull only retried files that failed before'
+      `SSCL pull only retried files that failed before: ${retried} of them`
     )
   }
+}
+
+/**
+ * Says what the pull folder held and how many of its files this pull tries,
+ * so a pull that receives nothing shows why.
+ * @param {{ inFolder: SftpFile[], listed: SftpFile[], files: SftpFile[] }} params
+ */
+const logPullPlan = ({ inFolder, listed, files }) => {
+  const uploadsInProgress = inFolder.length - listed.length
+  const skipped = [
+    uploadsInProgress > 0 &&
+      `${uploadsInProgress} still uploading (${partialSuffix})`,
+    listed.length > files.length &&
+      `${listed.length - files.length} left for a later pull`
+  ].filter(Boolean)
+  const skipping = skipped.length > 0 ? `; skipping ${skipped.join(', ')}` : ''
+  logger.info(
+    { event: { action: 'sscl-pull-list' } },
+    `SSCL pull folder holds ${describeFiles(inFolder)}. Pulling ${files.length}` +
+      skipping
+  )
 }
 
 /**
@@ -326,12 +350,14 @@ const warnIfOnlyRetried = ({ files, retried }) => {
  */
 const pullAll = ({ transport, failing, ...context }) =>
   transport.withPullSession(async function pullEach(session) {
+    const inFolder = await session.list()
     const listed = newFilesFirst({
-      listed: withoutUploadsInProgress(await session.list()),
+      listed: withoutUploadsInProgress(inFolder),
       failing
     })
     const tally = { files: [], retried: 0 }
     const files = listed.slice(0, context.limits.maxFilesPerRun)
+    logPullPlan({ inFolder, listed, files })
     const withinTimeLimit = () => Date.now() < context.stopAt
     for (let next = 0; next < files.length && withinTimeLimit(); next++) {
       const file = files[next]
@@ -429,8 +455,11 @@ export function createSsclClient({ transport, keys, limits }) {
       assertWithinPushLimit({ filename, encrypted, limits })
       await transport.pushFile({ filename, data: encrypted })
       logger.info(
-        { sscl: { filename, size: encrypted.length } },
-        'SSCL file pushed'
+        {
+          sscl: { filename, size: encrypted.length },
+          event: { action: 'sscl-push', outcome: 'success' }
+        },
+        `SSCL file ${filename} pushed (${encrypted.length} bytes encrypted)`
       )
     },
 
