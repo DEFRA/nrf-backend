@@ -4,12 +4,19 @@ import { createHostVerifier } from './host-key.js'
 import { generateSshTestKeyPair } from '../../../test-utils/ssh-test-keys.js'
 import { wrapBase64 } from '../../../test-utils/sscl-test-helpers.js'
 
+const mockLogger = vi.hoisted(() => ({ warn: vi.fn() }))
+vi.mock('../logging/logger.js', () => ({
+  createLogger: () => mockLogger
+}))
+
 const toBlob = (openSshLine) => Buffer.from(openSshLine.split(' ')[1], 'base64')
 
 const pinned = generateSshTestKeyPair({ comment: 'moveit' })
 const other = generateSshTestKeyPair()
 const pinnedBlob = toBlob(pinned.public)
-const fingerprint = `SHA256:${createHash('sha256').update(pinnedBlob).digest('base64').replace(/=+$/, '')}`
+const fingerprintOf = (blob) =>
+  `SHA256:${createHash('sha256').update(blob).digest('base64').replace(/=+$/, '')}`
+const fingerprint = fingerprintOf(pinnedBlob)
 const rfc4716 = [
   '---- BEGIN SSH2 PUBLIC KEY ----',
   'Comment: "moveit"',
@@ -26,6 +33,7 @@ describe('createHostVerifier', () => {
     const verify = createHostVerifier(hostKey)
 
     expect(verify(pinnedBlob)).toBe(true)
+    expect(mockLogger.warn).not.toHaveBeenCalled()
   })
 
   it.each([
@@ -40,6 +48,17 @@ describe('createHostVerifier', () => {
       expect(verify(toBlob(other.public))).toBe(false)
     }
   )
+
+  it('logs the type and fingerprint of a host key that does not match', () => {
+    const otherBlob = toBlob(other.public)
+
+    createHostVerifier(fingerprint)(otherBlob)
+
+    expect(mockLogger.warn).toHaveBeenCalledWith(
+      { event: { action: 'sftp-host-key-mismatch' } },
+      `SFTP host key did not match the pinned key: the server offered ssh-ed25519 ${fingerprintOf(otherBlob)}, pinned ${fingerprint}`
+    )
+  })
 
   it('skips RFC 4716 headers continued onto the next line', () => {
     const continued = rfc4716.replace(

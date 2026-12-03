@@ -1,5 +1,9 @@
 import { createHash } from 'node:crypto'
 
+import { createLogger } from '../logging/logger.js'
+
+const logger = createLogger()
+
 const fingerprintPrefix = 'SHA256:'
 // A SHA-256 digest is 43 base64 characters once the padding is dropped
 const fingerprintPattern = /^SHA256:[A-Za-z0-9+/]{43}$/
@@ -75,9 +79,10 @@ const pinnedFingerprint = (hostKey) => {
 }
 
 /**
- * Builds an ssh2 `hostVerifier` that only accepts the pinned server host key.
- * The pinned key may be an OpenSSH public key line, an RFC 4716 public key
- * block or a `SHA256:` fingerprint.
+ * Builds an ssh2 `hostVerifier` that only accepts the pinned server host key,
+ * and logs the fingerprint of any other key the server offers. The pinned key
+ * may be an OpenSSH public key line, an RFC 4716 public key block or a
+ * `SHA256:` fingerprint.
  * @param {string} hostKey
  * @returns {(keyBlob: Buffer) => boolean}
  */
@@ -87,6 +92,17 @@ export function createHostVerifier(hostKey) {
   }
   const expected = pinnedFingerprint(hostKey)
   return function verifyHostKey(keyBlob) {
-    return fingerprintOf(keyBlob) === expected
+    const presented = fingerprintOf(keyBlob)
+    if (presented === expected) {
+      return true
+    }
+    // Host key fingerprints are public. Logging the one the server offered
+    // shows whether it is another of the server's keys or a different server.
+    const type = keyTypeOf(keyBlob) ?? 'unknown type'
+    logger.warn(
+      { event: { action: 'sftp-host-key-mismatch' } },
+      `SFTP host key did not match the pinned key: the server offered ${type} ${presented}, pinned ${expected}`
+    )
+    return false
   }
 }
