@@ -115,6 +115,112 @@ describe('pgp', () => {
     )
   })
 
+  describe('signature hash algorithm', () => {
+    const { hash } = openpgp.enums
+    // RSA, as SSCL's signing key is: for an ECC key openpgp signs with at
+    // least the curve's hash whatever is asked for
+    let rsaSigner
+
+    beforeAll(async () => {
+      const { privateKey, publicKey } = await openpgp.generateKey({
+        type: 'rsa',
+        rsaBits: 2048,
+        userIDs: [{ name: 'RSA signer' }],
+        format: 'object'
+      })
+      rsaSigner = { privateKey, publicKey: publicKey.armor() }
+    })
+
+    const allowAnyHash = {
+      rejectHashAlgorithms: new Set(),
+      rejectMessageHashAlgorithms: new Set()
+    }
+
+    // openpgp picks the signature hash from the preferences of the key signed
+    // for, so the signature is made for a key that prefers the one wanted
+    const signedWith = async (hashAlgorithm) => {
+      const { publicKey: prefersHash } = await openpgp.generateKey({
+        userIDs: [{ name: 'Prefers the hash' }],
+        format: 'object',
+        config: { ...allowAnyHash, preferredHashAlgorithm: hashAlgorithm }
+      })
+      const signed = await openpgp.sign({
+        message: await openpgp.createMessage({ binary: plaintext }),
+        signingKeys: rsaSigner.privateKey,
+        recipientKeys: prefersHash,
+        format: 'object',
+        config: {
+          ...allowAnyHash,
+          preferredHashAlgorithm: hashAlgorithm,
+          // The salt notation needs a SHA-2 hash. SSCL's gpg adds none
+          nonDeterministicSignaturesViaNotation: false
+        }
+      })
+      return Buffer.from(
+        await openpgp.encrypt({
+          message: signed,
+          encryptionKeys: await openpgp.readKey({
+            armoredKey: keys.ssclEncryption.publicKey
+          }),
+          format: 'binary'
+        })
+      )
+    }
+
+    const readSignedByRsa = (data) =>
+      decryptAndVerify({
+        data,
+        decryptionKey: keys.ssclEncryption.privateKey,
+        passphrase: keys.ssclEncryption.passphrase,
+        verificationKey: rsaSigner.publicKey,
+        maxDecompressedBytes
+      })
+
+    const signatureHashOf = async (encrypted) => {
+      const message = await openpgp.readMessage({ binaryMessage: encrypted })
+      const decrypted = await message.decrypt([
+        await openpgp.decryptKey({
+          privateKey: await openpgp.readPrivateKey({
+            armoredKey: keys.ssclEncryption.privateKey
+          }),
+          passphrase: keys.ssclEncryption.passphrase
+        })
+      ])
+      return decrypted.packets.findPacket(openpgp.enums.packet.onePassSignature)
+        .hashAlgorithm
+    }
+
+    it('accepts a file signed with SHA-1, as SSCL sign theirs', async () => {
+      const encrypted = await signedWith(hash.sha1)
+
+      expect(await signatureHashOf(encrypted)).toBe(hash.sha1)
+      const data = await readSignedByRsa(encrypted)
+      expect(data.toString()).toBe(plaintextContent)
+    })
+
+    it('still rejects a file signed with MD5', async () => {
+      const encrypted = await signedWith(hash.md5)
+
+      expect(await signatureHashOf(encrypted)).toBe(hash.md5)
+      await expect(readSignedByRsa(encrypted)).rejects.toThrow(
+        /Insecure (message )?hash algorithm: MD5/
+      )
+    })
+
+    it('signs the files we push with SHA-256 or stronger, with an RSA key too', async () => {
+      const encrypted = await encryptAndSign({
+        data: plaintext,
+        encryptionKey: keys.ssclEncryption.publicKey,
+        signingKey: rsaSigner.privateKey.armor(),
+        passphrase: ''
+      })
+
+      expect([hash.sha256, hash.sha384, hash.sha512]).toContain(
+        await signatureHashOf(encrypted)
+      )
+    })
+  })
+
   it('rejects an unsigned file', async () => {
     const unsigned = await openpgp.encrypt({
       message: await openpgp.createMessage({ binary: plaintext }),

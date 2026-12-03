@@ -86,6 +86,14 @@ const readBinaryOrArmoured = ({ data, config }) =>
     ? openpgp.readMessage({ armoredMessage: data.toString('latin1'), config })
     : openpgp.readMessage({ binaryMessage: data, config })
 
+// SSCL sign with SHA-1 and say they cannot change it, so SHA-1 is accepted
+// here, for checking SSCL's files only. openpgp rejects it by default. MD5 and
+// RIPEMD stay rejected.
+const ssclMessageHashRejects = new Set([
+  openpgp.enums.hash.md5,
+  openpgp.enums.hash.ripemd
+])
+
 /**
  * Decrypts an OpenPGP message, binary or ASCII-armoured, with our private key
  * and verifies it was signed by the expected key. Throws if decryption fails,
@@ -103,7 +111,10 @@ export async function decryptAndVerify({
   verificationKey,
   maxDecompressedBytes
 }) {
-  const config = { maxDecompressedMessageSize: maxDecompressedBytes }
+  const config = {
+    maxDecompressedMessageSize: maxDecompressedBytes,
+    rejectMessageHashAlgorithms: ssclMessageHashRejects
+  }
   const [message, decryptionKeys, verificationKeys] = await Promise.all([
     readBinaryOrArmoured({ data, config }),
     unlockPrivateKey({ privateKey: decryptionKey, passphrase }),
