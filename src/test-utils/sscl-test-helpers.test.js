@@ -109,6 +109,7 @@ describe('MOVEit test config', () => {
       expect(pgpConfigFor(keys)).toEqual({
         nrfPrivateKey: toBase64(keys.nrf.privateKey),
         nrfPassphrase: keys.nrf.passphrase,
+        nrfPublicKey: toBase64(keys.nrf.publicKey),
         ssclEncryptionPublicKey: toBase64(keys.ssclEncryption.publicKey),
         ssclSigningPublicKey: toBase64(keys.ssclSigning.publicKey)
       })

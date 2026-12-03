@@ -14,6 +14,7 @@ const configKeys = {
   hostKey: 'sscl.sftp.hostKey',
   sshPrivateKey: 'sscl.sftp.privateKey',
   nrfPrivateKey: 'sscl.pgp.nrfPrivateKey',
+  nrfPublicKey: 'sscl.pgp.nrfPublicKey',
   ssclEncryptionKey: 'sscl.pgp.ssclEncryptionPublicKey',
   ssclSigningKey: 'sscl.pgp.ssclSigningPublicKey',
   nrfPassphrase: 'sscl.pgp.nrfPassphrase',
@@ -158,19 +159,33 @@ const readPgpKeyFingerprint = async ({ key, armoredKey, isPrivate, use }) => {
 }
 
 /**
- * Checks each PGP key in config is the kind it should be, in config order,
- * and catches SSCL's key config being set to NRF's own key by mistake, which
+ * Checks each PGP key in config is the kind it should be, in config order.
+ * Catches NRF's public key not being the pair of NRF's private key, as SSCL
+ * encrypts to the public key and only its pair can decrypt what they send.
+ * Catches SSCL's key config being set to NRF's own key by mistake, which
  * would let NRF's key stand in for SSCL's signature. Compares primary key
  * fingerprints only: a subkey shared between keys is not looked for.
- * @param {SsclPgpKeys} keys
+ * @param {{ keys: SsclPgpKeys, nrfPublicKey: string }} params
  */
-const assertPgpKeysUsable = async (keys) => {
+const assertPgpKeysUsable = async ({ keys, nrfPublicKey }) => {
   const nrf = await readPgpKeyFingerprint({
     key: configKeys.nrfPrivateKey,
     armoredKey: keys.nrfPrivateKey,
     isPrivate: true,
     use: 'sign'
   })
+  const nrfPublic = await readPgpKeyFingerprint({
+    key: configKeys.nrfPublicKey,
+    armoredKey: nrfPublicKey,
+    isPrivate: false,
+    use: 'encrypt'
+  })
+  if (nrfPublic !== nrf) {
+    // Fingerprints are public, and show which key each setting holds
+    throw new Error(
+      `${configKeys.nrfPublicKey} (${nrfPublic}) is not the pair of ${configKeys.nrfPrivateKey} (${nrf})`
+    )
+  }
   const encryption = await readPgpKeyFingerprint({
     key: configKeys.ssclEncryptionKey,
     armoredKey: keys.ssclEncryptionPublicKey,
@@ -194,6 +209,8 @@ const assertPgpKeysUsable = async (keys) => {
  * @param {MoveitSettings} settings
  */
 const assertMoveitKeysUsable = async ({ transport, keys }) => {
+  // Only checked here: the client itself never uses NRF's public key
+  const nrfPublicKey = requiredBase64(configKeys.nrfPublicKey)
   await parseConfigValue({
     key: configKeys.hostKey,
     what: 'SFTP host key',
@@ -204,7 +221,7 @@ const assertMoveitKeysUsable = async ({ transport, keys }) => {
     what: 'SSH private key',
     parse: () => readSshPrivateKey(transport.connection.privateKey)
   })
-  await assertPgpKeysUsable(keys)
+  await assertPgpKeysUsable({ keys, nrfPublicKey })
   await parseConfigValue({
     key: configKeys.nrfPassphrase,
     what: `passphrase for ${configKeys.nrfPrivateKey}`,
