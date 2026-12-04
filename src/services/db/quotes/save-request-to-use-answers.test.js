@@ -1,18 +1,24 @@
 import { dbSaveRequestToUseAnswers } from './save-request-to-use-answers.js'
 import {
   commitmentFullAddress,
+  commitmentLevy,
   commitmentOriginalNrlAmendment,
   commitmentRequestToUse
 } from '../../../test-utils/fixtures/quotePayloads.js'
 
 const save = async (answers = commitmentRequestToUse) => {
   const db = { query: vi.fn().mockResolvedValue({}) }
-  await dbSaveRequestToUseAnswers({ db, quoteId: 7, answers })
+  await dbSaveRequestToUseAnswers({
+    db,
+    quoteId: 7,
+    answers,
+    housingUnits: commitmentLevy.units
+  })
   return db.query.mock.calls[0]
 }
 
 describe('dbSaveRequestToUseAnswers', () => {
-  it('updates the quote with the developer name, address, amendment and planning type', async () => {
+  it('updates the quote with the developer name, address, amendment, planning type and housing units', async () => {
     const [sql, params] = await save()
 
     expect(sql).toContain('UPDATE quotes')
@@ -27,7 +33,8 @@ describe('dbSaveRequestToUseAnswers', () => {
       false,
       null,
       null,
-      'full-planning-permission'
+      'full-planning-permission',
+      commitmentLevy.units
     ])
   })
 
@@ -66,9 +73,10 @@ describe('dbSaveRequestToUseAnswers', () => {
     ])
   })
 
-  it('leaves the housing units and boundary as they are', async () => {
+  it('saves the housing units and leaves the boundary as it is', async () => {
     const [sql] = await save()
 
-    expect(sql).not.toMatch(/residential_building_count|boundary_/)
+    expect(sql).toContain('residential_building_count = $12')
+    expect(sql).not.toMatch(/boundary_/)
   })
 })

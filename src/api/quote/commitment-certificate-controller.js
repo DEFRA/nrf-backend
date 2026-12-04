@@ -18,24 +18,23 @@ import { referenceParamSchema } from './validation/reference-param-schema.js'
  *     summary: Record that the commitment certificate has been created
  *     description: >
  *       Stamps the quote's commitment_certificate_created_at with the current
- *       time, and records the levy calculation the user accepted as a new row
- *       in the quote's calculation history (journey request_to_use), even if
- *       the amounts are unchanged. It also saves the address, developer name,
- *       amendment answers and planning type on the quote, and the user who
- *       completed request to use (found by their Defra ID, so their email
- *       follows any change they make in Defra ID; otherwise claiming the user
- *       the quote journey created for that email), with their organisation
- *       and relationship if any. Everything is written together or not at
- *       all. This can
- *       happen once per quote: a repeat call is rejected with 409
- *       and leaves the original timestamp unchanged. 404 and 409 are
- *       distinct because the only caller is the frontend service, which sends
- *       the reference from the user's own session, so no end user can probe
- *       which references exist. A 500 is returned, and nothing is saved, when
- *       the email already belongs to a user with a different Defra ID. When a
- *       known Defra ID user's new email belongs to a quote journey user with no
- *       Defra ID, that user is merged into theirs: its quotes move to the Defra
- *       ID user and it is deleted.
+ *       time, and records the levy calculation the user accepted as a new row in
+ *       the quote's calculation history (journey request_to_use), even if the
+ *       amounts are unchanged. It also saves the address, developer name,
+ *       amendment answers and planning type on the quote, the levy's units as
+ *       its housing units, and the user who completed request to use (found by
+ *       their Defra ID, so their email follows any change they make in Defra ID;
+ *       otherwise claiming the user the quote journey created for that email),
+ *       with their organisation and relationship if any. Everything is written
+ *       together or not at all. This can happen once per quote: a repeat call is
+ *       rejected with 409 and leaves the original timestamp unchanged. 404 and
+ *       409 are distinct because the only caller is the frontend service, which
+ *       sends the reference from the user's own session, so no end user can
+ *       probe which references exist. A 500 is returned, and nothing is saved,
+ *       when the email already belongs to a user with a different Defra ID. When
+ *       a known Defra ID user's new email belongs to a quote journey user with
+ *       no Defra ID, that user is merged into theirs: its quotes move to the
+ *       Defra ID user and it is deleted.
  *     parameters:
  *       - in: path
  *         name: reference
@@ -64,7 +63,7 @@ import { referenceParamSchema } from './validation/reference-param-schema.js'
  *                 enum: [true]
  *               levy:
  *                 type: object
- *                 description: The levy calculation returned by the impact assessor's recalculate endpoint
+ *                 description: The levy calculation returned by the impact assessor's recalculate endpoint. Its units are saved as the quote's housing units
  *                 required:
  *                   - calculationDate
  *                   - provisionalAmount
