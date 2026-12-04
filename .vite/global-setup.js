@@ -43,9 +43,9 @@ export default async function setup() {
     execSync(`${COMPOSE} up -d localstack --wait`, { stdio: 'inherit' })
   }
 
-  if (!isServiceRunning('cdp-uploader')) {
-    execSync(`${COMPOSE} up -d cdp-uploader --wait`, { stdio: 'inherit' })
-  }
+  // Always brought up, so compose recreates a container started with older
+  // settings in compose.test.yml
+  execSync(`${COMPOSE} up -d cdp-uploader --wait`, { stdio: 'inherit' })
 
   // Always brought up, so compose recreates a container another checkout
   // started with its own keys. New keys need a recreate even then.

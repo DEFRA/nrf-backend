@@ -3,6 +3,13 @@ import * as openpgp from 'openpgp'
 const passphrase = 'throwaway-test-passphrase'
 
 /**
+ * The fewest S2K iterations openpgp allows. Hashing the passphrase at the
+ * default count takes about 70ms each time a key is protected or unlocked,
+ * which adds up over a test run. Throwaway keys don't need the protection.
+ */
+const testKeyConfig = { s2kIterationCountByte: 0 }
+
+/**
  * Keys are ASCII-armoured.
  * @typedef {{ privateKey: string, publicKey: string, passphrase: string }} PgpTestKeyPair
  * @typedef {{
@@ -24,7 +31,8 @@ export const generatePgpTestKeyPair = async (name) => {
     curve: 'curve25519Legacy',
     userIDs: [{ name, email: 'throwaway@example.com' }],
     passphrase,
-    format: 'armored'
+    format: 'armored',
+    config: testKeyConfig
   })
   return { privateKey, publicKey, passphrase }
 }

@@ -10,7 +10,7 @@ const { checkBoundary, checkBoundaryGeometry } =
   await import('../services/impact-assessor/impact-assessor.js')
 
 const CDP_UPLOADER_URL = 'http://localhost:7338'
-const POLL_INTERVAL_MS = 500
+const POLL_INTERVAL_MS = 100
 const POLL_TIMEOUT_MS = 15_000
 
 /**

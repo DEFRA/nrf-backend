@@ -24,6 +24,15 @@ export const sftpContainerFolders = {
 }
 
 /**
+ * Separate folders for the SSCL client integration tests, so they run
+ * alongside the SFTP session ones.
+ */
+export const sftpClientTestFolders = {
+  push: '/Interfaces/DEF/ClientTest/NRLIn',
+  pull: '/Interfaces/DEF/ClientTest/NRLOut'
+}
+
+/**
  * Separate folders for the route tests, which run alongside the SFTP
  * integration tests.
  */
@@ -95,40 +104,50 @@ export const asSftpTestUser = ({ direction, work, ...overrides }) =>
   })
 
 /**
+ * @param {{ direction: SftpTestDirection, folders: SftpContainerFolders }} params
+ */
+const clearSftpTestFolder = async ({ direction, folders }) => {
+  const { host, port, privateKey, hostKey, timeoutMs } = sftpTestConnection()
+  const client = new SftpClient()
+  // The library closes a connection that fails to open, so only an open
+  // one needs ending
+  await client.connect({
+    host,
+    port,
+    username: sftpTestUsers[direction],
+    privateKey,
+    hostVerifier: createHostVerifier(hostKey),
+    readyTimeout: timeoutMs
+  })
+  try {
+    const folder = folders[direction]
+    const files = (await client.list(folder)).filter(
+      (entry) => entry.type === '-'
+    )
+    for (const file of files) {
+      await client.delete(`${folder}/${file.name}`)
+    }
+  } finally {
+    await client.end()
+  }
+}
+
+/**
  * Empties the push and pull folders on the local SFTP server, so files left by
  * earlier runs don't build up. Uses the plain SFTP library rather than an SFTP
  * session, which refuses unsafe names such as the fake SSCL's reply with
- * spaces in its name.
+ * spaces in its name. Clears both at once, as each needs its own SSH
+ * connection, which is slow where the SFTP image runs emulated.
  * @param {SftpContainerFoldersParam} [params]
  */
 export const clearSftpTestFolders = async ({
   folders = sftpContainerFolders
 } = {}) => {
-  const { host, port, privateKey, hostKey, timeoutMs } = sftpTestConnection()
-  for (const direction of Object.values(sftpTestDirections)) {
-    const client = new SftpClient()
-    // The library closes a connection that fails to open, so only an open
-    // one needs ending
-    await client.connect({
-      host,
-      port,
-      username: sftpTestUsers[direction],
-      privateKey,
-      hostVerifier: createHostVerifier(hostKey),
-      readyTimeout: timeoutMs
-    })
-    try {
-      const folder = folders[direction]
-      const files = (await client.list(folder)).filter(
-        (entry) => entry.type === '-'
-      )
-      for (const file of files) {
-        await client.delete(`${folder}/${file.name}`)
-      }
-    } finally {
-      await client.end()
-    }
-  }
+  await Promise.all(
+    Object.values(sftpTestDirections).map((direction) =>
+      clearSftpTestFolder({ direction, folders })
+    )
+  )
 }
 
 /**
