@@ -37,6 +37,7 @@ const encryptionKeySetting = 'sscl.pgp.ssclEncryptionPublicKey'
 const signingKeySetting = 'sscl.pgp.ssclSigningPublicKey'
 const privateKeySetting = 'sscl.sftp.privateKey'
 const nrfPrivateKeySetting = 'sscl.pgp.nrfPrivateKey'
+const nrfPublicKeySetting = 'sscl.pgp.nrfPublicKey'
 const httpProxySetting = 'httpProxy'
 const pgpPrivateKey = 'PGP private key'
 const pgpPublicKey = 'PGP public key'
@@ -54,6 +55,7 @@ const requiredKeys = [
   'sscl.sftp.pullUser',
   'sscl.sftp.pullFolder',
   nrfPrivateKeySetting,
+  nrfPublicKeySetting,
   encryptionKeySetting,
   signingKeySetting
 ]
@@ -62,6 +64,7 @@ const base64Keys = [
   hostKeySetting,
   privateKeySetting,
   nrfPrivateKeySetting,
+  nrfPublicKeySetting,
   encryptionKeySetting,
   signingKeySetting
 ]
@@ -365,6 +368,7 @@ describe('assertSsclConfig', () => {
     [hostKeySetting, 'SFTP host key'],
     [privateKeySetting, 'SSH private key'],
     [nrfPrivateKeySetting, pgpPrivateKey],
+    [nrfPublicKeySetting, pgpPublicKey],
     [encryptionKeySetting, pgpPublicKey],
     [signingKeySetting, pgpPublicKey]
   ])(
@@ -412,7 +416,23 @@ describe('assertSsclConfig', () => {
     )
   })
 
+  it("fails at startup when NRF's public key is not the pair of NRF's private key, naming both fingerprints", async () => {
+    loadUsableMoveitTestConfig({ keys })
+    config.set(testEnabledKey, true)
+    config.set(nrfPublicKeySetting, toBase64(keys.stranger.publicKey))
+    const [nrf, stranger] = await Promise.all(
+      [keys.nrf.publicKey, keys.stranger.publicKey].map(async (armoredKey) =>
+        (await openpgp.readKey({ armoredKey })).getFingerprint()
+      )
+    )
+
+    await expect(assertSsclConfig()).rejects.toThrow(
+      `${nrfPublicKeySetting} (${stranger}) is not the pair of ${nrfPrivateKeySetting} (${nrf})`
+    )
+  })
+
   it.each([
+    [nrfPublicKeySetting, 'nrf'],
     [encryptionKeySetting, 'ssclEncryption'],
     [signingKeySetting, 'ssclSigning']
   ])(
@@ -465,6 +485,7 @@ describe('assertSsclConfig', () => {
         const stopped = await generateKeys({ revoked })
         const cannotSign = [
           [nrfPrivateKeySetting, stopped.privateKey, 'sign'],
+          [nrfPublicKeySetting, stopped.publicKey, 'encrypt'],
           [encryptionKeySetting, stopped.publicKey, 'encrypt'],
           [signingKeySetting, stopped.publicKey, 'sign']
         ]

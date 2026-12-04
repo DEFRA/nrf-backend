@@ -71,6 +71,7 @@ export const loadMoveitTestConfig = ({ pgp } = {}) =>
       },
       pgp: {
         nrfPrivateKey: anyBase64,
+        nrfPublicKey: anyBase64,
         ssclEncryptionPublicKey: anyBase64,
         ssclSigningPublicKey: anyBase64,
         ...pgp
@@ -85,6 +86,7 @@ export const loadMoveitTestConfig = ({ pgp } = {}) =>
 export const pgpConfigFor = (keys) => ({
   nrfPrivateKey: toBase64(keys.nrf.privateKey),
   nrfPassphrase: keys.nrf.passphrase,
+  nrfPublicKey: toBase64(keys.nrf.publicKey),
   ssclEncryptionPublicKey: toBase64(keys.ssclEncryption.publicKey),
   ssclSigningPublicKey: toBase64(keys.ssclSigning.publicKey)
 })
