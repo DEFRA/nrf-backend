@@ -109,7 +109,7 @@ export const asSftpTestUser = ({ direction, work, ...overrides }) =>
   })
 
 /**
- * @param {{ direction: SftpTestDirection, folders: SftpContainerFolders }} params
+ * @param {Required<SftpContainerFolderParams>} params
  */
 const clearSftpTestFolder = ({ direction, folders }) =>
   withPlainSftpClient({
