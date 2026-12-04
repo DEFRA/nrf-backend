@@ -10,7 +10,9 @@ Entity-relationship diagram of the backend **`nrf_backend`** Postgres database
 
 ```mermaid
 erDiagram
-    users ||--o{ quotes : "owns"
+    users ||--o{ quotes : "created"
+    users ||--o{ quotes : "completed request to use"
+    organisations ||--o{ quotes : "requested to use for"
     quotes ||--o{ quote_access_tokens : "granted via"
     quotes ||--o{ quote_edp_results : "produces"
     quotes ||--o{ quote_email_notifications : "emailed via"
@@ -20,12 +22,11 @@ erDiagram
     users {
         uuid id PK "default gen_random_uuid()"
         citext email UK
-        varchar defra_id UK "Defra ID sub id; unique, nullable until first sign-in"
+        varchar defra_id UK "Defra ID sub id; unique, nullable until the user completes request to use"
         varchar first_name "nullable"
         varchar last_name "nullable"
         timestamptz created_at "default now()"
         timestamptz updated_at "nullable"
-        timestamptz first_signed_in_at "nullable"
     }
 
     organisations {
@@ -38,13 +39,14 @@ erDiagram
     user_organisations {
         uuid user_id FK "part of composite primary key (with organisation_defra_id)"
         varchar organisation_defra_id FK "part of composite primary key (with user_id)"
-        varchar relationship_type "nullable; CHECK: Employee / Agent"
+        varchar relationship_type "nullable; CHECK: employee / agent"
     }
 
     quotes {
         integer id PK "identity"
         varchar reference UK "generated: NRL-NNNNNN"
-        uuid user_id FK "nullable"
+        uuid user_id FK "nullable; the user who completed request to use, null until then"
+        uuid quote_creator_user_id FK "nullable; the user for the email entered in the quote journey"
         varchar planning_type "nullable"
         varchar boundary_entry_type
         geometry boundary_geodata
@@ -59,6 +61,7 @@ erDiagram
         varchar county "nullable"
         varchar postcode "nullable; varchar(10)"
         varchar developer_full_name "nullable; developer or individual full name"
+        varchar organisation_defra_id FK "nullable; the developer's organisation; null for an individual or before request to use"
         boolean is_amendment "nullable; request to use amendment answer"
         boolean is_original_nrl "nullable; only set for an amendment"
         varchar original_nrl_reference "nullable; only set when the original permission used the levy; varchar(10)"
@@ -110,10 +113,10 @@ erDiagram
 
 | Table                       | Purpose                                                                                                                                                                                                                                                                                                                                                                                                            |
 | --------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `users`                     | Account holders, keyed by UUID and unique (case-insensitive) email; Defra ID profile columns are nullable and not currently populated.                                                                                                                                                                                                                                                                             |
-| `organisations`             | Organisations as identified by Defra ID, keyed by the (natural) `defra_id`. Not currently populated.                                                                                                                                                                                                                                                                                                               |
-| `user_organisations`        | Join table linking users to organisations with a relationship type (employee / agent). Citizens have no organisation link. Not currently populated.                                                                                                                                                                                                                                                                |
-| `quotes`                    | Core quote records: development boundary, type, counts, and the spatial boundary geometry. Optionally linked to a `user`. Completing request to use sets the address, developer name and amendment answers, and re-saves the planning type the user may have changed.                                                                                                                                              |
+| `users`                     | Account holders, keyed by UUID and unique (case-insensitive) email. A row is created for the email entered in the quote journey, and is completed with the Defra ID profile (`defra_id`, names) when that user, or one with the same email, completes request to use.                                                                                                                                              |
+| `organisations`             | Developer organisations as identified by Defra ID, keyed by the (natural) `defra_id`: an employee's employer, or the developer an agent acts for. Created or renamed when a user completes request to use under an organisation.                                                                                                                                                                                   |
+| `user_organisations`        | Join table linking users to organisations with a relationship type (employee / agent). Written when a user completes request to use under an organisation; an individual has no link.                                                                                                                                                                                                                              |
+| `quotes`                    | Core quote records: development boundary, type, counts, and the spatial boundary geometry. `quote_creator_user_id` is the user for the email entered in the quote journey. Completing request to use sets `user_id`, `organisation_defra_id` and the address, developer name and amendment answers, and re-saves the planning type the user may have changed.                                                      |
 | `quote_access_tokens`       | Hashed single-use access tokens granting time-limited access to a quote.                                                                                                                                                                                                                                                                                                                                           |
 | `quote_edp_results`         | The levy calculation history for a quote: one row per calculation per EDP, each a complete snapshot (impact, catchments and every levy calculation field). The last row created for a `quote_id` + `edp_id` is the current calculation; `journey` says whether it was made in the quote or the request to use journey.                                                                                             |
 | `quote_email_notifications` | One row per quote email lifecycle, keyed by `email_type`: `quote_results` (impact assessor delivers levy results), `resend_quote_link` (applicant requests a new access link) or `retrieve_quote_link` (applicant asks for a magic link to retrieve a saved quote). Holds the current Notify id and polled delivery status; retries update the row in place and bump `retry_count` rather than inserting new rows. |
@@ -125,9 +128,9 @@ erDiagram
 - `quotes.reference` is a generated column (`NRL-` + a hashed, zero-padded id) defined via raw SQL in the Liquibase changelog.
 - `quote_access_tokens`, `quote_edp_results` and `quote_email_notifications` foreign keys to `quotes` are `ON DELETE CASCADE`.
 - `user_organisations` rows cascade-delete when their parent `users.id` or `organisations.defra_id` row is deleted.
-- `user_organisations.user_id + organisation_defra_id` form the composite primary key — one row per user/organisation pair. `relationship_type` is nullable and restricted by a CHECK constraint to Employee / Agent (NULL passes the check) — a Citizen never gets a row here.
-- `users.defra_id` is unique but nullable — users created when a quote is started have no Defra ID (Postgres allows multiple NULLs under a unique constraint).
-- `quotes.user_id` is nullable — a quote can exist without an associated user.
+- `user_organisations.user_id + organisation_defra_id` form the composite primary key — one row per user/organisation pair. `relationship_type` is nullable and restricted by a CHECK constraint to employee / agent (NULL passes the check); an individual never gets a row here.
+- `users.defra_id` is unique but nullable — users created by the quote journey have no Defra ID until they complete request to use (Postgres allows multiple NULLs under a unique constraint). Request to use finds the user by Defra ID, so their email follows any change they make in Defra ID; otherwise it claims the row the quote journey created for that email. When a known Defra ID user's new email belongs to a quote journey user with no Defra ID, that row is merged into theirs (its quotes are repointed, then it is deleted). When the email belongs to a row with a different Defra ID, the request fails with a 500 and nothing is saved.
+- `quotes.quote_creator_user_id` and `quotes.user_id` are both nullable foreign keys to `users`. The quote journey sets only the creator; `user_id` stays null until request to use is completed, and may be the same user as the creator. The quote's email address is the creator's `users.email`, so it is not changed when the request to use user's email is. Quotes whose commitment certificate was created before request to use details were recorded keep their creator, and have a null `user_id`. The user's and organisation's details are updated in place, unlike the request to use answers, which are a snapshot.
 - The address, developer name and amendment answers on `quotes` are a snapshot taken when request to use is completed, and are null until then. Quotes whose commitment certificate was created before they were recorded have none. `is_original_nrl` is only set for an amendment, and `original_nrl_reference` only when the original permission was committed to the levy.
 - A quote has zero `quote_email_notifications` rows before its first send, one after the initial `quote_results`, and one more per user-initiated resend or magic-link request. Retries do **not** create new rows — they update the existing row in place. So the one-to-many is bounded in practice by "1 + number of resends and magic-link requests," not "1 + number of send attempts."
 - `quote_email_notifications.email_type` is constrained by a CHECK to `quote_results` (impact assessor delivered results), `resend_quote_link` (applicant requested a new access link) and `retrieve_quote_link` (applicant asked for a magic link to retrieve a saved quote). Each such row represents one email lifecycle — the retry worker updates the row in place, overwriting `notification_id` with the fresh id Notify returns and resetting `notify_send_status` / `sent_at` / `completed_at` so the poller repopulates them; `retry_count` is bumped on every attempt, including ones Notify rejects at accept time (those leave `notification_id` unchanged). The retry worker re-sends the quote email types (`quote_results`, `resend_quote_link`) with the quote results template and `retrieve_quote_link` rows with the retrieve template — a retrieve retry issues a fresh single-use access token (the emailed raw token is unrecoverable, only its hash is stored), expiring any live token exactly like a user-initiated re-request. Superseding is scoped per kind: a quote email is only superseded by a newer quote email, a retrieve link only by a newer retrieve link. The status poller covers every type.

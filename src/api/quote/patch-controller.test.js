@@ -9,11 +9,11 @@ import {
 } from '../../test-utils/fixtures/quotePayloads.js'
 import {
   createQuote,
-  sendGetRequest,
-  sendPatchRequest,
   getAccessTokenRowsForReference,
   getEmailNotificationRowsForReference,
-  linkUrlsFromEmailContent
+  getQuote,
+  linkUrlsFromEmailContent,
+  sendPatchRequest
 } from '../../test-utils/quote-request-helpers.js'
 
 vi.mock('@defra/cdp-auditing')
@@ -27,11 +27,6 @@ describe('Patch quote endpoint', () => {
   beforeEach(() => {
     notifySendEmail = mockNotifyClient()
   })
-
-  const getQuote = async (reference) => {
-    const response = await sendGetRequest({ server: getServer(), reference })
-    return JSON.parse(response.payload)
-  }
 
   it('should return 200 when EDP results are saved successfully', async () => {
     const postResponse = await createQuote(getServer())
@@ -113,7 +108,7 @@ describe('Patch quote endpoint', () => {
       payload: validEdpsPayload
     })
 
-    const { email } = await getQuote(reference)
+    const { email } = await getQuote({ server: getServer(), reference })
 
     expect(email.sendRequestAt).not.toBeNull()
     expect(new Date(email.sendRequestAt).getTime()).not.toBeNaN()
@@ -152,7 +147,7 @@ describe('Patch quote endpoint', () => {
       payload: validEdpsPayload
     })
 
-    const { edps, levyGbp } = await getQuote(reference)
+    const { edps, levyGbp } = await getQuote({ server: getServer(), reference })
 
     expect(edps).toEqual([
       {
@@ -355,7 +350,8 @@ describe('Patch quote endpoint', () => {
         payload: validEdpsPayload
       })
 
-      const firstSentAt = (await getQuote(reference)).email.sendRequestAt
+      const firstSentAt = (await getQuote({ server: getServer(), reference }))
+        .email.sendRequestAt
 
       const updatedPayload = {
         edps: [
@@ -375,7 +371,8 @@ describe('Patch quote endpoint', () => {
         payload: updatedPayload
       })
 
-      const secondSentAt = (await getQuote(reference)).email.sendRequestAt
+      const secondSentAt = (await getQuote({ server: getServer(), reference }))
+        .email.sendRequestAt
 
       expect(secondSentAt).not.toBeNull()
       expect(new Date(secondSentAt).getTime()).not.toBeNaN()
@@ -392,7 +389,8 @@ describe('Patch quote endpoint', () => {
         payload: validEdpsPayload
       })
 
-      const firstSentAt = (await getQuote(reference)).email.sendRequestAt
+      const firstSentAt = (await getQuote({ server: getServer(), reference }))
+        .email.sendRequestAt
 
       await sendPatchRequest({
         server: getServer(),
@@ -400,7 +398,8 @@ describe('Patch quote endpoint', () => {
         payload: validEdpsPayload
       })
 
-      const secondSentAt = (await getQuote(reference)).email.sendRequestAt
+      const secondSentAt = (await getQuote({ server: getServer(), reference }))
+        .email.sendRequestAt
 
       expect(secondSentAt).toBe(firstSentAt)
     })
@@ -429,7 +428,7 @@ describe('Patch quote endpoint', () => {
         payload: payloadWithHistory()
       })
 
-      const { edps } = await getQuote(reference)
+      const { edps } = await getQuote({ server: getServer(), reference })
       expect(edps[0].levyGbp).toMatchObject({
         journey: 'quote',
         calculatedAt: '2026-09-14T10:30:15.000Z',
@@ -460,7 +459,7 @@ describe('Patch quote endpoint', () => {
         })
       })
 
-      const { edps } = await getQuote(reference)
+      const { edps } = await getQuote({ server: getServer(), reference })
       expect(edps[0].levyGbp.amountExcludingVat).toBe('2000.00')
       expect(edps[0].previousLevyCalculations).toEqual([
         expect.objectContaining({

@@ -17,6 +17,9 @@ const quoteEmailTypeLiterals = QUOTE_EMAIL_TYPES.map(
 export const QUOTE_SELECT_SQL = `SELECT q.id, q.reference, q.user_id, q.planning_type, q.boundary_entry_type, q.boundary_filename, q.residential_building_count, q.disable_analytics_audit, q.created_at, q.commitment_certificate_created_at,
         q.developer_full_name, q.address_line1, q.address_line2, q.town_or_city, q.county, q.postcode,
         q.is_amendment, q.is_original_nrl, q.original_nrl_reference,
+        q.quote_creator_user_id, q.organisation_defra_id,
+        ru.defra_id AS user_defra_id, ru.email AS user_email, ru.first_name AS user_first_name, ru.last_name AS user_last_name,
+        o.name AS organisation_name, uo.relationship_type,
         CASE
           WHEN EXISTS (SELECT 1 FROM spatial_ref_sys WHERE srid = ST_SRID(q.boundary_geodata))
           THEN ST_AsGeoJSON(ST_Transform(q.boundary_geodata, 4326))
@@ -62,7 +65,10 @@ export const QUOTE_SELECT_SQL = `SELECT q.id, q.reference, q.user_id, q.planning
         FROM quote_edp_results h
         WHERE h.quote_id = q.id AND h.edp_id = e.edp_id AND h.id <> e.id) AS levy_history
  FROM quotes q
- LEFT JOIN users u ON u.id = q.user_id
+ LEFT JOIN users u ON u.id = q.quote_creator_user_id
+ LEFT JOIN users ru ON ru.id = q.user_id
+ LEFT JOIN organisations o ON o.defra_id = q.organisation_defra_id
+ LEFT JOIN user_organisations uo ON uo.user_id = q.user_id AND uo.organisation_defra_id = q.organisation_defra_id
  LEFT JOIN LATERAL (
    SELECT DISTINCT ON (edp_id) *
      FROM quote_edp_results
@@ -129,6 +135,22 @@ export const QUOTE_SELECT_SQL = `SELECT q.id, q.reference, q.user_id, q.planning
  */
 
 /**
+ * @typedef {object} MappedRequestToUseUser
+ * @property {string} id
+ * @property {string|null} defraId
+ * @property {string} email - the Defra ID email, which can differ from the email the quote journey used
+ * @property {string|null} firstName
+ * @property {string|null} lastName
+ */
+
+/**
+ * @typedef {object} MappedOrganisation
+ * @property {string} defraId
+ * @property {string|null} name
+ * @property {'employee'|'agent'|null} relationshipType
+ */
+
+/**
  * The request to use address, as it is saved and read back.
  * @typedef {object} RequestToUseAddress
  * @property {string} addressLine1
@@ -151,12 +173,15 @@ export const QUOTE_SELECT_SQL = `SELECT q.id, q.reference, q.user_id, q.planning
  * @typedef {object} MappedQuote
  * @property {number} id
  * @property {string} reference
- * @property {string|null} userId
+ * @property {string|null} userId - the user who completed request to use; null until then
+ * @property {string|null} quoteCreatorUserId - the user for the email entered in the quote journey
  * @property {Date} createdAt
  * @property {Date|null} commitmentCertificateCreatedAt
  * @property {string|null} planningType
  * @property {number|null} housingUnits - maps quotes.residential_building_count
  * @property {{ geoJsonWgs84: string|null, userInputType: string, filename: string|null }} boundary
+ * @property {MappedRequestToUseUser|null} user - who completed request to use; null until then
+ * @property {MappedOrganisation|null} organisation - the organisation request to use was completed for; null for an individual or before then
  * @property {string|null} developerFullName
  * @property {RequestToUseAddress|null} address - the address given in request to use, a snapshot per quote
  * @property {RequestToUseAmendment|null} amendment
@@ -181,6 +206,34 @@ const mapEmail = (row) => ({
     ? buildNotifyStatusUrl(row.email_notification_id)
     : null
 })
+
+/**
+ * @param {{ user_id: string|null, user_defra_id: string|null, user_email: string|null, user_first_name: string|null, user_last_name: string|null }} row - raw DB row
+ * @returns {MappedRequestToUseUser|null}
+ */
+const mapUser = (row) =>
+  row.user_id
+    ? {
+        id: row.user_id,
+        defraId: row.user_defra_id,
+        email: row.user_email,
+        firstName: row.user_first_name,
+        lastName: row.user_last_name
+      }
+    : null
+
+/**
+ * @param {{ organisation_defra_id: string|null, organisation_name: string|null, relationship_type: 'employee'|'agent'|null }} row - raw DB row
+ * @returns {MappedOrganisation|null}
+ */
+const mapOrganisation = (row) =>
+  row.organisation_defra_id
+    ? {
+        defraId: row.organisation_defra_id,
+        name: row.organisation_name,
+        relationshipType: row.relationship_type
+      }
+    : null
 
 /**
  * @param {{ address_line1: string|null, address_line2: string|null, town_or_city: string|null, county: string|null, postcode: string|null }} row - raw DB row
@@ -278,6 +331,7 @@ export const mapQuoteRows = (rows) => {
     id: row.id,
     reference: row.reference,
     userId: row.user_id,
+    quoteCreatorUserId: row.quote_creator_user_id,
     createdAt: row.created_at,
     commitmentCertificateCreatedAt:
       row.commitment_certificate_created_at ?? null,
@@ -288,6 +342,8 @@ export const mapQuoteRows = (rows) => {
       userInputType: row.boundary_entry_type,
       filename: row.boundary_filename
     },
+    user: mapUser(row),
+    organisation: mapOrganisation(row),
     developerFullName: row.developer_full_name,
     address: mapAddress(row),
     amendment: mapAmendment(row),

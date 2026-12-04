@@ -4,7 +4,9 @@ import { routePath } from '../routes/quote.js'
 import { generateToken } from '../common/helpers/token/generate-token.js'
 import {
   commitmentLevy,
+  commitmentOrganisation,
   commitmentRequestToUse,
+  commitmentUser,
   validQuotePayload,
   validEdpsPayload
 } from './fixtures/quotePayloads.js'
@@ -37,6 +39,14 @@ export const sendGetRequest = ({ server, reference }) =>
     url: `${routePath}/${reference}`
   })
 
+/**
+ * Reads a quote back through the get quote endpoint.
+ * @param {{ server: import('@hapi/hapi').Server, reference: string }} params
+ * @returns {Promise<object>} the parsed quote
+ */
+export const getQuote = async ({ server, reference }) =>
+  JSON.parse((await sendGetRequest({ server, reference })).payload)
+
 export const sendRedeemTokenRequest = ({ server, reference, token }) =>
   server.inject({
     method: 'POST',
@@ -67,6 +77,7 @@ export const sendPatchRequest = ({ server, reference, payload }) =>
 export const buildCommitmentCertificatePayload = (overrides = {}) => ({
   createCommitmentCertificate: true,
   levy: commitmentLevy,
+  user: commitmentUser,
   ...commitmentRequestToUse,
   ...overrides
 })
@@ -237,6 +248,47 @@ export const getEmailNotificationRowsForReference = async ({
       WHERE q.reference = $1
       ORDER BY n.created_at`,
     [reference]
+  )
+  return rows
+}
+
+export const uniqueEmail = () => `${randomUUID()}@housebuilder.com`
+
+/**
+ * A Defra ID user nobody else in the shared test database has used, so tests
+ * can complete request to use without matching another test's user.
+ */
+export const uniqueCommitmentUser = () => ({
+  ...commitmentUser,
+  defraId: `defra-${randomUUID()}`,
+  email: uniqueEmail()
+})
+
+export const uniqueCommitmentOrganisation = () => ({
+  ...commitmentOrganisation,
+  defraId: `org-${randomUUID()}`
+})
+
+export const getUserRowsByEmail = async ({ server, email }) => {
+  const { rows } = await server.pg.query(
+    'SELECT * FROM users WHERE email = $1',
+    [email]
+  )
+  return rows
+}
+
+export const getUserRowsByDefraId = async ({ server, defraId }) => {
+  const { rows } = await server.pg.query(
+    'SELECT * FROM users WHERE defra_id = $1',
+    [defraId]
+  )
+  return rows
+}
+
+export const getUserOrganisationRows = async ({ server, organisationId }) => {
+  const { rows } = await server.pg.query(
+    'SELECT * FROM user_organisations WHERE organisation_defra_id = $1',
+    [organisationId]
   )
   return rows
 }

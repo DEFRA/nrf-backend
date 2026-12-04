@@ -3,7 +3,7 @@ import {
   currencySchema,
   levyCalculationFields,
   modelVersionSchema
-} from './levy-calculation-fields.js'
+} from '@defra/nrf-library'
 
 const bandSchema = joi.number().integer().min(1).max(4).required()
 

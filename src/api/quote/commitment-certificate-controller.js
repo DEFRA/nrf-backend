@@ -1,4 +1,5 @@
 import Boom from '@hapi/boom'
+import { commitmentCertificateSchema } from '@defra/nrf-library'
 import {
   dbCreateCommitmentCertificate,
   COMMITMENT_CERTIFICATE_CREATED,
@@ -6,7 +7,6 @@ import {
 } from '../../services/db/quotes/create-commitment-certificate.js'
 import { dbGetQuote } from '../../services/db/quotes/get-quote.js'
 import { statusCodes } from '../../common/constants/status-codes.js'
-import { commitmentCertificateSchema } from './validation/commitment-certificate-schema.js'
 import { referenceParamSchema } from './validation/reference-param-schema.js'
 
 /**
@@ -21,13 +21,21 @@ import { referenceParamSchema } from './validation/reference-param-schema.js'
  *       time, and records the levy calculation the user accepted as a new row
  *       in the quote's calculation history (journey request_to_use), even if
  *       the amounts are unchanged. It also saves the address, developer name,
- *       amendment answers and planning type on the quote. Everything is
- *       written together or not at all. This can
+ *       amendment answers and planning type on the quote, and the user who
+ *       completed request to use (found by their Defra ID, so their email
+ *       follows any change they make in Defra ID; otherwise claiming the user
+ *       the quote journey created for that email), with their organisation
+ *       and relationship if any. Everything is written together or not at
+ *       all. This can
  *       happen once per quote: a repeat call is rejected with 409
  *       and leaves the original timestamp unchanged. 404 and 409 are
  *       distinct because the only caller is the frontend service, which sends
  *       the reference from the user's own session, so no end user can probe
- *       which references exist.
+ *       which references exist. A 500 is returned, and nothing is saved, when
+ *       the email already belongs to a user with a different Defra ID. When a
+ *       known Defra ID user's new email belongs to a quote journey user with no
+ *       Defra ID, that user is merged into theirs: its quotes move to the Defra
+ *       ID user and it is deleted.
  *     parameters:
  *       - in: path
  *         name: reference
@@ -45,6 +53,7 @@ import { referenceParamSchema } from './validation/reference-param-schema.js'
  *             required:
  *               - createCommitmentCertificate
  *               - levy
+ *               - user
  *               - developerFullName
  *               - address
  *               - amendment
@@ -83,6 +92,37 @@ import { referenceParamSchema } from './validation/reference-param-schema.js'
  *                     type: number
  *                   originalBaseChargePerUnit:
  *                     type: number
+ *               user:
+ *                 type: object
+ *                 description: The signed-in user's Defra ID profile
+ *                 required: [defraId, email]
+ *                 properties:
+ *                   defraId:
+ *                     type: string
+ *                     maxLength: 255
+ *                   email:
+ *                     type: string
+ *                     format: email
+ *                   firstName:
+ *                     type: string
+ *                     maxLength: 255
+ *                   lastName:
+ *                     type: string
+ *                     maxLength: 255
+ *               organisation:
+ *                 type: object
+ *                 description: The developer's organisation the user signed in under, as its employee or its agent. Omitted for an individual
+ *                 required: [defraId, name, relationshipType]
+ *                 properties:
+ *                   defraId:
+ *                     type: string
+ *                     maxLength: 255
+ *                   name:
+ *                     type: string
+ *                     maxLength: 255
+ *                   relationshipType:
+ *                     type: string
+ *                     enum: [employee, agent]
  *               developerFullName:
  *                 type: string
  *                 maxLength: 255
@@ -136,6 +176,8 @@ import { referenceParamSchema } from './validation/reference-param-schema.js'
  *         description: Quote not found
  *       409:
  *         description: A commitment certificate has already been created for the quote, or the quote has no levy results to commit to
+ *       500:
+ *         description: The email belongs to a user with a different Defra ID
  */
 export const commitmentCertificateController = {
   options: {
@@ -148,6 +190,8 @@ export const commitmentCertificateController = {
     const { reference } = request.params
     const {
       levy,
+      user,
+      organisation,
       developerFullName,
       address,
       amendment,
@@ -158,6 +202,8 @@ export const commitmentCertificateController = {
       db: request.pg,
       reference,
       levy,
+      user,
+      organisation,
       answers: {
         developerFullName,
         address,

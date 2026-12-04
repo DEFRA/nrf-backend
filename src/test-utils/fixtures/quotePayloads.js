@@ -83,6 +83,19 @@ export const commitmentLevy = {
   units: 10
 }
 
+export const commitmentUser = {
+  defraId: 'defra-id-1383-individual',
+  email: 'signed.in@housebuilder.com',
+  firstName: 'Sam',
+  lastName: 'Developer'
+}
+
+export const commitmentOrganisation = {
+  defraId: 'defra-org-1383',
+  name: 'Housebuilder Ltd',
+  relationshipType: 'employee'
+}
+
 export const commitmentRequestToUse = {
   developerFullName: 'Sam Developer',
   address: {
@@ -109,3 +122,10 @@ export const commitmentOriginalNrlAmendment = {
   isOriginalNrl: true,
   originalNrlReference: 'NRL-000042'
 }
+
+// Ids of users rows that the database unit tests return from their mocked
+// queries: the user being saved, and another user already holding a value
+// under a different Defra ID
+export const savedUserId = 'user-1'
+export const otherUserId = 'other-user'
+export const otherDefraId = 'someone-else'

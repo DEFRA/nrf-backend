@@ -1,12 +1,19 @@
 import { audit } from '@defra/cdp-auditing'
 import { statusCodes } from '../../common/constants/status-codes.js'
+import { mockNotifyClient } from '../../test-utils/mock-notify-client.js'
 import { setupTestServer } from '../../test-utils/setup-test-server.js'
+import { validEdpsPayload } from '../../test-utils/fixtures/quotePayloads.js'
 import {
+  buildCommitmentCertificatePayload,
   createQuote,
-  sendDeleteRequest,
+  getQuote,
   getQuoteId,
+  insertEmailNotification,
   issueAccessToken,
-  insertEmailNotification
+  sendCommitmentCertificateRequest,
+  sendDeleteRequest,
+  sendPatchRequest,
+  uniqueCommitmentUser
 } from '../../test-utils/quote-request-helpers.js'
 import { routePath } from '../../routes/quote.js'
 
@@ -16,6 +23,10 @@ vi.mock('../../services/sns/publish-event.js')
 
 describe('Delete quote endpoint', () => {
   const getServer = setupTestServer()
+
+  beforeEach(() => {
+    mockNotifyClient()
+  })
 
   it('deletes the quote and all joined records', async () => {
     const server = getServer()
@@ -54,10 +65,14 @@ describe('Delete quote endpoint', () => {
     expect(notifications.rowCount).toBe(0)
   })
 
-  it('should audit the delete-quote event with the reference only', async () => {
+  it('should audit the delete-quote event with the reference only, as the quote creator before request to use', async () => {
     const server = getServer()
     const postResponse = await createQuote(server)
     const { reference } = JSON.parse(postResponse.payload)
+    const { quoteCreatorUserId } = await getQuote({
+      server: getServer(),
+      reference
+    })
 
     await sendDeleteRequest({ server, reference })
 
@@ -66,11 +81,40 @@ describe('Delete quote endpoint', () => {
         event: {
           category: 'quote',
           action: 'delete-quote',
-          actor: { type: 'user', id: expect.any(String) }
+          actor: { type: 'user', id: quoteCreatorUserId }
         },
         context: {
           quote: { reference }
         }
+      })
+    )
+  })
+
+  it('should audit the delete-quote event as the user who completed request to use', async () => {
+    const server = getServer()
+    const postResponse = await createQuote(server)
+    const { reference } = JSON.parse(postResponse.payload)
+    await sendPatchRequest({ server, reference, payload: validEdpsPayload })
+    await sendCommitmentCertificateRequest({
+      server,
+      reference,
+      payload: buildCommitmentCertificatePayload({
+        user: uniqueCommitmentUser()
+      })
+    })
+    const { userId, quoteCreatorUserId } = await getQuote({
+      server: getServer(),
+      reference
+    })
+
+    await sendDeleteRequest({ server, reference })
+
+    expect(userId).not.toBe(quoteCreatorUserId)
+    expect(vi.mocked(audit)).toHaveBeenCalledWith(
+      expect.objectContaining({
+        event: expect.objectContaining({
+          actor: { type: 'user', id: userId }
+        })
       })
     )
   })

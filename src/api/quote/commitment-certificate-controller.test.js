@@ -9,9 +9,15 @@ import {
 import {
   buildCommitmentCertificatePayload,
   createQuote,
-  sendGetRequest,
+  getQuote,
+  getUserOrganisationRows,
+  getUserRowsByDefraId,
+  getUserRowsByEmail,
+  sendCommitmentCertificateRequest,
   sendPatchRequest,
-  sendCommitmentCertificateRequest
+  uniqueCommitmentOrganisation,
+  uniqueCommitmentUser,
+  uniqueEmail
 } from '../../test-utils/quote-request-helpers.js'
 
 vi.mock('@defra/cdp-auditing')
@@ -40,15 +46,10 @@ describe('Commitment certificate endpoint', () => {
     return reference
   }
 
-  const getQuote = async (reference) => {
-    const response = await sendGetRequest({ server: getServer(), reference })
-    return JSON.parse(response.payload)
-  }
-
   it('should have no commitment certificate time on a new quote', async () => {
     const reference = await createReference()
 
-    const quote = await getQuote(reference)
+    const quote = await getQuote({ server: getServer(), reference })
 
     expect(quote.commitmentCertificateCreatedAt).toBeNull()
   })
@@ -62,7 +63,7 @@ describe('Commitment certificate endpoint', () => {
       reference
     })
 
-    const quote = await getQuote(reference)
+    const quote = await getQuote({ server: getServer(), reference })
     expect(response.statusCode).toBe(200)
     expect(
       new Date(quote.commitmentCertificateCreatedAt).getTime()
@@ -72,14 +73,14 @@ describe('Commitment certificate endpoint', () => {
   it('should reject a repeat call and keep the first time', async () => {
     const reference = await createQuoteWithResults()
     await sendCommitmentCertificateRequest({ server: getServer(), reference })
-    const first = await getQuote(reference)
+    const first = await getQuote({ server: getServer(), reference })
 
     const response = await sendCommitmentCertificateRequest({
       server: getServer(),
       reference
     })
 
-    const second = await getQuote(reference)
+    const second = await getQuote({ server: getServer(), reference })
     expect(response.statusCode).toBe(409)
     expect(second.commitmentCertificateCreatedAt).toBe(
       first.commitmentCertificateCreatedAt
@@ -135,7 +136,7 @@ describe('Commitment certificate endpoint', () => {
         payload: buildCommitmentCertificatePayload(overrides)
       })
 
-      const quote = await getQuote(reference)
+      const quote = await getQuote({ server: getServer(), reference })
       expect(response.statusCode).toBe(400)
       expect(quote.commitmentCertificateCreatedAt).toBeNull()
     }
@@ -147,7 +148,7 @@ describe('Commitment certificate endpoint', () => {
 
       await sendCommitmentCertificateRequest({ server: getServer(), reference })
 
-      const { edps } = await getQuote(reference)
+      const { edps } = await getQuote({ server: getServer(), reference })
       expect(edps[0].levyGbp).toMatchObject({
         journey: 'request_to_use',
         amountExcludingVat: '30000.00',
@@ -167,7 +168,7 @@ describe('Commitment certificate endpoint', () => {
 
       await sendCommitmentCertificateRequest({ server: getServer(), reference })
 
-      const { edps } = await getQuote(reference)
+      const { edps } = await getQuote({ server: getServer(), reference })
       expect(edps[0]).toMatchObject({
         edpId: validEdpsPayload.edps[0].edpId,
         edpName: validEdpsPayload.edps[0].edpName,
@@ -187,10 +188,13 @@ describe('Commitment certificate endpoint', () => {
       await sendCommitmentCertificateRequest({
         server: getServer(),
         reference,
-        payload: buildCommitmentCertificatePayload({ levy: same })
+        payload: buildCommitmentCertificatePayload({
+          levy: same,
+          user: uniqueCommitmentUser()
+        })
       })
 
-      const { edps } = await getQuote(reference)
+      const { edps } = await getQuote({ server: getServer(), reference })
       expect(edps[0].levyGbp.journey).toBe('request_to_use')
       expect(edps[0].previousLevyCalculations).toHaveLength(1)
     })
@@ -203,7 +207,7 @@ describe('Commitment certificate endpoint', () => {
         reference
       })
 
-      const quote = await getQuote(reference)
+      const quote = await getQuote({ server: getServer(), reference })
       expect(response.statusCode).toBe(409)
       expect(quote.commitmentCertificateCreatedAt).toBeNull()
     })
@@ -217,7 +221,7 @@ describe('Commitment certificate endpoint', () => {
         payload: buildCommitmentCertificatePayload({ levy: undefined })
       })
 
-      const quote = await getQuote(reference)
+      const quote = await getQuote({ server: getServer(), reference })
       expect(response.statusCode).toBe(400)
       expect(quote.commitmentCertificateCreatedAt).toBeNull()
       expect(quote.edps[0].previousLevyCalculations).toEqual([])
@@ -235,7 +239,7 @@ describe('Commitment certificate endpoint', () => {
     it('should have no request to use answers on a new quote', async () => {
       const reference = await createQuoteWithResults()
 
-      const quote = await getQuote(reference)
+      const quote = await getQuote({ server: getServer(), reference })
 
       expect(quote).toMatchObject({
         developerFullName: null,
@@ -256,7 +260,7 @@ describe('Commitment certificate endpoint', () => {
         })
       })
 
-      const quote = await getQuote(reference)
+      const quote = await getQuote({ server: getServer(), reference })
       expect(response.statusCode).toBe(200)
       expect(quote).toMatchObject({
         developerFullName: 'Pat Developer',
@@ -283,7 +287,7 @@ describe('Commitment certificate endpoint', () => {
         payload: buildCommitmentCertificatePayload()
       })
 
-      const quote = await getQuote(reference)
+      const quote = await getQuote({ server: getServer(), reference })
       expect(quote.amendment).toEqual({
         isAmendment: false,
         isOriginalNrl: null,
@@ -301,13 +305,13 @@ describe('Commitment certificate endpoint', () => {
         })
       })
 
-      const quote = await getQuote(reference)
+      const quote = await getQuote({ server: getServer(), reference })
       expect(quote.address.postcode).toBe('LS11AA')
     })
 
     it('should re-save a changed planning type and keep the housing units and boundary', async () => {
       const reference = await createQuoteWithResults()
-      const before = await getQuote(reference)
+      const before = await getQuote({ server: getServer(), reference })
 
       await complete({
         reference,
@@ -316,7 +320,7 @@ describe('Commitment certificate endpoint', () => {
         })
       })
 
-      const quote = await getQuote(reference)
+      const quote = await getQuote({ server: getServer(), reference })
       expect(quote).toMatchObject({
         planningType: 'outline-planning-permission',
         housingUnits: before.housingUnits,
@@ -334,11 +338,12 @@ describe('Commitment certificate endpoint', () => {
         })
       })
 
-      const quote = await getQuote(reference)
+      const quote = await getQuote({ server: getServer(), reference })
       expect(quote.developerFullName).toBe('scriptSam/script')
     })
 
     it.each([
+      ['the user is missing', { user: undefined }],
       ['the developer name is missing', { developerFullName: undefined }],
       ['the address is missing', { address: undefined }],
       ['the amendment is missing', { amendment: undefined }],
@@ -357,10 +362,410 @@ describe('Commitment certificate endpoint', () => {
           payload: buildCommitmentCertificatePayload(overrides)
         })
 
-        const quote = await getQuote(reference)
+        const quote = await getQuote({ server: getServer(), reference })
         expect(response.statusCode).toBe(400)
         expect(quote.commitmentCertificateCreatedAt).toBeNull()
       }
     )
+  })
+
+  describe('Defra ID user and organisation', () => {
+    const requestToUse = (overrides = {}) =>
+      buildCommitmentCertificatePayload({
+        user: uniqueCommitmentUser(),
+        ...overrides
+      })
+
+    const complete = ({ reference, payload }) =>
+      sendCommitmentCertificateRequest({
+        server: getServer(),
+        reference,
+        payload
+      })
+
+    const completeInParallel = ({ references, users }) =>
+      Promise.all(
+        references.map((reference, index) =>
+          complete({ reference, payload: requestToUse({ user: users[index] }) })
+        )
+      )
+
+    const createQuoteWithResultsFor = async (email) => {
+      const postResponse = await createQuote(getServer(), { email })
+      const { reference } = JSON.parse(postResponse.payload)
+      await sendPatchRequest({
+        server: getServer(),
+        reference,
+        payload: validEdpsPayload
+      })
+      return reference
+    }
+
+    it('should return the saved user from the get quote endpoint', async () => {
+      const reference = await createQuoteWithResults()
+      const user = uniqueCommitmentUser()
+
+      await complete({ reference, payload: requestToUse({ user }) })
+
+      const quote = await getQuote({ server: getServer(), reference })
+      expect(quote.userId).toBe(quote.user.id)
+      expect(quote).toMatchObject({
+        user: {
+          defraId: user.defraId,
+          email: user.email,
+          firstName: user.firstName,
+          lastName: user.lastName
+        },
+        organisation: null
+      })
+    })
+
+    it('should save the organisation and relationship when the user signed in under one', async () => {
+      const reference = await createQuoteWithResults()
+      const organisation = uniqueCommitmentOrganisation()
+
+      await complete({ reference, payload: requestToUse({ organisation }) })
+
+      const quote = await getQuote({ server: getServer(), reference })
+      expect(quote.organisation).toEqual({
+        defraId: organisation.defraId,
+        name: organisation.name,
+        relationshipType: organisation.relationshipType
+      })
+    })
+
+    it('should rename an organisation and update the relationship on a later request to use', async () => {
+      const user = uniqueCommitmentUser()
+      const organisation = uniqueCommitmentOrganisation()
+      const first = await createQuoteWithResults()
+      const second = await createQuoteWithResults()
+      await complete({
+        reference: first,
+        payload: requestToUse({ user, organisation })
+      })
+
+      await complete({
+        reference: second,
+        payload: requestToUse({
+          user,
+          organisation: {
+            ...organisation,
+            name: 'Renamed Ltd',
+            relationshipType: 'agent'
+          }
+        })
+      })
+
+      const quote = await getQuote({ server: getServer(), reference: second })
+      const links = await getUserOrganisationRows({
+        server: getServer(),
+        organisationId: organisation.defraId
+      })
+      expect(quote.organisation).toMatchObject({
+        name: 'Renamed Ltd',
+        relationshipType: 'agent'
+      })
+      expect(links).toHaveLength(1)
+    })
+
+    it('should use the user the quote journey created when the Defra ID email matches', async () => {
+      const email = uniqueEmail()
+      const reference = await createQuoteWithResultsFor(email)
+      const user = { ...uniqueCommitmentUser(), email }
+
+      await complete({ reference, payload: requestToUse({ user }) })
+
+      const rows = await getUserRowsByEmail({ server: getServer(), email })
+      const quote = await getQuote({ server: getServer(), reference })
+      expect(rows).toHaveLength(1)
+      expect(quote.user).toMatchObject({
+        id: rows[0].id,
+        defraId: user.defraId
+      })
+      expect(quote.quoteCreatorUserId).toBe(rows[0].id)
+    })
+
+    it('should create a separate user when the Defra ID email differs from the quote email', async () => {
+      const quoteEmail = uniqueEmail()
+      const reference = await createQuoteWithResultsFor(quoteEmail)
+      const user = uniqueCommitmentUser()
+
+      await complete({ reference, payload: requestToUse({ user }) })
+
+      const quote = await getQuote({ server: getServer(), reference })
+      expect(quote.userId).not.toBe(quote.quoteCreatorUserId)
+      expect(quote.email.address).toBe(quoteEmail)
+      expect(quote.user.email).toBe(user.email)
+    })
+
+    it('should update the email of a known Defra ID user whose email has changed', async () => {
+      const user = uniqueCommitmentUser()
+      const first = await createQuoteWithResults()
+      const second = await createQuoteWithResults()
+      await complete({ reference: first, payload: requestToUse({ user }) })
+      const changedEmail = uniqueEmail()
+
+      const response = await complete({
+        reference: second,
+        payload: requestToUse({ user: { ...user, email: changedEmail } })
+      })
+
+      const rows = await getUserRowsByDefraId({
+        server: getServer(),
+        defraId: user.defraId
+      })
+      const quote = await getQuote({ server: getServer(), reference: second })
+      expect(response.statusCode).toBe(200)
+      expect(rows).toHaveLength(1)
+      expect(quote.user.email).toBe(changedEmail)
+      expect(rows[0].updated_at).not.toBeNull()
+    })
+
+    it('should merge the quote journey user into the known Defra ID user when their email changed and a quote was created with the new email', async () => {
+      const user = uniqueCommitmentUser()
+      const earlier = await createQuoteWithResults()
+      await complete({ reference: earlier, payload: requestToUse({ user }) })
+      const newEmail = uniqueEmail()
+      const reference = await createQuoteWithResultsFor(newEmail)
+
+      const response = await complete({
+        reference,
+        payload: requestToUse({ user: { ...user, email: newEmail } })
+      })
+
+      const byDefraId = await getUserRowsByDefraId({
+        server: getServer(),
+        defraId: user.defraId
+      })
+      const byEmail = await getUserRowsByEmail({
+        server: getServer(),
+        email: newEmail
+      })
+      const quote = await getQuote({ server: getServer(), reference })
+      expect(response.statusCode).toBe(200)
+      expect(byDefraId).toHaveLength(1)
+      expect(byEmail).toEqual(byDefraId)
+      expect(quote.userId).toBe(byDefraId[0].id)
+      expect(quote.quoteCreatorUserId).toBe(byDefraId[0].id)
+      expect(quote.email.address).toBe(newEmail)
+    })
+
+    it('should return 500 and keep both users when the new email of a known Defra ID user belongs to a different Defra ID', async () => {
+      const first = uniqueCommitmentUser()
+      const second = uniqueCommitmentUser()
+      const firstReference = await createQuoteWithResults()
+      const secondReference = await createQuoteWithResults()
+      await complete({
+        reference: firstReference,
+        payload: requestToUse({ user: first })
+      })
+      await complete({
+        reference: secondReference,
+        payload: requestToUse({ user: second })
+      })
+      const reference = await createQuoteWithResults()
+
+      const response = await complete({
+        reference,
+        payload: requestToUse({ user: { ...second, email: first.email } })
+      })
+
+      const quote = await getQuote({ server: getServer(), reference })
+      const firstQuote = await getQuote({
+        server: getServer(),
+        reference: firstReference
+      })
+      const secondQuote = await getQuote({
+        server: getServer(),
+        reference: secondReference
+      })
+      expect(response.statusCode).toBe(500)
+      expect(quote.commitmentCertificateCreatedAt).toBeNull()
+      expect(firstQuote.user.email).toBe(first.email)
+      expect(secondQuote.user.email).toBe(second.email)
+    })
+
+    it('should save one user and complete both requests when the same new user completes two quotes at the same time', async () => {
+      const user = uniqueCommitmentUser()
+      const references = await Promise.all([
+        createQuoteWithResults(),
+        createQuoteWithResults()
+      ])
+
+      const responses = await Promise.all(
+        references.map((reference) =>
+          complete({ reference, payload: requestToUse({ user }) })
+        )
+      )
+
+      const rows = await getUserRowsByDefraId({
+        server: getServer(),
+        defraId: user.defraId
+      })
+      const quotes = await Promise.all(
+        references.map((reference) =>
+          getQuote({ server: getServer(), reference })
+        )
+      )
+      expect(responses.map((response) => response.statusCode)).toEqual([
+        200, 200
+      ])
+      expect(rows).toHaveLength(1)
+      expect(quotes.map((quote) => quote.userId)).toEqual([
+        rows[0].id,
+        rows[0].id
+      ])
+    })
+
+    it('should claim the quote journey user once and complete both requests when its Defra ID user completes two quotes at the same time', async () => {
+      const email = uniqueEmail()
+      const user = { ...uniqueCommitmentUser(), email }
+      const references = await Promise.all([
+        createQuoteWithResultsFor(email),
+        createQuoteWithResultsFor(email)
+      ])
+
+      const responses = await Promise.all(
+        references.map((reference) =>
+          complete({ reference, payload: requestToUse({ user }) })
+        )
+      )
+
+      const rows = await getUserRowsByEmail({ server: getServer(), email })
+      const quotes = await Promise.all(
+        references.map((reference) =>
+          getQuote({ server: getServer(), reference })
+        )
+      )
+      expect(responses.map((response) => response.statusCode)).toEqual([
+        200, 200
+      ])
+      expect(rows).toHaveLength(1)
+      expect(quotes.map((quote) => quote.user)).toEqual([
+        expect.objectContaining({ id: rows[0].id, defraId: user.defraId }),
+        expect.objectContaining({ id: rows[0].id, defraId: user.defraId })
+      ])
+    })
+
+    it('should merge the quote journey user once and complete both requests when a known Defra ID user with a changed email completes two quotes at the same time', async () => {
+      const user = uniqueCommitmentUser()
+      await complete({
+        reference: await createQuoteWithResults(),
+        payload: requestToUse({ user })
+      })
+      const newEmail = uniqueEmail()
+      const references = await Promise.all([
+        createQuoteWithResultsFor(newEmail),
+        createQuoteWithResults()
+      ])
+
+      const responses = await Promise.all(
+        references.map((reference) =>
+          complete({
+            reference,
+            payload: requestToUse({ user: { ...user, email: newEmail } })
+          })
+        )
+      )
+
+      const rows = await getUserRowsByEmail({
+        server: getServer(),
+        email: newEmail
+      })
+      const quotes = await Promise.all(
+        references.map((reference) =>
+          getQuote({ server: getServer(), reference })
+        )
+      )
+      expect(responses.map((response) => response.statusCode)).toEqual([
+        200, 200
+      ])
+      expect(rows).toHaveLength(1)
+      expect(quotes.map((quote) => quote.user)).toEqual([
+        expect.objectContaining({ id: rows[0].id, defraId: user.defraId }),
+        expect.objectContaining({ id: rows[0].id, defraId: user.defraId })
+      ])
+      expect(quotes[0].quoteCreatorUserId).toBe(rows[0].id)
+    })
+
+    it('should save one of two new Defra ID users with the same email who complete at the same time, and fail the other', async () => {
+      const email = uniqueEmail()
+      const users = [
+        { ...uniqueCommitmentUser(), email },
+        { ...uniqueCommitmentUser(), email }
+      ]
+      const references = await Promise.all([
+        createQuoteWithResults(),
+        createQuoteWithResults()
+      ])
+
+      const responses = await completeInParallel({ references, users })
+
+      const rows = await getUserRowsByEmail({ server: getServer(), email })
+      const quotes = await Promise.all(
+        references.map((reference) =>
+          getQuote({ server: getServer(), reference })
+        )
+      )
+      const winner = responses.findIndex((r) => r.statusCode === 200)
+      expect(responses.map((r) => r.statusCode).sort()).toEqual([200, 500])
+      expect(rows).toHaveLength(1)
+      expect(rows[0].defra_id).toBe(users[winner].defraId)
+      expect(quotes[1 - winner].userId).toBeNull()
+      expect(quotes[1 - winner].commitmentCertificateCreatedAt).toBeNull()
+    })
+
+    it('should let one of two Defra ID users claim a quote journey user when both complete at the same time, and fail the other', async () => {
+      const email = uniqueEmail()
+      const users = [
+        { ...uniqueCommitmentUser(), email },
+        { ...uniqueCommitmentUser(), email }
+      ]
+      const references = await Promise.all([
+        createQuoteWithResultsFor(email),
+        createQuoteWithResultsFor(email)
+      ])
+
+      const responses = await completeInParallel({ references, users })
+
+      const rows = await getUserRowsByEmail({ server: getServer(), email })
+      const quotes = await Promise.all(
+        references.map((reference) =>
+          getQuote({ server: getServer(), reference })
+        )
+      )
+      const winner = responses.findIndex((r) => r.statusCode === 200)
+      expect(responses.map((r) => r.statusCode).sort()).toEqual([200, 500])
+      expect(rows).toHaveLength(1)
+      expect(quotes[winner].user.defraId).toBe(users[winner].defraId)
+      expect(quotes[1 - winner].userId).toBeNull()
+    })
+
+    it('should return 500 and record nothing when the email belongs to a different Defra ID', async () => {
+      const owner = uniqueCommitmentUser()
+      const taken = await createQuoteWithResults()
+      await complete({
+        reference: taken,
+        payload: requestToUse({ user: owner })
+      })
+      const reference = await createQuoteWithResults()
+
+      const response = await complete({
+        reference,
+        payload: requestToUse({
+          user: { ...owner, defraId: uniqueCommitmentUser().defraId }
+        })
+      })
+
+      const quote = await getQuote({ server: getServer(), reference })
+      const takenQuote = await getQuote({
+        server: getServer(),
+        reference: taken
+      })
+      expect(response.statusCode).toBe(500)
+      expect(quote.commitmentCertificateCreatedAt).toBeNull()
+      expect(quote.userId).toBeNull()
+      expect(takenQuote.user.defraId).toBe(owner.defraId)
+    })
   })
 })
