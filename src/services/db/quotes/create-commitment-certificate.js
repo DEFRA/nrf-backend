@@ -48,8 +48,8 @@ const saveRequestToUseUser = async ({ db, quoteId, user, organisation }) => {
 /**
  * Atomically records that the commitment certificate has been created, the
  * levy calculation the user committed to as a new row in the quote's history,
- * the request to use answers on the quote, and the user, organisation and
- * relationship request to use was completed under.
+ * the request to use answers and the levy's housing units on the quote, and
+ * the user, organisation and relationship request to use was completed under.
  * The commitment_certificate_created_at IS NULL guard means only the first of
  * any concurrent calls succeeds, and the original timestamp is never
  * overwritten. Everything is written together or not at all.
@@ -111,7 +111,8 @@ export const dbCreateCommitmentCertificate = async ({
     await dbSaveRequestToUseAnswers({
       db: client,
       quoteId: rows[0].id,
-      answers
+      answers,
+      housingUnits: levy.units
     })
 
     await client.query('COMMIT')

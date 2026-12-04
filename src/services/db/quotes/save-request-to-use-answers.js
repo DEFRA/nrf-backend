@@ -8,15 +8,22 @@
 
 /**
  * Records the request to use answers on the quote, and re-saves the planning
- * type, which the user may have changed.
+ * type and housing units, which the user may have changed.
  *
  * @param {object} params
  * @param {{ query: Function }} params.db
  * @param {number} params.quoteId
  * @param {RequestToUseAnswers} params.answers
+ * @param {number} params.housingUnits the units of the levy the user accepted,
+ *   so the quote's units always match the levy committed to
  * @returns {Promise<void>}
  */
-export const dbSaveRequestToUseAnswers = async ({ db, quoteId, answers }) => {
+export const dbSaveRequestToUseAnswers = async ({
+  db,
+  quoteId,
+  answers,
+  housingUnits
+}) => {
   const { address, amendment, quote } = answers
 
   await db.query(
@@ -30,7 +37,8 @@ export const dbSaveRequestToUseAnswers = async ({ db, quoteId, answers }) => {
             is_amendment = $8,
             is_original_nrl = $9,
             original_nrl_reference = $10,
-            planning_type = $11
+            planning_type = $11,
+            residential_building_count = $12
       WHERE id = $1`,
     [
       quoteId,
@@ -43,7 +51,8 @@ export const dbSaveRequestToUseAnswers = async ({ db, quoteId, answers }) => {
       amendment.isAmendment,
       amendment.isOriginalNrl ?? null,
       amendment.originalNrlReference ?? null,
-      quote.planningType
+      quote.planningType,
+      housingUnits
     ]
   )
 }
