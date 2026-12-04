@@ -99,7 +99,7 @@ const describePull = ({ files, notProcessed }) => {
 /**
  * One line saying what each step did, for the log: CDP drops the context
  * fields, and the admin page only shows the counts.
- * @param {{ ok: boolean, pushed: object, pushFolder: object, pulled: object }} result
+ * @param {{ ok: boolean, pushed: { ok: boolean, filename?: string }, pushFolder: { ok: boolean, files?: Array<{ name: string, size: number }> }, pulled: { ok: boolean, files?: Array<{ filename: string, status: string }>, notProcessed?: number } }} result
  */
 const summarise = ({ ok, pushed, pushFolder, pulled }) => {
   const push = pushed.ok ? `sent ${pushed.filename}` : failed

@@ -1,12 +1,68 @@
 import { JOURNEY_QUOTE } from '../../../common/constants/journey.js'
 
 /**
+ * @typedef {object} NutrientAmount
+ * @property {number} amount
+ * @property {string} unit
+ * @property {{ min: number, max: number }} band
+ */
+
+/**
+ * The nutrient impact the impact assessor calculated for an EDP, stored as
+ * quote_edp_results.impact.
+ * @typedef {object} EdpImpact
+ * @property {NutrientAmount} nitrogenTotal
+ * @property {NutrientAmount} phosphorusTotal
+ */
+
+/**
+ * @typedef {object} EdpCatchment
+ * @property {string} label
+ * @property {string | null} catchmentId
+ * @property {number} catchmentOverlapPercentage 0-100
+ */
+
+/**
  * @typedef {object} EdpLevyCalculation
  * @property {string} calculationDate ISO 8601 date-time the levy was calculated
  * @property {number} baseChargePerUnit
  * @property {number} units
  * @property {number} originalBaseAmount
  * @property {number} originalBaseChargePerUnit
+ */
+
+/**
+ * One EDP's results as the impact assessor's callback sends them.
+ * @typedef {object} EdpResult
+ * @property {number} edpId
+ * @property {string} edpName
+ * @property {string} edpStartDate
+ * @property {EdpImpact} impact
+ * @property {EdpCatchment[]} [catchments]
+ * @property {{ amountExcludingVat: number, amountInflationAdjusted: number, baseAmount: number, modelVersion: number } & EdpLevyCalculation} levyGbp
+ */
+
+/**
+ * A quote_edp_results row, with edp_start_date also as text.
+ * @typedef {object} EdpResultRow
+ * @property {number} id
+ * @property {number} quote_id
+ * @property {number} edp_id
+ * @property {string} edp_name
+ * @property {Date} edp_start_date
+ * @property {string} edp_start_date_text
+ * @property {EdpImpact} impact
+ * @property {EdpCatchment[] | null} catchments
+ * @property {string} levy_provisional_amount NUMERIC, so node-postgres returns a string
+ * @property {string} levy_inflation_adjusted
+ * @property {number} levy_model_version
+ * @property {Date} levy_calculated_at
+ * @property {string} levy_base_charge_per_unit
+ * @property {number} levy_units
+ * @property {string} levy_original_base_amount
+ * @property {string} levy_original_base_charge_per_unit
+ * @property {string} journey
+ * @property {Date} created_at
  */
 
 /**
@@ -21,7 +77,7 @@ import { JOURNEY_QUOTE } from '../../../common/constants/journey.js'
  * @param {object} params
  * @param {{ query: Function }} params.db
  * @param {number} params.quoteId
- * @param {Array<{ edpId: number, edpName: string, edpStartDate: string, impact: object, catchments: Array<{ label: string, catchmentId: string, catchmentOverlapPercentage: number }> | undefined, levyGbp: { amountExcludingVat: number, amountInflationAdjusted: number, baseAmount: number, modelVersion: number } & EdpLevyCalculation }>} params.edps
+ * @param {EdpResult[]} params.edps
  * @param {string} [params.journey] which journey the calculation was made in
  * @returns {Promise<number>} the number of rows inserted
  */
@@ -58,7 +114,7 @@ export const dbSaveEdpResults = async ({
 /**
  * @param {object} params
  * @param {number} params.quoteId
- * @param {object} params.edp
+ * @param {EdpResult} params.edp
  * @param {string} params.journey
  * @returns {Array} the column values for one quote_edp_results row, in insert order
  */
@@ -87,7 +143,7 @@ const edpRowValues = ({ quoteId, edp, journey }) => [
  * @param {object} params
  * @param {{ query: Function }} params.db
  * @param {number} params.quoteId
- * @returns {Promise<object[]>}
+ * @returns {Promise<EdpResultRow[]>}
  */
 export const dbGetEdpResults = async ({ db, quoteId }) => {
   const { rows } = await db.query(

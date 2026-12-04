@@ -14,7 +14,7 @@ const logger = createLogger()
  * @param {{ query: Function }} params.db
  * @param {string} params.reference
  * @param {string} params.token - the raw token from an earlier magic link
- * @returns {Promise<object | null>} the quote when the token is spent and belongs to it
+ * @returns {Promise<import('../../services/db/quotes/quote-row-mapper.js').MappedQuote | null>} the quote when the token is spent and belongs to it
  */
 const findQuoteForSpentToken = async ({ db, reference, token }) => {
   const quote = await dbGetQuote({ db, reference })

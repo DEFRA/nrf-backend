@@ -1,8 +1,8 @@
 import { QUOTE_SELECT_SQL, mapQuoteRows } from './quote-row-mapper.js'
 
 /**
- * @param {{ db: object }} params
- * @returns {Promise<object[]>}
+ * @param {{ db: import('pg').Pool }} params
+ * @returns {Promise<import('./quote-row-mapper.js').MappedQuote[]>}
  */
 export const dbGetAllQuotes = async ({ db }) => {
   const { rows } = await db.query(
