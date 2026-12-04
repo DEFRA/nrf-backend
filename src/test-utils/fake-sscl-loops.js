@@ -3,8 +3,8 @@ import { createLogger } from '../common/helpers/logging/logger.js'
 const logger = createLogger()
 
 /**
- * Says what the fake SSCL made of a file in the log message itself, as the
- * logging rules keep diagnostic detail out of custom log fields.
+ * Says what the fake SSCL made of a file in the log message itself, as CDP
+ * drops log fields outside its ECS schema.
  * @param {import('./fake-sscl-inbox.js').FakeSsclRecord} entry
  * @returns {string}
  */
