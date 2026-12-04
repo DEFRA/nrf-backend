@@ -64,7 +64,10 @@ export function createFakeSsclServer({ service, port }) {
       handler(request, h) {
         service.setFault(request.query.fault || undefined)
         const fault = currentFault(service)
-        logger.info({ fakeSscl: fault }, 'Fake SSCL fault set')
+        logger.info(
+          { fakeSscl: fault },
+          `Fake SSCL fault set: ${fault.fault ?? 'none'}`
+        )
         return h.response(fault)
       }
     },
@@ -76,7 +79,8 @@ export function createFakeSsclServer({ service, port }) {
           const removed = await service.clearPullFolder()
           logger.info(
             { fakeSscl: { removed } },
-            'Fake SSCL cleared the pull folder'
+            `Fake SSCL cleared the pull folder, removing ${removed.length}: ` +
+              (removed.map((name) => JSON.stringify(name)).join(', ') || 'none')
           )
           return h.response({ removed })
         } catch (error) {

@@ -37,7 +37,7 @@ describe('startFakeSsclLoops', () => {
     expect(service.sendStartupReply).toHaveBeenCalledTimes(1)
     expect(mockLogger.info).toHaveBeenCalledWith(
       { fakeSscl: { filename: fakeSsclStartupReplyFilename } },
-      'Fake SSCL sent its startup reply'
+      `Fake SSCL sent its startup reply "${fakeSsclStartupReplyFilename}"`
     )
   })
 
@@ -87,7 +87,24 @@ describe('startFakeSsclLoops', () => {
     expect(service.processPushFolder).toHaveBeenCalledTimes(2)
     expect(mockLogger.info).toHaveBeenCalledWith(
       { fakeSscl: fakeSsclInvoiceRecord },
-      'Fake SSCL received a file'
+      `Fake SSCL received "${fakeSsclInvoiceRecord.filename}" (1 bytes): accepted`
+    )
+  })
+
+  it('says why it rejected a file in the log message', async () => {
+    const rejected = {
+      ...fakeSsclInvoiceRecord,
+      accepted: false,
+      problems: ['not signed by NRF', 'name already used']
+    }
+    service.processPushFolder.mockResolvedValueOnce([rejected])
+
+    start()
+    await vi.advanceTimersByTimeAsync(0)
+
+    expect(mockLogger.info).toHaveBeenCalledWith(
+      { fakeSscl: rejected },
+      `Fake SSCL received "${rejected.filename}" (1 bytes): rejected, not signed by NRF; name already used`
     )
   })
 
