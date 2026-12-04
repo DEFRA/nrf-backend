@@ -85,7 +85,8 @@ services:
       REDIS_HOST: redis
       USE_SINGLE_INSTANCE_CACHE: true
       MOCK_VIRUS_SCAN_ENABLED: true
-      MOCK_VIRUS_RESULT_DELAY: 3
+      # No delay, so the boundary tests are not kept waiting for a scan result
+      MOCK_VIRUS_RESULT_DELAY: 0
       SQS_ENDPOINT: http://localstack:4566
       S3_ENDPOINT: http://localstack:4566
       CONSUMER_BUCKETS: ${CDP_UPLOADER_BUCKET:-boundaries}
@@ -100,7 +101,7 @@ services:
     platform: linux/amd64
     ports:
       - '127.0.0.1:2223:22'
-    command: CDDEFTNRLOut::::Interfaces/DEF/Test/NRLOut,Interfaces/DEF/RouteTest/NRLOut CDDEFTNRLIn::::Interfaces/DEF/Test/NRLIn,Interfaces/DEF/RouteTest/NRLIn
+    command: CDDEFTNRLOut::::Interfaces/DEF/Test/NRLOut,Interfaces/DEF/ClientTest/NRLOut,Interfaces/DEF/RouteTest/NRLOut CDDEFTNRLIn::::Interfaces/DEF/Test/NRLIn,Interfaces/DEF/ClientTest/NRLIn,Interfaces/DEF/RouteTest/NRLIn
     volumes:
       - ./.sftp-test-keys/ssh_host_ed25519_key:/etc/ssh/ssh_host_ed25519_key:ro
       - ./.sftp-test-keys/client.pub:/home/CDDEFTNRLOut/.ssh/keys/client.pub:ro
