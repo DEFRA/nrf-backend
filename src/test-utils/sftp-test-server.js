@@ -4,8 +4,9 @@ import { config } from '../config.js'
 import { createHostVerifier } from '../common/helpers/sscl/host-key.js'
 import { resetSsclClient } from '../services/sftp/get-sscl-client.js'
 import { withSftpSession } from '../services/sftp/sftp-client.js'
+import { toBase64 } from './base64.js'
 import { readSftpTestKey, sftpTestKeyFiles } from './sftp-test-keys.js'
-import { pgpConfigFor, toBase64 } from './sscl-test-helpers.js'
+import { pgpConfigFor } from './sscl-test-helpers.js'
 
 /**
  * @typedef {import('../services/sftp/sftp-client.js').SftpConnectionSettings} SftpConnectionSettings
