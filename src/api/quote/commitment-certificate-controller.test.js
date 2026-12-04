@@ -309,7 +309,7 @@ describe('Commitment certificate endpoint', () => {
       expect(quote.address.postcode).toBe('LS11AA')
     })
 
-    it('should re-save a changed planning type and keep the housing units and boundary', async () => {
+    it('should re-save a changed planning type and keep the boundary', async () => {
       const reference = await createQuoteWithResults()
       const before = await getQuote({ server: getServer(), reference })
 
@@ -323,9 +323,24 @@ describe('Commitment certificate endpoint', () => {
       const quote = await getQuote({ server: getServer(), reference })
       expect(quote).toMatchObject({
         planningType: 'outline-planning-permission',
-        housingUnits: before.housingUnits,
         boundary: before.boundary
       })
+    })
+
+    it('should save the accepted levy units as the housing units', async () => {
+      const reference = await createQuoteWithResults()
+      const changedUnits = 25
+
+      await complete({
+        reference,
+        payload: buildCommitmentCertificatePayload({
+          levy: { ...commitmentLevy, units: changedUnits }
+        })
+      })
+
+      const quote = await getQuote({ server: getServer(), reference })
+      expect(quote.housingUnits).toBe(changedUnits)
+      expect(quote.edps[0].levyGbp.units).toBe(changedUnits)
     })
 
     it('should strip angle brackets from free text', async () => {
