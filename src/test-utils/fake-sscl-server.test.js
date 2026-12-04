@@ -60,6 +60,10 @@ describe('createFakeSsclServer', () => {
       statusCode: 200,
       result: { fault }
     })
+    expect(mockLogger.info).toHaveBeenCalledWith(
+      { fakeSscl: { fault } },
+      `Fake SSCL fault set: ${fault}`
+    )
   })
 
   it.each(['/fault', '/fault?fault='])(
@@ -74,6 +78,10 @@ describe('createFakeSsclServer', () => {
       expect((await send({ method: 'GET', url: '/fault' })).result).toEqual({
         fault: null
       })
+      expect(mockLogger.info).toHaveBeenLastCalledWith(
+        { fakeSscl: { fault: null } },
+        'Fake SSCL fault set: none'
+      )
     }
   )
 
@@ -93,13 +101,28 @@ describe('createFakeSsclServer', () => {
   )
 
   it('clears the pull folder', async () => {
-    const removed = ['reply.txt.pgp']
+    const removed = ['reply.txt.pgp', 'odd name.txt.pgp']
     vi.spyOn(service, 'clearPullFolder').mockResolvedValue(removed)
 
     expect(await send({ method: 'DELETE', url: '/pull-folder' })).toEqual({
       statusCode: 200,
       result: { removed }
     })
+    expect(mockLogger.info).toHaveBeenCalledWith(
+      { fakeSscl: { removed } },
+      'Fake SSCL cleared the pull folder, removing 2: "reply.txt.pgp", "odd name.txt.pgp"'
+    )
+  })
+
+  it('says when clearing the pull folder removed nothing', async () => {
+    vi.spyOn(service, 'clearPullFolder').mockResolvedValue([])
+
+    await send({ method: 'DELETE', url: '/pull-folder' })
+
+    expect(mockLogger.info).toHaveBeenCalledWith(
+      { fakeSscl: { removed: [] } },
+      'Fake SSCL cleared the pull folder, removing 0: none'
+    )
   })
 
   it('returns 500 and logs the error when the pull folder cannot be cleared', async () => {
