@@ -65,3 +65,49 @@ export const fakeSsclInvoiceRecord = {
   accepted: true,
   problems: []
 }
+
+/**
+ * The backend's response to POST /sftp/test-file.
+ * @param {{
+ *   ok?: boolean,
+ *   pushed?: string,
+ *   pushFolder?: string[],
+ *   pulled?: [string, import('../../services/sftp/sscl-client.js').PullStatus][],
+ *   notProcessed?: number
+ * }} [params] - pulled is [filename, status] pairs
+ */
+export const ssclTestExchangeResponse = ({
+  ok = true,
+  pushed = ssclTestInvoiceFilename,
+  pushFolder = [],
+  pulled = [],
+  notProcessed = 0
+} = {}) => ({
+  ok,
+  pushed: { ok: true, filename: pushed },
+  pushFolder: { ok: true, files: pushFolder.map((name) => ({ name })) },
+  pulled: {
+    ok,
+    files: pulled.map(([filename, status]) => ({ filename, status })),
+    notProcessed
+  }
+})
+
+/** What the fake SSCL's GET /received shows once it has replied to the invoice. */
+export const fakeSsclReceivedWithReply = [
+  { ...fakeSsclInvoiceRecord, replyFilename: fakeSsclInvoiceReplyFilename }
+]
+
+/** Two exchanges, of which the second pulls the reply to the first's push. */
+export const ssclTestExchangesWithReply = [
+  ssclTestExchangeResponse(),
+  ssclTestExchangeResponse({
+    pulled: [[fakeSsclInvoiceReplyFilename, 'received']]
+  })
+]
+
+/** A customer file as the fake SSCL records it. */
+export const fakeSsclCustomerRecord = {
+  ...fakeSsclInvoiceRecord,
+  filename: ssclTestCustomerFilename
+}
