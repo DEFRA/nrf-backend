@@ -1,5 +1,9 @@
 import { mapQuoteRows } from './quote-row-mapper.js'
 import { buildNotifyStatusUrl } from '../../../common/helpers/notify-status-url.js'
+import {
+  commitmentOrganisation,
+  commitmentUser
+} from '../../../test-utils/fixtures/quotePayloads.js'
 
 vi.mock('../../../common/helpers/notify-status-url.js', () => ({
   buildNotifyStatusUrl: vi.fn()
@@ -8,7 +12,9 @@ vi.mock('../../../common/helpers/notify-status-url.js', () => ({
 const baseRow = {
   id: 1,
   reference: 'NRL-000001',
-  user_id: 'a1b2c3d4-e5f6-7890-abcd-ef1234567890',
+  user_id: null,
+  quote_creator_user_id: 'a1b2c3d4-e5f6-7890-abcd-ef1234567890',
+  organisation_defra_id: null,
   developer_full_name: null,
   address_line1: null,
   is_amendment: null,
@@ -33,6 +39,40 @@ describe('mapQuoteRows', () => {
     ])
 
     expect(result.commitmentCertificateCreatedAt).toBe(createdAt)
+  })
+
+  it('maps the request to use user and organisation once completed', () => {
+    const result = mapQuoteRows([
+      {
+        ...baseRow,
+        edp_id: null,
+        user_id: 'b2c3d4e5-f6a7-8901-bcde-f12345678901',
+        user_defra_id: 'defra-user-1',
+        user_email: commitmentUser.email,
+        user_first_name: commitmentUser.firstName,
+        user_last_name: commitmentUser.lastName,
+        organisation_defra_id: 'defra-org-1',
+        organisation_name: commitmentOrganisation.name,
+        relationship_type: 'agent'
+      }
+    ])
+
+    expect(result).toMatchObject({
+      userId: 'b2c3d4e5-f6a7-8901-bcde-f12345678901',
+      quoteCreatorUserId: 'a1b2c3d4-e5f6-7890-abcd-ef1234567890',
+      user: {
+        id: 'b2c3d4e5-f6a7-8901-bcde-f12345678901',
+        defraId: 'defra-user-1',
+        email: commitmentUser.email,
+        firstName: commitmentUser.firstName,
+        lastName: commitmentUser.lastName
+      },
+      organisation: {
+        defraId: 'defra-org-1',
+        name: commitmentOrganisation.name,
+        relationshipType: 'agent'
+      }
+    })
   })
 
   it('maps the request to use answers once completed', () => {
@@ -112,7 +152,10 @@ describe('mapQuoteRows', () => {
     expect(result).toEqual({
       id: 1,
       reference: 'NRL-000001',
-      userId: 'a1b2c3d4-e5f6-7890-abcd-ef1234567890',
+      userId: null,
+      quoteCreatorUserId: 'a1b2c3d4-e5f6-7890-abcd-ef1234567890',
+      user: null,
+      organisation: null,
       developerFullName: null,
       address: null,
       amendment: null,

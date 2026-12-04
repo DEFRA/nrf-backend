@@ -37,4 +37,68 @@
     </rollback>
   </changeSet>
 
+  <changeSet id="40" author="jon.wyatt">
+    <!-- Until now user_id was the user for the email entered in the quote journey. That is now
+         quote_creator_user_id, so the column and its foreign key are renamed, which keeps every
+         quote's creator. user_id is then a new column for the user who completes request to use,
+         null until then. Quotes that already have a commitment certificate have no record of who
+         completed request to use, so their user_id stays null along with the other request to use
+         columns. -->
+    <renameColumn tableName="quotes" oldColumnName="user_id" newColumnName="quote_creator_user_id" columnDataType="UUID"/>
+    <sql>ALTER TABLE quotes RENAME CONSTRAINT fk_quotes_user_id TO fk_quotes_quote_creator_user_id</sql>
+    <addColumn tableName="quotes">
+      <column name="user_id" type="UUID">
+        <constraints foreignKeyName="fk_quotes_user_id"
+                     references="users(id)"
+                     nullable="true"/>
+      </column>
+    </addColumn>
+    <rollback>
+      <dropColumn tableName="quotes" columnName="user_id"/>
+      <sql>ALTER TABLE quotes RENAME CONSTRAINT fk_quotes_quote_creator_user_id TO fk_quotes_user_id</sql>
+      <renameColumn tableName="quotes" oldColumnName="quote_creator_user_id" newColumnName="user_id" columnDataType="UUID"/>
+    </rollback>
+  </changeSet>
+
+  <changeSet id="41" author="jon.wyatt">
+    <!-- The organisation request to use was completed for; null for an individual or before then. -->
+    <addColumn tableName="quotes">
+      <column name="organisation_defra_id" type="VARCHAR(255)">
+        <constraints foreignKeyName="fk_quotes_organisation_defra_id"
+                     references="organisations(defra_id)"
+                     nullable="true"/>
+      </column>
+    </addColumn>
+    <rollback>
+      <dropColumn tableName="quotes" columnName="organisation_defra_id"/>
+    </rollback>
+  </changeSet>
+
+  <changeSet id="42" author="jon.wyatt">
+    <dropColumn tableName="users" columnName="first_signed_in_at"/>
+    <rollback>
+      <addColumn tableName="users">
+        <column name="first_signed_in_at" type="TIMESTAMP WITH TIME ZONE"/>
+      </addColumn>
+    </rollback>
+  </changeSet>
+
+  <changeSet id="43" author="jon.wyatt">
+    <!-- Lowercase to match the account types the frontend session holds (employee, agent). -->
+    <sql>
+      ALTER TABLE user_organisations DROP CONSTRAINT ck_uo_relationship_type;
+      UPDATE user_organisations SET relationship_type = lower(relationship_type);
+      ALTER TABLE user_organisations
+      ADD CONSTRAINT ck_uo_relationship_type CHECK (relationship_type IN ('employee', 'agent'));
+    </sql>
+    <rollback>
+      <sql>
+        ALTER TABLE user_organisations DROP CONSTRAINT ck_uo_relationship_type;
+        UPDATE user_organisations SET relationship_type = initcap(relationship_type);
+        ALTER TABLE user_organisations
+        ADD CONSTRAINT ck_uo_relationship_type CHECK (relationship_type IN ('Employee', 'Agent'));
+      </sql>
+    </rollback>
+  </changeSet>
+
 </databaseChangeLog>

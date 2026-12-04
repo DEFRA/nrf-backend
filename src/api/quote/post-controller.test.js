@@ -5,6 +5,11 @@ import { getTraceId } from '@defra/hapi-tracing'
 import { statusCodes } from '../../common/constants/status-codes.js'
 import { setupTestServer } from '../../test-utils/setup-test-server.js'
 import { boundaryGeojson } from '../../test-utils/fixtures/boundaryGeojson.js'
+import {
+  getUserRowsByEmail,
+  sendGetRequest,
+  uniqueEmail
+} from '../../test-utils/quote-request-helpers.js'
 
 vi.mock('@defra/cdp-auditing')
 vi.mock('../../services/send-email/notify-client.js')
@@ -47,6 +52,26 @@ describe('Submit quote endpoint', () => {
     const { reference } = JSON.parse(response.payload)
     expect(reference).toMatch(/NRL-\d{6}/)
     expect(response.headers.location).toBe(`/quotes/${reference}`)
+  })
+
+  it('should record the user for the email as the quote creator and leave the request to use user unset', async () => {
+    const server = getServer()
+    const email = uniqueEmail()
+
+    const response = await sendPostRequest({
+      server,
+      payload: { ...validPayload, email }
+    })
+
+    const { reference } = JSON.parse(response.payload)
+    const quote = JSON.parse(
+      (await sendGetRequest({ server, reference })).payload
+    )
+    const [creator] = await getUserRowsByEmail({ server, email })
+    expect(quote.userId).toBeNull()
+    expect(quote.user).toBeNull()
+    expect(quote.quoteCreatorUserId).toBe(creator.id)
+    expect(quote.email.address).toBe(email)
   })
 
   it('should audit the create-quote event', async () => {

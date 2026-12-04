@@ -1,10 +1,14 @@
 import { getCurrentISODateTime } from '../../../common/helpers/date-time.js'
 
 /**
+ * Creates the quote for the email entered in the quote journey, finding or
+ * creating that email's user. The user is recorded as the quote's creator;
+ * quotes.user_id is left null until request to use is completed.
+ *
  * @param {{ db: import('pg').Pool, quoteData: object }} params
  * @returns {Promise<{ id: number, reference: string, userId: string, userCreated: boolean }>}
  *   id – quote row PK; reference – human-readable quote ref;
- *   userId – user row PK; userCreated – true if this call inserted a new user row
+ *   userId – the creator's user row PK; userCreated – true if this call inserted a new user row
  */
 export const dbCreateQuote = async ({ db, quoteData }) => {
   const {
@@ -32,7 +36,7 @@ export const dbCreateQuote = async ({ db, quoteData }) => {
     boundaryGeometryOriginal.crs?.properties?.name.split('::')?.[1]
   const crs = crsFromGeometry ? Number.parseInt(crsFromGeometry, 10) : crsWgs84
   const { rows } = await db.query(
-    `INSERT INTO quotes (user_id, planning_type, boundary_entry_type, boundary_geodata, boundary_filename, residential_building_count, disable_analytics_audit, created_at)
+    `INSERT INTO quotes (quote_creator_user_id, planning_type, boundary_entry_type, boundary_geodata, boundary_filename, residential_building_count, disable_analytics_audit, created_at)
      VALUES ($1, $2, $3, ST_SetSRID(ST_GeomFromGeoJSON($4), $5), $6, $7, $8, $9)
      RETURNING id, reference`,
     [

@@ -56,7 +56,7 @@ describe('dbCreateQuote', () => {
       ['developer@housebuilder.com']
     )
     expect(db.query).toHaveBeenCalledWith(
-      expect.stringContaining('INSERT INTO quotes'),
+      expect.stringContaining('INSERT INTO quotes (quote_creator_user_id,'),
       [
         mockUserId,
         'full-planning-permission',

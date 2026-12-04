@@ -60,7 +60,7 @@ export const deleteController = {
       event: {
         category: auditEvents.quote.category,
         action: auditEvents.quote.deleteQuote,
-        actor: { type: 'user', id: quote.userId }
+        actor: { type: 'user', id: quote.userId ?? quote.quoteCreatorUserId }
       },
       context: { quote: { reference } }
     })
