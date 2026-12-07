@@ -13,3 +13,6 @@ coverage
 .claude/settings.local.json
 .git-hash
 .sftp-test-keys
+
+# SSCL sample data generator output
+sample-data/
