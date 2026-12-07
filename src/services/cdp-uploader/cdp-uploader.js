@@ -31,7 +31,7 @@ export function getCdpUploaderUrl() {
  * @param {string} options.redirect - URL to redirect to after upload
  * @param {string} options.s3Bucket - Destination S3 bucket
  * @param {string} [options.s3Path] - Optional path within the bucket
- * @param {object} [options.metadata] - Optional metadata
+ * @param {Record<string, string>} [options.metadata] - Optional metadata
  * @param {number} [options.maxFileSize] - Maximum file size in bytes
  * @returns {Promise<{uploadId: string, uploadUrl: string} | {error: string}>}
  */
@@ -123,7 +123,7 @@ export async function getUploadStatus(uploadId) {
 /**
  * Get the full upload details from CDP Uploader, including file info.
  * @param {string} uploadId - The upload ID
- * @returns {Promise<{uploadStatus: string, form?: object, error?: string}>}
+ * @returns {Promise<{uploadStatus: string, form?: { file?: { filename?: string, s3Key: string, s3Bucket?: string, contentType?: string, fileStatus?: string, hasError?: boolean, errorMessage?: string } }, error?: string}>}
  */
 export async function getUploadDetails(uploadId) {
   const baseUrl = getCdpUploaderUrl()

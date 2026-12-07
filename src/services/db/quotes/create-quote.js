@@ -5,7 +5,7 @@ import { getCurrentISODateTime } from '../../../common/helpers/date-time.js'
  * creating that email's user. The user is recorded as the quote's creator;
  * quotes.user_id is left null until request to use is completed.
  *
- * @param {{ db: import('pg').Pool, quoteData: object }} params
+ * @param {{ db: import('pg').Pool, quoteData: { planningType: string, boundaryEntryType: string, boundaryGeojson: { boundaryGeometryOriginal: import('../../impact-assessor/impact-assessor.js').GeoJson }, boundaryFilename?: string | null, housingUnits: number, email: string, disableAnalyticsAudit?: boolean } }} params
  * @returns {Promise<{ id: number, reference: string, userId: string, userCreated: boolean }>}
  *   id – quote row PK; reference – human-readable quote ref;
  *   userId – the creator's user row PK; userCreated – true if this call inserted a new user row

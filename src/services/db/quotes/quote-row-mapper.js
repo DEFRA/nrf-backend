@@ -118,7 +118,7 @@ export const QUOTE_SELECT_SQL = `SELECT q.id, q.reference, q.user_id, q.planning
  * @property {number} edpId
  * @property {string} edpName
  * @property {string} edpStartDate
- * @property {object} impact - raw JSONB from quote_edp_results.impact
+ * @property {import('../quote_edp_results/queries.js').EdpImpact} impact - from quote_edp_results.impact
  * @property {Array<{label: string, catchmentId: string|null, catchmentOverlapPercentage: number}>|null} catchments
  * @property {MappedEdpLevyGbp} levyGbp - the EDP's current (latest) calculation
  * @property {MappedPreviousLevyCalculation[]} previousLevyCalculations - the EDP's earlier calculations, newest first
@@ -170,6 +170,74 @@ export const QUOTE_SELECT_SQL = `SELECT q.id, q.reference, q.user_id, q.planning
  */
 
 /**
+ * @typedef {object} MappedEmailNotification
+ * @property {string} emailType
+ * @property {string | null} notifySendStatus
+ * @property {number | null} sendRetryCount
+ * @property {Date | null} sendRequestAt
+ * @property {string | null} notificationId
+ * @property {string | null} notifyStatusUrl
+ */
+
+/**
+ * One row of QUOTE_SELECT_SQL: the quote with its users, organisation and
+ * headline email, joined to one of its EDPs' current results (the EDP
+ * columns are null when it has none).
+ * @typedef {object} QuoteRow
+ * @property {number} id
+ * @property {string} reference
+ * @property {string | null} user_id
+ * @property {string | null} quote_creator_user_id
+ * @property {string | null} planning_type
+ * @property {string} boundary_entry_type
+ * @property {string | null} boundary_filename
+ * @property {number | null} residential_building_count
+ * @property {boolean | null} disable_analytics_audit
+ * @property {Date} created_at
+ * @property {Date | null} commitment_certificate_created_at
+ * @property {string | null} developer_full_name
+ * @property {string | null} address_line1
+ * @property {string | null} address_line2
+ * @property {string | null} town_or_city
+ * @property {string | null} county
+ * @property {string | null} postcode
+ * @property {boolean | null} is_amendment
+ * @property {boolean | null} is_original_nrl
+ * @property {string | null} original_nrl_reference
+ * @property {string | null} organisation_defra_id
+ * @property {string | null} user_defra_id
+ * @property {string | null} user_email
+ * @property {string | null} user_first_name
+ * @property {string | null} user_last_name
+ * @property {string | null} organisation_name
+ * @property {'employee' | 'agent' | null} relationship_type
+ * @property {string | null} boundary_geodata GeoJSON text in WGS84
+ * @property {string} email_address
+ * @property {string | null} notify_send_status
+ * @property {string | null} email_notification_id
+ * @property {Date | null} email_requested_at
+ * @property {string | null} email_type
+ * @property {number | null} retry_count
+ * @property {Array<{ emailType: string, notifySendStatus: string | null, sendRetryCount: number | null, sendRequestAt: Date | null, notificationId?: string | null }>} email_notifications
+ * @property {number | null} edp_id
+ * @property {string | null} edp_name
+ * @property {string | null} edp_start_date
+ * @property {import('../quote_edp_results/queries.js').EdpImpact | null} impact
+ * @property {import('../quote_edp_results/queries.js').EdpCatchment[] | null} catchments
+ * @property {string | null} levy_provisional_amount
+ * @property {string | null} levy_inflation_adjusted
+ * @property {number | null} levy_model_version
+ * @property {Date | null} levy_calculated_at
+ * @property {string | null} levy_base_charge_per_unit
+ * @property {number | null} levy_units
+ * @property {string | null} levy_original_base_amount
+ * @property {string | null} levy_original_base_charge_per_unit
+ * @property {string | null} journey
+ * @property {Date | null} levy_created_at
+ * @property {MappedPreviousLevyCalculation[] | null} levy_history
+ */
+
+/**
  * @typedef {object} MappedQuote
  * @property {number} id
  * @property {string} reference
@@ -186,14 +254,14 @@ export const QUOTE_SELECT_SQL = `SELECT q.id, q.reference, q.user_id, q.planning
  * @property {RequestToUseAddress|null} address - the address given in request to use, a snapshot per quote
  * @property {RequestToUseAmendment|null} amendment
  * @property {MappedEmail} email - the quote's headline email status: the latest email of a type in QUOTE_EMAIL_TYPES, so another kind of email cannot displace it
- * @property {object[]} emailNotifications - every email sent for the quote, whatever its type
+ * @property {MappedEmailNotification[]} emailNotifications - every email sent for the quote, whatever its type
  * @property {boolean} disableAnalyticsAudit
  * @property {MappedEdp[]} edps
  * @property {{ levyAmountExcludingVat: number, levyAmountInflationAdjusted: number }|null} levyGbp - summed across all EDPs; null when edps is empty
  */
 
 /**
- * @param {object} row - raw DB row carrying the quote's headline email columns
+ * @param {QuoteRow} row - raw DB row carrying the quote's headline email columns
  * @returns {MappedEmail}
  */
 const mapEmail = (row) => ({
@@ -265,7 +333,7 @@ const mapAmendment = (row) =>
 
 /**
  * @param {{ emailType: string, notifySendStatus: string|null, sendRetryCount: number|null, sendRequestAt: Date|null, notificationId?: string|null }} n - an email notification record
- * @returns {object}
+ * @returns {MappedEmailNotification}
  */
 const mapEmailNotification = (n) => ({
   emailType: n.emailType,
@@ -294,7 +362,7 @@ const sumEdpLevies = (edps) => ({
 })
 
 /**
- * @param {object[]} rows - raw DB rows for a single quote (multiple rows due to EDP join)
+ * @param {QuoteRow[]} rows - raw DB rows for a single quote (multiple rows due to EDP join)
  * @returns {MappedQuote|null}
  */
 export const mapQuoteRows = (rows) => {

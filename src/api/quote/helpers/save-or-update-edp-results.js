@@ -12,13 +12,13 @@ const sortedStringify = (value) =>
   )
 
 /**
- * @typedef {{ label: string, catchmentId: string | null, catchmentOverlapPercentage: number }} Catchment
- * `catchmentOverlapPercentage` is 0-100, enforced by `patchSchema`.
+ * @typedef {import('../../../services/db/quote_edp_results/queries.js').EdpResult} EdpResult
+ * @typedef {import('../../../services/db/quote_edp_results/queries.js').EdpResultRow} EdpResultRow
  */
 
 /**
- * @param {{ edp_name: string, edp_start_date_text: string, impact: object, catchments: Catchment[] | null, levy_inflation_adjusted: string, levy_provisional_amount: string, levy_model_version: number, levy_calculated_at: Date, levy_base_charge_per_unit: string, levy_units: number, levy_original_base_amount: string, levy_original_base_charge_per_unit: string }} existing the EDP's current (latest) row
- * @param {{ edpName: string, edpStartDate: string, impact: object, catchments: Catchment[] | undefined, levyGbp: { amountExcludingVat: number, amountInflationAdjusted: number, baseAmount: number, modelVersion: number, calculationDate: string | Date, baseChargePerUnit: number, units: number, originalBaseAmount: number, originalBaseChargePerUnit: number } }} edp
+ * @param {EdpResultRow} existing the EDP's current (latest) row
+ * @param {EdpResult} edp
  * @returns {boolean} true if any tracked field differs from the stored row
  */
 const hasEdpChanged = (existing, edp) => {
@@ -58,7 +58,7 @@ const hasEdpChanged = (existing, edp) => {
  * @param {object} params
  * @param {{ query: Function }} params.db
  * @param {number} params.quoteId
- * @param {object[]} params.edps the callback's EDP entries
+ * @param {EdpResult[]} params.edps the callback's EDP entries
  * @returns {Promise<boolean>} true if any row was written, so the quote email should be sent
  */
 export const saveOrUpdateEdpResults = async ({ db, quoteId, edps }) => {

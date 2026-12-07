@@ -15,8 +15,8 @@ const MS_PER_MINUTE = 60_000
 
 /**
  * @param {object} params
- * @param {object} params.server - test server
- * @param {object} [params.overrides] - payload fields to override, e.g. an
+ * @param {import('@hapi/hapi').Server} params.server - test server
+ * @param {Partial<typeof validQuotePayload>} [params.overrides] - payload fields to override, e.g. an
  *   approved internal email or `disableAnalyticsAudit: true`
  */
 export const createQuote = (server, overrides = {}) =>
@@ -42,7 +42,7 @@ export const sendGetRequest = ({ server, reference }) =>
 /**
  * Reads a quote back through the get quote endpoint.
  * @param {{ server: import('@hapi/hapi').Server, reference: string }} params
- * @returns {Promise<object>} the parsed quote
+ * @returns {Promise<import('../services/db/quotes/quote-row-mapper.js').MappedQuote>} the parsed quote, with its dates as ISO strings
  */
 export const getQuote = async ({ server, reference }) =>
   JSON.parse((await sendGetRequest({ server, reference })).payload)
@@ -71,8 +71,8 @@ export const sendPatchRequest = ({ server, reference, payload }) =>
 /**
  * A valid commitment certificate payload, with any fields overridden; an
  * undefined override leaves that field out of the request.
- * @param {object} [overrides]
- * @returns {object}
+ * @param {Record<string, unknown>} [overrides]
+ * @returns {Record<string, unknown>} the payload for PATCH /quotes/{reference}/commitment-certificate
  */
 export const buildCommitmentCertificatePayload = (overrides = {}) => ({
   createCommitmentCertificate: true,
@@ -141,7 +141,7 @@ export const minutesAgo = (minutes) =>
  * poller / retry worker).
  *
  * @param {object} params
- * @param {object} params.server - test server with a real pg pool
+ * @param {import('@hapi/hapi').Server} params.server - test server with a real pg pool
  * @param {number} params.quoteId
  * @param {import('../common/constants/email-type.js').EmailType} params.emailType
  * @param {string|null} [params.status] - Notify delivery status, null while still in flight
