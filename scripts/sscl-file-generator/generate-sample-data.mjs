@@ -1,10 +1,11 @@
 #!/usr/bin/env node
-import { mkdirSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, writeFileSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 import { parseArgs } from 'node:util'
 import {
   CUSTOMER_REF_PREFIX,
   FIELD_DELIMITER,
+  parseDelimitedLine,
   RECORD_TYPE,
   SSCL_SOURCE
 } from './sscl-common.js'
@@ -511,45 +512,55 @@ const buildInvoiceLines = ({
 }
 
 /**
- * @param {object} params
- * @param {import('./sscl-common.js').FieldSpec[]} params.fields
- * @param {string} params.text
- * @returns {Record<string, string>}
+ * @typedef {object} FileLayout
+ * @property {import('joi').ObjectSchema} schema
+ * @property {import('./sscl-common.js').FieldSpec[]} headerFields
+ * @property {import('./sscl-common.js').FieldSpec[]} lineFields
+ * @property {import('./sscl-common.js').FieldSpec[]} trailerFields
+ * @property {boolean} trailingDelimiter - header and trailer end with a pipe
  */
-const parseRecord = ({ fields, text }) =>
-  Object.fromEntries(
-    text
-      .split(FIELD_DELIMITER)
-      .slice(0, fields.length)
-      .map((value, i) => [fields[i].key, value])
-  )
 
 /**
- * Validates the serialised text, not the in-memory objects, so the check covers what SSCL will receive.
+ * Parses the serialised text back into records and validates them, so the check covers what SSCL will receive,
+ * column count included.
+ * @param {object} params
+ * @param {string[]} params.fileLines
+ * @param {FileLayout} params.layout
+ * @returns {Error | undefined}
+ */
+const findFileError = ({ fileLines, layout }) => {
+  const { schema, headerFields, lineFields, trailerFields, trailingDelimiter } =
+    layout
+  try {
+    return schema.validate({
+      header: parseDelimitedLine({
+        fields: headerFields,
+        line: fileLines[0],
+        trailingDelimiter
+      }),
+      lines: fileLines
+        .slice(1, -1)
+        .map((line) => parseDelimitedLine({ fields: lineFields, line })),
+      trailer: parseDelimitedLine({
+        fields: trailerFields,
+        line: fileLines.at(-1),
+        trailingDelimiter
+      })
+    }).error
+  } catch (parseError) {
+    return parseError
+  }
+}
+
+/**
  * @param {object} params
  * @param {string} params.name
  * @param {string[]} params.fileLines
- * @param {import('joi').ObjectSchema} params.schema
- * @param {import('./sscl-common.js').FieldSpec[]} params.headerFields
- * @param {import('./sscl-common.js').FieldSpec[]} params.lineFields
- * @param {import('./sscl-common.js').FieldSpec[]} params.trailerFields
+ * @param {FileLayout} params.layout
  * @returns {void}
  */
-const assertValidFile = ({
-  name,
-  fileLines,
-  schema,
-  headerFields,
-  lineFields,
-  trailerFields
-}) => {
-  const { error } = schema.validate({
-    header: parseRecord({ fields: headerFields, text: fileLines[0] }),
-    lines: fileLines
-      .slice(1, -1)
-      .map((text) => parseRecord({ fields: lineFields, text })),
-    trailer: parseRecord({ fields: trailerFields, text: fileLines.at(-1) })
-  })
+const assertValidFile = ({ name, fileLines, layout }) => {
+  const error = findFileError({ fileLines, layout })
   if (error) {
     console.error(`${name} file failed validation: ${error.message}`)
     process.exit(1)
@@ -567,7 +578,7 @@ const writeDataFile = ({ options, fileName, fileLines }) => {
   const path = join(options.out, fileName)
   writeFileSync(
     path,
-    `${options.bom ? '﻿' : ''}${fileLines.join(options.eol)}${options.eol}`
+    `${options.bom ? '\uFEFF' : ''}${fileLines.join(options.eol)}${options.eol}`
   )
   return path
 }
@@ -639,18 +650,24 @@ const assertValidFiles = ({ customerFile, invoiceFile }) => {
   assertValidFile({
     name: 'customer',
     fileLines: customerFile.fileLines,
-    schema: customerFileSchema,
-    headerFields: customerHeaderFields,
-    lineFields: customerLineFields,
-    trailerFields: customerTrailerFields
+    layout: {
+      schema: customerFileSchema,
+      headerFields: customerHeaderFields,
+      lineFields: customerLineFields,
+      trailerFields: customerTrailerFields,
+      trailingDelimiter: false
+    }
   })
   assertValidFile({
     name: 'invoice',
     fileLines: invoiceFile.fileLines,
-    schema: invoiceFileSchema,
-    headerFields: invoiceHeaderFields,
-    lineFields: invoiceLineFields,
-    trailerFields: invoiceTrailerFields
+    layout: {
+      schema: invoiceFileSchema,
+      headerFields: invoiceHeaderFields,
+      lineFields: invoiceLineFields,
+      trailerFields: invoiceTrailerFields,
+      trailingDelimiter: true
+    }
   })
 }
 
@@ -677,15 +694,27 @@ const main = () => {
   })
   assertValidFiles({ customerFile, invoiceFile })
 
+  const customerFileName = toFileName({ kind: 'customer', date: options.date })
+  const invoiceFileName = toFileName({ kind: 'invoice', date: options.date })
+  const existing = [customerFileName, invoiceFileName].filter((fileName) =>
+    existsSync(join(options.out, fileName))
+  )
+  if (existing.length > 0) {
+    console.error(
+      `Error: ${existing.join(' and ')} already in ${options.out}. Wait a second, or give another --time or --out`
+    )
+    process.exit(1)
+  }
+
   mkdirSync(options.out, { recursive: true })
   const customerPath = writeDataFile({
     options,
-    fileName: toFileName({ kind: 'customer', date: options.date }),
+    fileName: customerFileName,
     fileLines: customerFile.fileLines
   })
   const invoicePath = writeDataFile({
     options,
-    fileName: toFileName({ kind: 'invoice', date: options.date }),
+    fileName: invoiceFileName,
     fileLines: invoiceFile.fileLines
   })
 

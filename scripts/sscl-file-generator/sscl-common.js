@@ -76,6 +76,32 @@ export const toDelimitedLine = ({
 }
 
 /**
+ * Parses one pipe-delimited line back into a record. Throws when the column count is wrong, as a stray pipe in a value
+ * adds a column that a schema check on the known fields alone would not see.
+ * @param {object} params
+ * @param {FieldSpec[]} params.fields
+ * @param {string} params.line
+ * @param {boolean} [params.trailingDelimiter] - the line must end with one extra pipe, as the invoice header and trailer do
+ * @returns {Record<string, string>}
+ */
+export const parseDelimitedLine = ({
+  fields,
+  line,
+  trailingDelimiter = false
+}) => {
+  const values = line.split(FIELD_DELIMITER)
+  if (trailingDelimiter && values.pop() !== '') {
+    throw new Error(`expected a trailing ${FIELD_DELIMITER}: ${line}`)
+  }
+  if (values.length !== fields.length) {
+    throw new Error(
+      `expected ${fields.length} columns, found ${values.length}: ${line}`
+    )
+  }
+  return Object.fromEntries(fields.map(({ key }, i) => [key, values[i]]))
+}
+
+/**
  * @param {object} params
  * @param {{ batchId: string }} params.header
  * @param {{ batchId: string }[]} params.records

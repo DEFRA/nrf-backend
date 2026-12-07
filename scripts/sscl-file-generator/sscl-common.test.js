@@ -4,6 +4,7 @@ import {
   blankField,
   oracleDate,
   optionalText,
+  parseDelimitedLine,
   sharesHeaderBatchId,
   text,
   toDelimitedLine
@@ -84,6 +85,46 @@ describe('toDelimitedLine', () => {
         trailingDelimiter: true
       })
     ).toBe('B|B1||')
+  })
+})
+
+describe('parseDelimitedLine', () => {
+  it('maps each column to its field', () => {
+    expect(parseDelimitedLine({ fields, line: 'L|B1|12.5' })).toEqual({
+      recordType: 'L',
+      batchId: 'B1',
+      amount: '12.5'
+    })
+  })
+
+  it('accepts the trailing pipe when asked', () => {
+    expect(
+      parseDelimitedLine({ fields, line: 'B|B1||', trailingDelimiter: true })
+    ).toEqual({ recordType: 'B', batchId: 'B1', amount: '' })
+  })
+
+  it('throws when a stray pipe adds a column', () => {
+    expect(() => parseDelimitedLine({ fields, line: 'L|B1|12.5|x' })).toThrow(
+      'expected 3 columns, found 4'
+    )
+  })
+
+  it('throws when a column is missing', () => {
+    expect(() => parseDelimitedLine({ fields, line: 'L|B1' })).toThrow(
+      'expected 3 columns, found 2'
+    )
+  })
+
+  it('throws when the trailing pipe is missing', () => {
+    expect(() =>
+      parseDelimitedLine({ fields, line: 'B|B1|5', trailingDelimiter: true })
+    ).toThrow('expected a trailing |')
+  })
+
+  it('throws when a stray pipe follows the trailing one', () => {
+    expect(() =>
+      parseDelimitedLine({ fields, line: 'B|B1|||', trailingDelimiter: true })
+    ).toThrow('expected 3 columns, found 4')
   })
 })
 
