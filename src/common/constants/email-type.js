@@ -3,11 +3,13 @@
  * `chk_qen_email_type` CHECK constraint, so adding one here needs a matching
  * changeset to widen that constraint.
  *
- * @typedef {'quote_results' | 'resend_quote_link' | 'retrieve_quote_link'} EmailType
+ * @typedef {'quote_results' | 'resend_quote_link' | 'retrieve_quote_link' | 'commitment_certificate_link'} EmailType
  */
 export const EMAIL_TYPE_QUOTE_RESULTS = 'quote_results'
 export const EMAIL_TYPE_RESEND_QUOTE_LINK = 'resend_quote_link'
 export const EMAIL_TYPE_RETRIEVE_QUOTE_LINK = 'retrieve_quote_link'
+export const EMAIL_TYPE_COMMITMENT_CERTIFICATE_LINK =
+  'commitment_certificate_link'
 
 /**
  * The email types that carry a quote and its results. Queries that report the
