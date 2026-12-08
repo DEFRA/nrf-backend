@@ -861,7 +861,7 @@ describe('Commitment certificate endpoint', () => {
       expect(quotes[0].quoteCreatorUserId).toBe(rows[0].id)
     })
 
-    it('should save one of two new Defra ID users with the same email who complete at the same time, and fail the other', async () => {
+    it('should save both of two new Defra ID users with the same email who complete at the same time onto one user row', async () => {
       const email = uniqueEmail()
       const users = [
         { ...uniqueCommitmentUser(), email },
@@ -880,15 +880,16 @@ describe('Commitment certificate endpoint', () => {
           getQuote({ server: getServer(), reference })
         )
       )
-      const winner = responses.findIndex((r) => r.statusCode === 200)
-      expect(responses.map((r) => r.statusCode).sort()).toEqual([200, 500])
+      expect(responses.map((r) => r.statusCode)).toEqual([200, 200])
       expect(rows).toHaveLength(1)
-      expect(rows[0].defra_id).toBe(users[winner].defraId)
-      expect(quotes[1 - winner].userId).toBeNull()
-      expect(quotes[1 - winner].commitmentCertificateCreatedAt).toBeNull()
+      expect(users.map((u) => u.defraId)).toContain(rows[0].defra_id)
+      expect(quotes.map((quote) => quote.userId)).toEqual([
+        rows[0].id,
+        rows[0].id
+      ])
     })
 
-    it('should let one of two Defra ID users claim a quote journey user when both complete at the same time, and fail the other', async () => {
+    it('should let two Defra ID users with the same email claim a quote journey user when both complete at the same time', async () => {
       const email = uniqueEmail()
       const users = [
         { ...uniqueCommitmentUser(), email },
@@ -907,14 +908,16 @@ describe('Commitment certificate endpoint', () => {
           getQuote({ server: getServer(), reference })
         )
       )
-      const winner = responses.findIndex((r) => r.statusCode === 200)
-      expect(responses.map((r) => r.statusCode).sort()).toEqual([200, 500])
+      expect(responses.map((r) => r.statusCode)).toEqual([200, 200])
       expect(rows).toHaveLength(1)
-      expect(quotes[winner].user.defraId).toBe(users[winner].defraId)
-      expect(quotes[1 - winner].userId).toBeNull()
+      expect(users.map((u) => u.defraId)).toContain(rows[0].defra_id)
+      expect(quotes.map((quote) => quote.userId)).toEqual([
+        rows[0].id,
+        rows[0].id
+      ])
     })
 
-    it('should return 500 and record nothing when the email belongs to a different Defra ID', async () => {
+    it('should give the user row to a new Defra ID that signs in with the email of a different Defra ID', async () => {
       const owner = uniqueCommitmentUser()
       const taken = await createQuoteWithResults()
       await complete({
@@ -923,11 +926,11 @@ describe('Commitment certificate endpoint', () => {
       })
       const reference = await createQuoteWithResults()
 
+      const { defraId } = uniqueCommitmentUser()
+
       const response = await complete({
         reference,
-        payload: requestToUse({
-          user: { ...owner, defraId: uniqueCommitmentUser().defraId }
-        })
+        payload: requestToUse({ user: { ...owner, defraId } })
       })
 
       const quote = await getQuote({ server: getServer(), reference })
@@ -935,10 +938,10 @@ describe('Commitment certificate endpoint', () => {
         server: getServer(),
         reference: taken
       })
-      expect(response.statusCode).toBe(500)
-      expect(quote.commitmentCertificateCreatedAt).toBeNull()
-      expect(quote.userId).toBeNull()
-      expect(takenQuote.user.defraId).toBe(owner.defraId)
+      expect(response.statusCode).toBe(200)
+      expect(quote.user.defraId).toBe(defraId)
+      expect(takenQuote.userId).toBe(quote.userId)
+      expect(takenQuote.user.defraId).toBe(defraId)
     })
   })
 })

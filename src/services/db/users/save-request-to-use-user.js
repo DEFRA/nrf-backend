@@ -187,10 +187,11 @@ const findOrCreateUser = async ({ db, user }) => {
   if (!byEmail) {
     return insertUser({ db, user })
   }
-  // A concurrent request may have just claimed the row for this same Defra ID
   if (byEmail.defra_id && byEmail.defra_id !== user.defraId) {
-    failOnConflict(
-      `User ${byEmail.id} has the email of a request to use user with a different Defra ID`
+    // One email belongs to one Defra ID account: the same person, new Defra ID
+    logger.warn(
+      { user: { id: byEmail.id } },
+      `Request to use user took over row ${byEmail.id} of a different Defra ID with the same email`
     )
   }
   return updateUser({ db, existing: byEmail, user })
@@ -219,8 +220,8 @@ export const dbLockRequestToUseUser = async ({ db, defraId }) => {
  * profile. A user is found by Defra ID, so their email follows any change they
  * make in Defra ID. Otherwise the row the quote journey created for the email
  * is claimed, which gives it its Defra ID; a row with that email that already
- * has a different Defra ID is never taken over, it is logged and thrown as a
- * 500. When a concurrent request inserts the same new user first, the lookup
+ * has a different Defra ID is also taken over, because one email belongs to one
+ * Defra ID account, so the row follows its owner to a new Defra ID. When a concurrent request inserts the same new user first, the lookup
  * runs once more and finds that row.
  *
  * @param {object} params
