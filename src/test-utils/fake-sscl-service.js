@@ -126,7 +126,10 @@ export function createFakeSsclService({
             about: entry.filename.replace(/\.dat\.pgp$/, '')
           })
         } catch (error) {
-          logger.error(error, `Fake SSCL could not reply to ${entry.filename}`)
+          logger.error(
+            error,
+            `Fake SSCL could not reply to ${JSON.stringify(entry.filename)}`
+          )
         }
       }
       return received

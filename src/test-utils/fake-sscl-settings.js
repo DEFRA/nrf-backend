@@ -1,8 +1,8 @@
+import { config } from '../config.js'
 import { fromBase64 } from './base64.js'
 
 const sftpPort = 22
 const sftpTimeoutMs = 10000
-const maxFileBytes = 20 * 1024 * 1024
 
 /**
  * The fake SSCL service's settings from the environment: the keys from the
@@ -47,7 +47,7 @@ export function fakeSsclSettingsFrom(env) {
       signingPassphrase: required('FAKE_SSCL_SIGNING_PASSPHRASE'),
       nrfPublicKey: key('FAKE_SSCL_NRF_PUBLIC_KEY')
     },
-    maxFileBytes,
+    maxFileBytes: config.default('sscl.maxFileBytes'),
     fault: env.FAKE_SSCL_FAULT || undefined
   }
 }

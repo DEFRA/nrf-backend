@@ -337,7 +337,7 @@ describe('fake SSCL service over SFTP', { timeout: 30000 }, () => {
       expect(failed.replyFilename).toBeUndefined()
       expect(mockLogger.error).toHaveBeenCalledWith(
         expect.objectContaining({ message: error.message }),
-        `Fake SSCL could not reply to ${invoice.filename}`
+        `Fake SSCL could not reply to ${JSON.stringify(invoice.filename)}`
       )
       expect(replied.filename).toBe(laterInvoice.filename)
       expect(await namesIn('pull')).toEqual([replied.replyFilename])

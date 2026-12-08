@@ -1,3 +1,5 @@
+import path from 'node:path'
+
 import { createFakeSsclService } from './fake-sscl-service.js'
 import { fakeSsclKeysFor } from './fake-sscl.js'
 import { generatePgpTestKeys } from './pgp-test-keys.js'
@@ -83,7 +85,8 @@ export const setupFakeSsclService = ({ folders }) => {
     putPushedFileWithAnyName: ({ filename, data }) =>
       withPlainSftpClient({
         settings: sftpTestSettings({ username: sftpTestUsers.push }),
-        work: (client) => client.put(data, `${folders.push}/${filename}`)
+        work: (client) =>
+          client.put(data, path.posix.join(folders.push, filename))
       }),
 
     /** Pulls with NRF's client and returns each file's name and status. */
