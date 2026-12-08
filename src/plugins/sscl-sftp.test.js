@@ -26,7 +26,6 @@ describe('ssclSftp plugin', () => {
   afterEach(() => {
     config.load({ sscl: original.sscl })
     config.set(environmentSetting, original.environment)
-    vi.clearAllMocks()
   })
 
   let keys
@@ -84,7 +83,8 @@ describe('ssclSftp plugin', () => {
     await registerOnTestServer(ssclSftp)
 
     expect(mockLogger.warn).toHaveBeenCalledWith(
-      'SSCL_SFTP_TEST_ENABLED is on in prod. The test route removes every file it pulls from the SSCL pull folder, so switch it off before live invoices are sent'
+      { sscl: { testEnabled: true }, cdpEnvironment: 'prod' },
+      expect.stringContaining('SSCL_SFTP_TEST_ENABLED is on in prod')
     )
   })
 

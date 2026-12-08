@@ -23,8 +23,10 @@ const ssclSftp = {
       if (testEnabled) {
         server.route(sftpTestFile)
       }
-      if (testEnabled && config.get('cdpEnvironment') === 'prod') {
+      const cdpEnvironment = config.get('cdpEnvironment')
+      if (testEnabled && cdpEnvironment === 'prod') {
         logger.warn(
+          { sscl: { testEnabled }, cdpEnvironment },
           'SSCL_SFTP_TEST_ENABLED is on in prod. The test route removes every file it pulls from the SSCL pull folder, so switch it off before live invoices are sent'
         )
       }
