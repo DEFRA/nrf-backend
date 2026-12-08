@@ -10,7 +10,9 @@ const logger = createLogger()
  * won't start) if the test route is on and the MOVEit settings are unusable,
  * and only exposes the test route when SSCL_SFTP_TEST_ENABLED is on.
  * The route is registered here, not by the router plugin, so it doesn't exist
- * at all when switched off.
+ * at all when switched off. Warns at startup when the route is on in prod,
+ * because it takes SSCL's files out of the pull folder and must be off before
+ * live invoices are sent.
  */
 const ssclSftp = {
   plugin: {
@@ -20,6 +22,11 @@ const ssclSftp = {
       const testEnabled = config.get('sscl.testEnabled')
       if (testEnabled) {
         server.route(sftpTestFile)
+      }
+      if (testEnabled && config.get('cdpEnvironment') === 'prod') {
+        logger.warn(
+          'SSCL_SFTP_TEST_ENABLED is on in prod. The test route removes every file it pulls from the SSCL pull folder, so switch it off before live invoices are sent'
+        )
       }
       logger.info({ sscl: { testEnabled } }, 'SSCL SFTP plugin registered')
     }
