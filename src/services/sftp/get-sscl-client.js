@@ -229,8 +229,8 @@ const buildMoveitClient = async () => {
 /**
  * Checks the SSCL config at startup, so a bad deploy fails then rather than
  * at the first exchange. The MOVEit settings are required only when the test
- * route is on. The prod check relies on ENVIRONMENT being set; test and prod
- * MOVEit share a host name, so the host cannot be a second check.
+ * route is on. The environment check relies on ENVIRONMENT being set; test and
+ * prod MOVEit share a host name, so the host cannot be a second check.
  */
 export async function assertSsclConfig() {
   assertTestRouteAllowed()

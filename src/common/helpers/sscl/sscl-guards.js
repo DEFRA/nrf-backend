@@ -1,19 +1,17 @@
-const testRouteEnvironments = ['local', 'dev', 'test']
+const testRouteEnvironments = ['local', 'dev', 'test', 'prod']
 
 /**
  * Fails startup unless the SSCL test route is off or ENVIRONMENT is set to an
- * environment where it is allowed. The test route pushes a test file into
- * SSCL's invoice folder and takes SSCL's files out of the pull folder, which
- * in prod are live. It refuses when ENVIRONMENT is unset, because a prod
- * deploy missing it must not pass for a lower environment.
+ * environment where it is allowed. Prod is allowed so connectivity can be
+ * proven before go-live, when the pull folder holds no real SSCL replies; the
+ * route takes every file out of that folder, so switch it off in prod before
+ * live invoices are sent. It refuses when ENVIRONMENT is unset or unknown, so
+ * a deploy missing it fails rather than guessing.
  * @param {{ testEnabled: boolean, environment: string | null }} params
  */
 export function assertSsclTestRouteAllowed({ testEnabled, environment }) {
   if (!testEnabled) {
     return
-  }
-  if (environment === 'prod') {
-    throw new Error('SSCL_SFTP_TEST_ENABLED must not be true in prod')
   }
   if (!testRouteEnvironments.includes(environment)) {
     throw new Error(

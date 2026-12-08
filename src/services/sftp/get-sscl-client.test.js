@@ -239,14 +239,12 @@ describe('getSsclClient', () => {
     await expect(getSsclClient()).rejects.toThrow('ENVIRONMENT is not set')
   })
 
-  it('refuses to build the client in prod when the test route is on', async () => {
+  it('refuses to build the client in an unknown environment when the test route is on', async () => {
     loadUsableMoveitTestConfig({ keys })
     config.set(testEnabledKey, true)
-    config.set(environmentSetting, 'prod')
+    config.set(environmentSetting, 'perf-test')
 
-    await expect(getSsclClient()).rejects.toThrow(
-      'SSCL_SFTP_TEST_ENABLED must not be true in prod'
-    )
+    await expect(getSsclClient()).rejects.toThrow('ENVIRONMENT is perf-test')
   })
 
   it.each(requiredKeys)(
@@ -333,14 +331,12 @@ describe('assertSsclConfig', () => {
     await expect(assertSsclConfig()).rejects.toThrow('ENVIRONMENT is not set')
   })
 
-  it('fails at startup when the test route is on in prod', async () => {
+  it('fails at startup when the test route is on in an unknown environment', async () => {
     loadUsableMoveitTestConfig({ keys })
     config.set(testEnabledKey, true)
-    config.set(environmentSetting, 'prod')
+    config.set(environmentSetting, 'perf-test')
 
-    await expect(assertSsclConfig()).rejects.toThrow(
-      'SSCL_SFTP_TEST_ENABLED must not be true in prod'
-    )
+    await expect(assertSsclConfig()).rejects.toThrow('ENVIRONMENT is perf-test')
   })
 
   it('passes with usable MOVEit settings when the test route is on', async () => {

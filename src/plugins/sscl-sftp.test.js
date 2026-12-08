@@ -28,13 +28,13 @@ describe('ssclSftp plugin', () => {
     keys = await generatePgpTestKeys()
   })
 
-  it('stops the server starting in prod when the test route is on', async () => {
-    config.set(environmentSetting, 'prod')
+  it('stops the server starting in an unknown environment when the test route is on', async () => {
+    config.set(environmentSetting, 'perf-test')
     loadMoveitTestConfig()
     config.set(testEnabledSetting, true)
 
     await expect(registerOnTestServer(ssclSftp)).rejects.toThrow(
-      'SSCL_SFTP_TEST_ENABLED must not be true in prod'
+      'ENVIRONMENT is perf-test'
     )
   })
 
