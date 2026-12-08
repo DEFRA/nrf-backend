@@ -18,7 +18,12 @@ describe('dbCreateCommitmentCertificate', () => {
   const reference = 'NRL-000001'
   const userLock = 'pg_advisory_xact_lock'
 
-  const setup = ({ stampRows, insertedRows, usersByEmail = [] }) => {
+  const setup = ({
+    stampRows,
+    insertedRows,
+    usersByEmail = [],
+    usersByDefraId = []
+  }) => {
     const client = {
       query: vi.fn().mockImplementation(async (sql) => {
         if (sql.includes('SET commitment_certificate_created_at')) {
@@ -26,6 +31,9 @@ describe('dbCreateCommitmentCertificate', () => {
         }
         if (sql.includes('INSERT INTO quote_edp_results')) {
           return { rowCount: insertedRows }
+        }
+        if (sql.includes('FROM users WHERE defra_id')) {
+          return { rows: usersByDefraId }
         }
         if (sql.includes('FROM users WHERE email')) {
           return { rows: usersByEmail }
@@ -165,10 +173,19 @@ describe('dbCreateCommitmentCertificate', () => {
     expect(statements(client).join(' ')).not.toContain('users')
   })
 
-  it('rolls back everything when the email belongs to a different Defra ID', async () => {
+  it('rolls back everything when the new email of a known Defra ID user belongs to a different Defra ID', async () => {
     const { client, db } = setup({
       stampRows: [{ id: 7 }],
       insertedRows: 1,
+      usersByDefraId: [
+        {
+          id: savedUserId,
+          defra_id: commitmentUser.defraId,
+          email: 'old@housebuilder.com',
+          first_name: null,
+          last_name: null
+        }
+      ],
       usersByEmail: [
         {
           id: otherUserId,

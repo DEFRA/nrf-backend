@@ -191,43 +191,33 @@ describe('dbSaveRequestToUseUser', () => {
     expect(writesOf(db)).toEqual([])
   })
 
-  it('throws and writes nothing when the email belongs to a different Defra ID and this one is new', async () => {
+  it('gives the row to a new Defra ID that signs in with the email of a different Defra ID', async () => {
     const db = setup({
+      byEmail: [row({ defra_id: otherDefraId })]
+    })
+
+    const id = await dbSaveRequestToUseUser({ db, user })
+
+    expect(id).toBe(userId)
+    expect(writesOf(db)).toEqual([expect.stringContaining('UPDATE users')])
+    expect(db.query).toHaveBeenCalledWith(
+      expect.stringContaining('UPDATE users'),
+      [userId, defraId, mixedCaseEmail, user.firstName, user.lastName]
+    )
+  })
+
+  it('does not put the email or a Defra ID in the error when the new email belongs to another Defra ID', async () => {
+    const db = setup({
+      byDefraId: [row({ email: 'old@housebuilder.com' })],
       byEmail: [row({ id: otherUserId, defra_id: otherDefraId })]
     })
 
-    await expect(dbSaveRequestToUseUser({ db, user })).rejects.toMatchObject({
-      isBoom: true,
-      output: { statusCode: 500 }
-    })
+    const error = await dbSaveRequestToUseUser({ db, user }).catch((e) => e)
 
-    expect(writesOf(db)).toEqual([])
+    expect(error.message).not.toContain('housebuilder.com')
+    expect(error.message).not.toContain(defraId)
+    expect(error.message).not.toContain(otherDefraId)
   })
-
-  it.each([
-    [
-      'the new email belongs to another Defra ID',
-      {
-        byDefraId: [row({ email: 'old@housebuilder.com' })],
-        byEmail: [row({ id: otherUserId, defra_id: otherDefraId })]
-      }
-    ],
-    [
-      'the email belongs to another Defra ID and this one is new',
-      { byEmail: [row({ id: otherUserId, defra_id: otherDefraId })] }
-    ]
-  ])(
-    'does not put the email or a Defra ID in the error when %s',
-    async (_name, rows) => {
-      const db = setup(rows)
-
-      const error = await dbSaveRequestToUseUser({ db, user }).catch((e) => e)
-
-      expect(error.message).not.toContain('housebuilder.com')
-      expect(error.message).not.toContain(defraId)
-      expect(error.message).not.toContain(otherDefraId)
-    }
-  )
 })
 
 describe('dbLockRequestToUseUser', () => {

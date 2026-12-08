@@ -31,10 +31,12 @@ import { referenceParamSchema } from './validation/reference-param-schema.js'
  *       409 are distinct because the only caller is the frontend service, which
  *       sends the reference from the user's own session, so no end user can
  *       probe which references exist. A 500 is returned, and nothing is saved,
- *       when the email already belongs to a user with a different Defra ID. When
- *       a known Defra ID user's new email belongs to a quote journey user with
- *       no Defra ID, that user is merged into theirs: its quotes move to the
- *       Defra ID user and it is deleted.
+ *       when the new email of a known Defra ID user already belongs to a user
+ *       with a different Defra ID. A new Defra ID that signs in with the email
+ *       of a user with a different Defra ID takes over that user. When a known
+ *       Defra ID user's new email belongs to a quote journey user with no Defra
+ *       ID, that user is merged into theirs: its quotes move to the Defra ID
+ *       user and it is deleted.
  *     parameters:
  *       - in: path
  *         name: reference
@@ -176,7 +178,7 @@ import { referenceParamSchema } from './validation/reference-param-schema.js'
  *       409:
  *         description: A commitment certificate has already been created for the quote, or the quote has no levy results to commit to
  *       500:
- *         description: The email belongs to a user with a different Defra ID
+ *         description: The new email of a known Defra ID user belongs to a user with a different Defra ID
  */
 export const commitmentCertificateController = {
   options: {
