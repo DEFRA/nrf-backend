@@ -30,7 +30,6 @@ import {
 } from '../../test-utils/fixtures/sscl.js'
 
 const testEnabledKey = 'sscl.testEnabled'
-const environmentSetting = 'cdpEnvironment'
 const hostSetting = 'sscl.sftp.host'
 const hostKeySetting = 'sscl.sftp.hostKey'
 const encryptionKeySetting = 'sscl.pgp.ssclEncryptionPublicKey'
@@ -74,13 +73,11 @@ beforeAll(async () => {
 
 const original = {
   sscl: config.get('sscl'),
-  environment: config.get(environmentSetting),
   httpProxy: config.get(httpProxySetting)
 }
 
 afterEach(() => {
   config.load({ sscl: original.sscl })
-  config.set(environmentSetting, original.environment)
   config.set(httpProxySetting, original.httpProxy)
   resetSsclClient()
 })
@@ -231,22 +228,6 @@ describe('getSsclClient', () => {
     }
   })
 
-  it('refuses to build the client when the test route is on and ENVIRONMENT is not set', async () => {
-    loadUsableMoveitTestConfig({ keys })
-    config.set(testEnabledKey, true)
-    config.set(environmentSetting, null)
-
-    await expect(getSsclClient()).rejects.toThrow('ENVIRONMENT is not set')
-  })
-
-  it('refuses to build the client in an unknown environment when the test route is on', async () => {
-    loadUsableMoveitTestConfig({ keys })
-    config.set(testEnabledKey, true)
-    config.set(environmentSetting, 'perf-test')
-
-    await expect(getSsclClient()).rejects.toThrow('ENVIRONMENT is perf-test')
-  })
-
   it.each(requiredKeys)(
     'refuses to connect to MOVEit when %s is not set',
     async (key) => {
@@ -322,22 +303,6 @@ describe('getSsclClient', () => {
 
 describe('assertSsclConfig', () => {
   const junk = toBase64('not a key at all')
-
-  it('fails at startup when the test route is on and ENVIRONMENT is not set', async () => {
-    loadUsableMoveitTestConfig({ keys })
-    config.set(testEnabledKey, true)
-    config.set(environmentSetting, null)
-
-    await expect(assertSsclConfig()).rejects.toThrow('ENVIRONMENT is not set')
-  })
-
-  it('fails at startup when the test route is on in an unknown environment', async () => {
-    loadUsableMoveitTestConfig({ keys })
-    config.set(testEnabledKey, true)
-    config.set(environmentSetting, 'perf-test')
-
-    await expect(assertSsclConfig()).rejects.toThrow('ENVIRONMENT is perf-test')
-  })
 
   it('passes with usable MOVEit settings when the test route is on', async () => {
     loadUsableMoveitTestConfig({ keys })

@@ -6,7 +6,6 @@ import {
   assertPgpPrivateKeyUnlocks,
   pgpKeyDetails
 } from '../../common/helpers/sscl/pgp.js'
-import { assertSsclTestRouteAllowed } from '../../common/helpers/sscl/sscl-guards.js'
 import { createSftpTransport } from './sftp-transport.js'
 import { createSsclClient } from './sscl-client.js'
 
@@ -63,12 +62,6 @@ const ssclLimits = () => ({
   maxFileBytes: config.get('sscl.maxFileBytes'),
   maxFilesPerRun: config.get('sscl.maxFilesPerRun')
 })
-
-const assertTestRouteAllowed = () =>
-  assertSsclTestRouteAllowed({
-    testEnabled: config.get(configKeys.testEnabled),
-    environment: config.get('cdpEnvironment')
-  })
 
 /**
  * The MOVEit connection settings and PGP keys from config. Throws naming the
@@ -229,19 +222,12 @@ const buildMoveitClient = async () => {
 /**
  * Checks the SSCL config at startup, so a bad deploy fails then rather than
  * at the first exchange. The MOVEit settings are required only when the test
- * route is on. The environment check relies on ENVIRONMENT being set; test and
- * prod MOVEit share a host name, so the host cannot be a second check.
+ * route is on.
  */
 export async function assertSsclConfig() {
-  assertTestRouteAllowed()
   if (config.get(configKeys.testEnabled)) {
     await assertMoveitKeysUsable(readMoveitSettings())
   }
-}
-
-const buildCheckedMoveitClient = async () => {
-  assertTestRouteAllowed()
-  return buildMoveitClient()
 }
 
 /**
@@ -263,7 +249,7 @@ const forgetFailedBuild = (building) =>
  */
 export function getSsclClient() {
   if (!clientPromise) {
-    clientPromise = buildCheckedMoveitClient()
+    clientPromise = buildMoveitClient()
     clientPromise.catch(forgetFailedBuild(clientPromise))
   }
   return clientPromise

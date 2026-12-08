@@ -3,22 +3,16 @@ import { ssclSftp } from './sscl-sftp.js'
 import { toBase64 } from '../test-utils/base64.js'
 import { generatePgpTestKeys } from '../test-utils/pgp-test-keys.js'
 import { registerOnTestServer } from '../test-utils/plugin-test-server.js'
-import {
-  loadMoveitTestConfig,
-  loadUsableMoveitTestConfig
-} from '../test-utils/sscl-test-helpers.js'
+import { loadUsableMoveitTestConfig } from '../test-utils/sscl-test-helpers.js'
 
-const environmentSetting = 'cdpEnvironment'
 const testEnabledSetting = 'sscl.testEnabled'
 
 describe('ssclSftp plugin', () => {
   const original = {
-    environment: config.get(environmentSetting),
     sscl: config.get('sscl')
   }
 
   afterEach(() => {
-    config.set(environmentSetting, original.environment)
     config.load({ sscl: original.sscl })
   })
 
@@ -28,18 +22,7 @@ describe('ssclSftp plugin', () => {
     keys = await generatePgpTestKeys()
   })
 
-  it('stops the server starting in an unknown environment when the test route is on', async () => {
-    config.set(environmentSetting, 'perf-test')
-    loadMoveitTestConfig()
-    config.set(testEnabledSetting, true)
-
-    await expect(registerOnTestServer(ssclSftp)).rejects.toThrow(
-      'ENVIRONMENT is perf-test'
-    )
-  })
-
   it('stops the server starting when the test route has no MOVEit settings', async () => {
-    config.set(environmentSetting, 'test')
     config.load({ sscl: { testEnabled: true } })
 
     await expect(registerOnTestServer(ssclSftp)).rejects.toThrow(
@@ -48,7 +31,6 @@ describe('ssclSftp plugin', () => {
   })
 
   it('stops the server starting when a MOVEit key cannot be read', async () => {
-    config.set(environmentSetting, 'test')
     loadUsableMoveitTestConfig({ keys })
     config.set(testEnabledSetting, true)
     config.set('sscl.sftp.hostKey', toBase64('junk'))
@@ -58,8 +40,7 @@ describe('ssclSftp plugin', () => {
     )
   })
 
-  it('registers in prod when the test route is off', async () => {
-    config.set(environmentSetting, 'prod')
+  it('registers no routes when the test route is off', async () => {
     config.load({ sscl: { testEnabled: false } })
 
     const server = await registerOnTestServer(ssclSftp)
