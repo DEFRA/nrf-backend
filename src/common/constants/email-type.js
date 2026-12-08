@@ -28,6 +28,10 @@ export const QUOTE_EMAIL_TYPES = [
  * retrieve-quote magic link. Deliberately wider than QUOTE_EMAIL_TYPES — a
  * retrieve_quote_link email must never displace the quote's headline email
  * status, but a failed send is still retried. Keep the two lists separate.
+ *
+ * The commitment certificate email is deliberately absent: nothing re-sends it
+ * yet. A type is only safe to add here once the retry worker has a sender for
+ * it, because its dispatch falls back to the quote email for any other type.
  */
 export const RETRYABLE_EMAIL_TYPES = [
   ...QUOTE_EMAIL_TYPES,

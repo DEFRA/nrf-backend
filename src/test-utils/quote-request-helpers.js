@@ -141,27 +141,34 @@ export const minutesAgo = (minutes) =>
  * poller / retry worker).
  *
  * @param {object} params
- * @param {import('@hapi/hapi').Server} params.server - test server with a real pg pool
+ * @param {import('@hapi/hapi').Server} [params.server] - test server with a real pg pool; required unless db is given
+ * @param {import('../common/helpers/postgres.js').Db} [params.db] - defaults to the server's pool; pass a client to stage the row inside a transaction
  * @param {number} params.quoteId
  * @param {import('../common/constants/email-type.js').EmailType} params.emailType
+ * @param {string|null} [params.notificationId] - GOV.UK Notify id; defaults to a random one, null for a send Notify rejected
  * @param {string|null} [params.status] - Notify delivery status, null while still in flight
  * @param {number} [params.retryCount=0] - number of retry attempts already made against this row
  * @param {Date|null} [params.createdAt] - defaults to now()
+ * @returns {Promise<number>} the new row's id
  */
 export const insertEmailNotification = async ({
   server,
+  db = server.pg,
   quoteId,
   emailType,
+  notificationId = randomUUID(),
   status = null,
   retryCount = 0,
   createdAt = null
 }) => {
-  await server.pg.query(
+  const { rows } = await db.query(
     `INSERT INTO quote_email_notifications
        (quote_id, notification_id, email_type, notify_send_status, retry_count, created_at)
-     VALUES ($1, $2, $3, $4, $5, COALESCE($6, now()))`,
-    [quoteId, randomUUID(), emailType, status, retryCount, createdAt]
+     VALUES ($1, $2, $3, $4, $5, COALESCE($6, now()))
+     RETURNING id`,
+    [quoteId, notificationId, emailType, status, retryCount, createdAt]
   )
+  return rows[0].id
 }
 
 export const createQuoteWithToken = async ({ server, ...overrides }) => {

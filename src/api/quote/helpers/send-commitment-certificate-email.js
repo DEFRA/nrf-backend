@@ -37,7 +37,7 @@ const emailContent = ({ reference, edps, levy }) =>
  * like one Notify rejected, so that failure still leaves a row without an id.
  *
  * @param {object} params
- * @param {{ query: Function }} params.db
+ * @param {import('../../../common/helpers/postgres.js').Db} params.db
  * @param {import('../../../services/db/quotes/quote-row-mapper.js').MappedQuote} params.quote - as read back once the request to use is saved
  * @param {AcceptedLevy} params.levy - the levy calculation the user accepted
  * @returns {Promise<void>}
@@ -78,7 +78,7 @@ const sendAndRecord = async ({ db, quote, levy }) => {
  * notification are all guarded, and a failure is logged instead.
  *
  * @param {object} params
- * @param {{ query: Function }} params.db
+ * @param {import('../../../common/helpers/postgres.js').Db} params.db
  * @param {string} params.reference
  * @param {AcceptedLevy} params.levy - the levy calculation the user accepted
  * @returns {Promise<void>}
