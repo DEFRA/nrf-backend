@@ -25,7 +25,7 @@ import { createSsclClient } from '../services/sftp/sscl-client.js'
  * Sets up tests of the fake SSCL service against the local SFTP server: new
  * PGP test keys, an NRF SSCL client using the same folders, and empty folders
  * before each test.
- * @param {{ folders: import('./sftp-test-server.js').SftpContainerFolders }} params
+ * @param {Required<import('./sftp-test-server.js').SftpContainerFoldersParam>} params
  */
 export const setupFakeSsclService = ({ folders }) => {
   let keys

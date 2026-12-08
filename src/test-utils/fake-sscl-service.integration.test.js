@@ -1,6 +1,7 @@
 import { setTimeout as wait } from 'node:timers/promises'
 import SftpClient from 'ssh2-sftp-client'
 
+import { fakeSsclReplyFaults } from './fake-sscl.js'
 import { pushedByNrf } from './fake-sscl-test-helpers.js'
 import {
   fakeSsclInvoiceReplyFilename,
@@ -209,10 +210,10 @@ describe('fake SSCL service over SFTP', { timeout: 30000 }, () => {
   })
 
   it.each([
-    ['unsigned-reply', 'unverified'],
-    ['wrong-key-reply', 'unverified'],
-    ['oversized-reply', 'too-large'],
-    ['odd-name-reply', 'download-failed']
+    [fakeSsclReplyFaults.unsigned, 'unverified'],
+    [fakeSsclReplyFaults.wrongKey, 'unverified'],
+    [fakeSsclReplyFaults.oversized, 'too-large'],
+    [fakeSsclReplyFaults.oddName, 'download-failed']
   ])(
     'with the %s fault, sends a reply NRF rejects as %s and leaves in the pull folder',
     async (fault, status) => {
@@ -254,7 +255,7 @@ describe('fake SSCL service over SFTP', { timeout: 30000 }, () => {
     expect(wait).toHaveBeenCalledWith(slowReplyMs)
     expect(await namesIn('pull')).toEqual([])
 
-    service.setFault('odd-name-reply')
+    service.setFault(fakeSsclReplyFaults.oddName)
     waitFinished.resolve()
     await sending
 
@@ -281,7 +282,7 @@ describe('fake SSCL service over SFTP', { timeout: 30000 }, () => {
 
   it('clears the pull folder of replies NRF will never take, whatever their names', async () => {
     const service = createService({
-      fault: 'odd-name-reply'
+      fault: fakeSsclReplyFaults.oddName
     })
     const sent = await service.sendStartupReply()
 
@@ -337,7 +338,7 @@ describe('fake SSCL service over SFTP', { timeout: 30000 }, () => {
       expect(failed.replyFilename).toBeUndefined()
       expect(mockLogger.error).toHaveBeenCalledWith(
         expect.objectContaining({ message: error.message }),
-        `Fake SSCL could not reply to ${JSON.stringify(invoice.filename)}`
+        `Fake SSCL could not reply to "${invoice.filename}"`
       )
       expect(replied.filename).toBe(laterInvoice.filename)
       expect(await namesIn('pull')).toEqual([replied.replyFilename])
