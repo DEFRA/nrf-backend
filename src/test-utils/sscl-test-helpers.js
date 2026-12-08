@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto'
 
 import { config } from '../config.js'
+import { toBase64 } from './base64.js'
 import { generateSshTestKeyPair } from './ssh-test-keys.js'
 
 /**
@@ -26,16 +27,6 @@ export const nrfPgpKeysFor = (pgp) => ({
   ssclEncryptionPublicKey: pgp.ssclEncryption.publicKey,
   ssclSigningPublicKey: pgp.ssclSigning.publicKey
 })
-
-/**
- * @param {string} text
- */
-export const toBase64 = (text) => Buffer.from(text).toString('base64')
-
-/**
- * @param {string} base64
- */
-export const fromBase64 = (base64) => Buffer.from(base64, 'base64').toString()
 
 /** Push and pull folders in the MOVEit test config. */
 export const moveitTestFolders = { push: '/out', pull: '/in' }

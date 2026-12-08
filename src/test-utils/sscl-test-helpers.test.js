@@ -1,6 +1,7 @@
 import ssh2 from 'ssh2'
 
 import { config } from '../config.js'
+import { fromBase64, toBase64 } from './base64.js'
 import {
   fakeSsclStartupReplyFilename,
   ssclTestFaultServerStub
@@ -9,7 +10,6 @@ import { createInMemorySsclClient } from './in-memory-sscl.js'
 import { sftpTestFolders } from './sftp-test-transport.js'
 import {
   collectPulledFiles,
-  fromBase64,
   loadFaultServerMoveitTestConfig,
   loadMoveitTestConfig,
   loadUsableMoveitTestConfig,
@@ -23,7 +23,6 @@ import {
   refuseOn,
   runBeforeEachDownload,
   ssclTestLimits,
-  toBase64,
   uniqueTestFilename,
   withCode,
   wrapBase64
@@ -42,18 +41,6 @@ describe('wrapBase64', () => {
 
   it('splits at another width when given one', () => {
     expect(wrapBase64({ base64: 'abcde', width: 2 })).toEqual(['ab', 'cd', 'e'])
-  })
-})
-
-describe('toBase64', () => {
-  it('encodes text as base64', () => {
-    expect(toBase64('hello')).toBe('aGVsbG8=')
-  })
-})
-
-describe('fromBase64', () => {
-  it('decodes base64 to text', () => {
-    expect(fromBase64('aGVsbG8=')).toBe('hello')
   })
 })
 
