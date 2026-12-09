@@ -9,11 +9,30 @@ const oneSecondMs = 1000
 // No new file is started after this, so a full pull folder can't hold the
 // request open. It is well inside the admin-frontend's 5 minute wait.
 const pullTimeLimitMs = 60000
+/**
+ * The most of a pulled file's content the response shows. The page only needs
+ * enough to confirm a dummy file, and the result is kept in the admin session.
+ */
+export const pulledContentLimitBytes = 32 * 1024
+
+/** The file types SSCL accept from us, as named in SSCL's file names. */
+export const ssclTestFileTypes = ['NRLINV', 'NRLCUST']
+
+const dummyDescriptions = {
+  NRLINV: 'dummy invoice',
+  NRLCUST: 'dummy customer'
+}
 
 /**
  * @typedef {import('./sscl-client.js').SsclClient} SsclClient
  * @typedef {import('./sscl-client.js').OnPulledFile} OnPulledFile
- * @typedef {{ client: SsclClient, now: Date }} TestExchangeParams
+ * @typedef {'NRLINV' | 'NRLCUST'} SsclTestFileType
+ * @typedef {object} TestExchangeParams
+ * @property {SsclClient} client
+ * @property {Date} now
+ * @property {SsclTestFileType} [fileType] - defaults to NRLINV
+ * @property {Buffer} [data] - the content to push; a dummy file for the file
+ *   type when missing or empty
  */
 
 /**
@@ -34,18 +53,26 @@ const runStep = async ({ step, work }) => {
 }
 
 /**
- * Pushes the test file under SSCL's invoice file name. If a file of that name
- * is already there (two pushes in the same second), tries the next second.
+ * The file pushed when no content is given: plain text saying what it is, so
+ * SSCL can see it is a test file when they view it.
+ * @param {{ fileType: SsclTestFileType, now: Date }} params
+ */
+export const dummyTestFile = ({ fileType, now }) =>
+  Buffer.from(
+    `NRF to SSCL ${dummyDescriptions[fileType]} test file\nSent: ${now.toISOString()}\n`
+  )
+
+/**
+ * Pushes the test file under SSCL's name for its file type. If a file of that
+ * name is already there (two pushes in the same second), tries the next second.
  * @param {TestExchangeParams} params
  */
-const pushTestFile = async ({ client, now }) => {
-  const data = Buffer.from(
-    `NRF to SSCL connectivity test file\nSent: ${now.toISOString()}\n`
-  )
+const pushTestFile = async ({ client, now, fileType = 'NRLINV', data }) => {
+  const content = data?.length ? data : dummyTestFile({ fileType, now })
   /** @param {Date} time */
   const push = async (time) => {
-    const filename = ssclFilename({ fileType: 'NRLINV', time })
-    await client.pushFile({ filename, data })
+    const filename = ssclFilename({ fileType, time })
+    await client.pushFile({ filename, data: content })
     return { ok: true, filename }
   }
   try {
@@ -59,22 +86,40 @@ const pushTestFile = async ({ client, now }) => {
 }
 
 /**
+ * The start of a pulled file's content, as text, for the response.
+ * @param {Buffer} data
+ */
+const contentPreview = (data) => ({
+  content: data.subarray(0, pulledContentLimitBytes).toString('utf8'),
+  contentTruncated: data.length > pulledContentLimitBytes
+})
+
+/**
+ * Pulls every file in the pull folder. The start of each file's content is
+ * kept for the response, so the files can be checked on the admin page, but
+ * is never logged.
  * @param {Pick<TestExchangeParams, 'client'>} params
  */
 const pullTestFiles = async ({ client }) => {
+  const previews = new Map()
   const { files, notProcessed } = await client.pullFiles({
     stopAfterMs: pullTimeLimitMs,
     /** @type {OnPulledFile} */
     async onFile({ filename, data, sha256 }) {
+      previews.set(filename, contentPreview(data))
       logger.info(
         { sscl: { filename, decryptedSize: data.length, sha256 } },
-        `SSCL test exchange pulled ${filename} (${data.length} bytes decrypted), content discarded`
+        `SSCL test exchange pulled ${filename} (${data.length} bytes decrypted), content not logged`
       )
     }
   })
   return {
     ok: files.every((file) => completedPullStatuses.has(file.status)),
-    files,
+    files: files.map((file) =>
+      file.status === 'received' && previews.has(file.filename)
+        ? { ...file, ...previews.get(file.filename) }
+        : file
+    ),
     notProcessed
   }
 }
@@ -108,17 +153,17 @@ const summarise = ({ ok, pushed, pushFolder, pulled }) => {
 }
 
 /**
- * Proves connectivity with SSCL: pushes a PGP encrypted and signed test file,
- * lists the push folder, and pulls every file in the pull folder (decrypts,
- * verifies, logs and discards it, then removes it from the pull folder). Each
- * step runs even if an earlier one fails, so the result shows what works.
- * Never runs in prod: the route is refused there at startup.
+ * Proves connectivity with SSCL: pushes a PGP encrypted and signed test file
+ * of the given type (the given content, or a dummy file), lists the push
+ * folder, and pulls every file in the pull folder (decrypts, verifies and
+ * logs it, then removes it from the pull folder). Each step runs even if an
+ * earlier one fails, so the result shows what works.
  * @param {TestExchangeParams} params
  */
-export async function runSsclTestExchange({ client, now }) {
+export async function runSsclTestExchange({ client, now, fileType, data }) {
   const pushed = await runStep({
     step: 'push',
-    work: () => pushTestFile({ client, now })
+    work: () => pushTestFile({ client, now, fileType, data })
   })
   const pushFolder = await runStep({
     step: 'list',

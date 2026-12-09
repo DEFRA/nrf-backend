@@ -3,25 +3,28 @@ import { config } from '../config.js'
 import { resetSsclClient } from '../services/sftp/get-sscl-client.js'
 import { setupTestServer } from '../test-utils/setup-test-server.js'
 import { generatePgpTestKeys } from '../test-utils/pgp-test-keys.js'
-import { buildReply, fakeSsclKeysFor } from '../test-utils/fake-sscl.js'
-import { receiveAsFakeSscl } from '../test-utils/fake-sscl-test-helpers.js'
 import {
-  fakeSsclReplyTime,
-  fakeSsclStartupReplyFilename
+  fakeSsclStartupReplyFilename,
+  fakeSsclStartupReplyText,
+  ssclTestCustomerText
 } from '../test-utils/fixtures/sscl.js'
-import { ssclTestLimits } from '../test-utils/sscl-test-helpers.js'
 import {
-  asSftpTestUser,
+  dropStartupReplyInSftpTestFolder,
+  receivePushedFromSftpTestFolder
+} from '../test-utils/sscl-route-test-helpers.js'
+import {
   clearSftpTestFolders,
   loadSftpRouteTestConfig,
   namesInSftpTestFolder,
-  putInSftpTestFolder,
   sftpRouteTestFolders as folders,
   sftpRouteTestTimeoutMs,
   sftpTestFileRequest,
   sftpTestHookTimeoutMs,
   sftpTestUsers
 } from '../test-utils/sftp-test-server.js'
+
+const invoiceFileType = 'NRLINV'
+const oneMbPlusOneByte = 1024 * 1024 + 1
 
 describe('POST /sftp/test-file', { timeout: sftpRouteTestTimeoutMs }, () => {
   const original = config.get('sscl')
@@ -60,13 +63,7 @@ describe('POST /sftp/test-file', { timeout: sftpRouteTestTimeoutMs }, () => {
   })
 
   it('pushes a test file SSCL accepts, lists it and pulls the reply waiting for NRF', async () => {
-    const reply = await buildReply({
-      about: 'startup',
-      time: fakeSsclReplyTime,
-      keys: fakeSsclKeysFor(keys),
-      maxFileBytes: ssclTestLimits.maxFileBytes
-    })
-    await putInSftpTestFolder({ direction: 'pull', folders, ...reply })
+    await dropStartupReplyInSftpTestFolder({ keys, folders })
 
     const response = await getServer().inject(sftpTestFileRequest())
 
@@ -97,20 +94,10 @@ describe('POST /sftp/test-file', { timeout: sftpRouteTestTimeoutMs }, () => {
       []
     )
 
-    const pushed = await asSftpTestUser({
-      direction: 'push',
-      work: (session) =>
-        session.download({
-          folder: folders.push,
-          filename: body.pushed.filename,
-          maxBytes: ssclTestLimits.maxFileBytes
-        })
-    })
-    const receipt = await receiveAsFakeSscl({
-      filename: body.pushed.filename,
-      data: pushed,
-      keys: fakeSsclKeysFor(keys),
-      maxFileBytes: ssclTestLimits.maxFileBytes
+    const receipt = await receivePushedFromSftpTestFolder({
+      keys,
+      folders,
+      filename: body.pushed.filename
     })
     expect(receipt.problems).toEqual([])
   })
@@ -131,9 +118,93 @@ describe('POST /sftp/test-file', { timeout: sftpRouteTestTimeoutMs }, () => {
     expect(response.statusCode).toBe(401)
   })
 
+  it('pushes an uploaded customer file under the customer file name', async () => {
+    const response = await getServer().inject(
+      sftpTestFileRequest({
+        payload: {
+          fileType: 'NRLCUST',
+          content: Buffer.from(ssclTestCustomerText).toString('base64')
+        }
+      })
+    )
+
+    expect(response.statusCode).toBe(200)
+    const { pushed } = JSON.parse(response.payload)
+    expect(pushed.filename).toMatch(/^rainv_NRLCUST_\d{14}\.dat\.pgp$/)
+    const receipt = await receivePushedFromSftpTestFolder({
+      keys,
+      folders,
+      filename: pushed.filename
+    })
+    expect(receipt.problems).toEqual([])
+    expect(receipt.contents.toString()).toBe(ssclTestCustomerText)
+  })
+
+  it('pushes a dummy invoice file when given a file type and no content', async () => {
+    const response = await getServer().inject(
+      sftpTestFileRequest({ payload: { fileType: invoiceFileType } })
+    )
+
+    const { pushed } = JSON.parse(response.payload)
+    const receipt = await receivePushedFromSftpTestFolder({
+      keys,
+      folders,
+      filename: pushed.filename
+    })
+    expect(receipt.contents.toString()).toMatch(
+      /^NRF to SSCL dummy invoice test file\n/
+    )
+  })
+
+  it('returns the content of each file received', async () => {
+    await dropStartupReplyInSftpTestFolder({ keys, folders })
+
+    const response = await getServer().inject(sftpTestFileRequest())
+
+    expect(JSON.parse(response.payload).pulled.files).toEqual([
+      expect.objectContaining({
+        filename: fakeSsclStartupReplyFilename,
+        status: 'received',
+        content: fakeSsclStartupReplyText,
+        contentTruncated: false
+      })
+    ])
+  })
+
+  it('refuses content just over 1 MB as not valid', async () => {
+    const response = await getServer().inject(
+      sftpTestFileRequest({
+        payload: {
+          fileType: invoiceFileType,
+          content: Buffer.alloc(oneMbPlusOneByte).toString('base64')
+        }
+      })
+    )
+
+    expect(response.statusCode).toBe(400)
+  })
+
+  it('refuses a body far over the size limit as too large', async () => {
+    const response = await getServer().inject(
+      sftpTestFileRequest({
+        payload: {
+          fileType: invoiceFileType,
+          content: Buffer.alloc(2 * oneMbPlusOneByte).toString('base64')
+        }
+      })
+    )
+
+    expect(response.statusCode).toBe(413)
+  })
+
   it.each([
     ['an empty', {}],
-    ['a', { filename: '../../etc/passwd' }]
+    ['a', { filename: '../../etc/passwd' }],
+    ['an unknown file type in the', { fileType: 'NRLPAY' }],
+    [
+      'content that is not base64 in the',
+      { fileType: invoiceFileType, content: '<not base64>' }
+    ]
   ])('refuses a request with %s JSON body', async (_case, payload) => {
     const response = await getServer().inject(sftpTestFileRequest({ payload }))
 

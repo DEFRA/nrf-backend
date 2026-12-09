@@ -65,3 +65,10 @@ export const fakeSsclInvoiceRecord = {
   accepted: true,
   problems: []
 }
+
+/**
+ * Content for an uploaded customer test file. Made up: SSCL's customer file
+ * format is not used here.
+ */
+export const ssclTestCustomerText =
+  'HDR|NRLCUST|1\nCUST|C0001|Test Developer Ltd\n'

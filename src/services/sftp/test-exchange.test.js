@@ -8,8 +8,11 @@ import {
   withCode
 } from '../../test-utils/sscl-test-helpers.js'
 import { createInMemorySsclClient } from '../../test-utils/in-memory-sscl.js'
+import { receivePushedInMemory } from '../../test-utils/fake-sscl-test-helpers.js'
 import {
   fakeSsclStartupReplyFilename as replyFilename,
+  fakeSsclStartupReplyText as replyText,
+  ssclTestCustomerText,
   ssclTestInvoiceFilename as testFilename,
   ssclTestInvoiceTime as now
 } from '../../test-utils/fixtures/sscl.js'
@@ -259,9 +262,144 @@ describe('runSsclTestExchange', () => {
       },
       expect.stringMatching(
         new RegExp(
-          `^SSCL test exchange pulled ${replyFilename} \\(\\d+ bytes decrypted\\), content discarded$`
+          `^SSCL test exchange pulled ${replyFilename} \\(\\d+ bytes decrypted\\), content not logged$`
         )
       )
     )
+  })
+
+  describe('the file it pushes', () => {
+    it('is a dummy invoice file when no file type or content is given', async () => {
+      const result = await runSsclTestExchange({ client, now })
+
+      expect(
+        (
+          await receivePushedInMemory({
+            sscl,
+            filename: result.pushed.filename
+          })
+        ).contents.toString()
+      ).toBe(
+        `NRF to SSCL dummy invoice test file\nSent: ${now.toISOString()}\n`
+      )
+    })
+
+    it('is a dummy customer file named for customers when the file type is NRLCUST', async () => {
+      const result = await runSsclTestExchange({
+        client,
+        now,
+        fileType: 'NRLCUST'
+      })
+
+      expect(result.pushed).toEqual({
+        ok: true,
+        filename: 'rainv_NRLCUST_20261109173005.dat.pgp'
+      })
+      expect(
+        (
+          await receivePushedInMemory({
+            sscl,
+            filename: result.pushed.filename
+          })
+        ).contents.toString()
+      ).toMatch(/^NRF to SSCL dummy customer test file\n/)
+    })
+
+    it('holds the content given', async () => {
+      const data = Buffer.from(ssclTestCustomerText)
+
+      const result = await runSsclTestExchange({
+        client,
+        now,
+        fileType: 'NRLCUST',
+        data
+      })
+
+      expect(
+        (
+          await receivePushedInMemory({
+            sscl,
+            filename: result.pushed.filename
+          })
+        ).contents.toString()
+      ).toBe(data.toString())
+    })
+
+    it('is a dummy file when the content given is empty', async () => {
+      const result = await runSsclTestExchange({
+        client,
+        now,
+        data: Buffer.alloc(0)
+      })
+
+      expect(result.pushed.ok).toBe(true)
+      expect(
+        (
+          await receivePushedInMemory({
+            sscl,
+            filename: result.pushed.filename
+          })
+        ).contents.toString()
+      ).toMatch(/^NRF to SSCL dummy invoice test file\n/)
+    })
+  })
+
+  describe('the content of the files it pulls', () => {
+    it('is returned for each file received', async () => {
+      const result = await runSsclTestExchange({ client, now })
+
+      expect(result.pulled.files).toEqual([
+        expect.objectContaining({
+          filename: replyFilename,
+          status: 'received',
+          content: replyText,
+          contentTruncated: false
+        })
+      ])
+    })
+
+    it('is not returned for a file that was not received', async () => {
+      overridePullSession({
+        transport: sscl.transport,
+        overrides: { remove: () => Promise.reject(new Error('denied')) }
+      })
+
+      const result = await runSsclTestExchange({ client, now })
+
+      expect(result.pulled.files).toEqual([
+        expect.not.objectContaining({ content: expect.anything() })
+      ])
+    })
+
+    it('is cut short, and says so, when the file is over the limit', async () => {
+      client.pullFiles = async ({ onFile }) => {
+        await onFile({
+          filename: replyFilename,
+          data: Buffer.alloc(32769, 'a'),
+          sha256: 'hash'
+        })
+        return {
+          files: [{ filename: replyFilename, size: 1, status: 'received' }],
+          notProcessed: 0
+        }
+      }
+
+      const result = await runSsclTestExchange({ client, now })
+
+      const [file] = result.pulled.files
+      expect(file.content).toHaveLength(32768)
+      expect(file.contentTruncated).toBe(true)
+    })
+
+    it('is never logged', async () => {
+      await runSsclTestExchange({ client, now })
+
+      const logged = JSON.stringify([
+        mockLogger.info.mock.calls,
+        mockLogger.warn.mock.calls,
+        mockLogger.error.mock.calls
+      ])
+      expect(logged).not.toContain(replyText.trim())
+    })
   })
 })
