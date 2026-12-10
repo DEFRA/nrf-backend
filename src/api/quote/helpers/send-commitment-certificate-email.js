@@ -15,10 +15,22 @@ const logger = createLogger()
  */
 
 /**
+ * @typedef {Pick<AcceptedLevy, 'units' | 'provisionalAmount' | 'inflationAdjustedAmount'>} CertificateEmailLevy - the figures the email shows
+ */
+
+/**
+ * @typedef {import('../../../services/db/quotes/quote-row-mapper.js').MappedQuote} MappedQuote
+ */
+
+/**
+ * @typedef {{ notificationId: string, sentDateTime: string }} SentEmail - a send Notify accepted
+ */
+
+/**
  * @param {object} params
  * @param {string} params.reference
- * @param {import('../../../services/db/quotes/quote-row-mapper.js').MappedQuote['edps']} params.edps
- * @param {AcceptedLevy} params.levy
+ * @param {MappedQuote['edps']} params.edps
+ * @param {CertificateEmailLevy} params.levy
  * @returns {import('./build-quote-email-content.js').EmailContent}
  */
 const emailContent = ({ reference, edps, levy }) =>
@@ -33,23 +45,26 @@ const emailContent = ({ reference, edps, levy }) =>
   })
 
 /**
- * Sends the email and records the notification. A send that throws is treated
- * like one Notify rejected, so that failure still leaves a row without an id.
+ * Builds and sends the email for a stored quote. A send that throws is treated
+ * like one Notify rejected, so no failure escapes to the caller.
  *
  * @param {object} params
- * @param {import('../../../common/helpers/postgres.js').Db} params.db
- * @param {import('../../../services/db/quotes/quote-row-mapper.js').MappedQuote} params.quote - as read back once the request to use is saved
- * @param {AcceptedLevy} params.levy - the levy calculation the user accepted
- * @returns {Promise<void>}
+ * @param {MappedQuote} params.quote
+ * @param {CertificateEmailLevy} params.levy
+ * @param {string} [params.emailReference=quote.reference] - the Notify client reference; a re-send passes one that names the attempt
+ * @returns {Promise<SentEmail | null>} null when Notify rejected the send
  */
-const sendAndRecord = async ({ db, quote, levy }) => {
-  const { id: quoteId, reference, email, edps } = quote
+const sendCertificateEmail = async ({
+  quote,
+  levy,
+  emailReference = quote.reference
+}) => {
+  const { reference, email, edps } = quote
 
-  let emailResult = null
   try {
-    emailResult = await sendEmail({
+    return await sendEmail({
       recipientEmailAddress: email.address,
-      emailReference: reference,
+      emailReference,
       emailBodyVariables: emailContent({ reference, edps, levy }),
       templateId: config.get('notify.templateIds.commitmentCertificate')
     })
@@ -58,13 +73,79 @@ const sendAndRecord = async ({ db, quote, levy }) => {
       error,
       `Notify sendEmail threw for the commitment certificate email of ${reference}`
     )
+    return null
   }
+}
+
+/**
+ * Sends the email and records the notification. A send that fails leaves a
+ * row without an id.
+ *
+ * @param {object} params
+ * @param {import('../../../common/helpers/postgres.js').Db} params.db
+ * @param {MappedQuote} params.quote - as read back once the request to use is saved
+ * @param {AcceptedLevy} params.levy - the levy calculation the user accepted
+ * @returns {Promise<void>}
+ */
+const sendAndRecord = async ({ db, quote, levy }) => {
+  const emailResult = await sendCertificateEmail({ quote, levy })
 
   await recordEmailNotification({
     db,
-    quoteId,
+    quoteId: quote.id,
     emailResult,
     emailType: EMAIL_TYPE_COMMITMENT_CERTIFICATE_LINK
+  })
+}
+
+/**
+ * The levy the request to use committed to, read from a stored quote. That
+ * request saved the accepted calculation as the quote's current one, one row
+ * per EDP, and every row carries the same figures. The database returns the
+ * amounts as strings; the email is built from numbers.
+ *
+ * @param {MappedQuote} quote
+ * @returns {CertificateEmailLevy | undefined} undefined when the quote has no calculation to show
+ */
+export const committedLevy = ({ edps }) => {
+  const { levyGbp } = edps[0] ?? {}
+
+  if (!levyGbp) {
+    return undefined
+  }
+
+  return {
+    units: levyGbp.units,
+    provisionalAmount: Number(levyGbp.amountExcludingVat),
+    inflationAdjustedAmount: Number(levyGbp.amountInflationAdjusted)
+  }
+}
+
+/**
+ * Sends the email again after Notify failed to deliver it, rebuilt from the
+ * quote as it is stored. Never throws: a send that fails counts as one Notify
+ * rejected, so the attempt is still recorded against the email's row.
+ *
+ * @param {object} params
+ * @param {MappedQuote} params.quote
+ * @param {number} params.retryNo - retry number, which makes the Notify reference unique to the attempt
+ * @returns {Promise<SentEmail | null>} null when nothing was sent
+ */
+export const resendCommitmentCertificateEmail = async ({ quote, retryNo }) => {
+  const levy = committedLevy(quote)
+
+  if (!levy) {
+    logger.warn(
+      { quoteId: quote.id },
+      `Quote ${quote.reference} has no levy calculation; its commitment certificate email cannot be re-sent`
+    )
+    return null
+  }
+
+  return sendCertificateEmail({
+    quote,
+    levy,
+    emailReference: `${quote.reference}-retry-${retryNo}`
   })
 }
 
@@ -73,9 +154,10 @@ const sendAndRecord = async ({ db, quote, levy }) => {
  * commitment certificate, and records the notification.
  *
  * Called once the request to use is saved. A repeat request is rejected, so
- * this is the only chance to send the email, and nothing here may fail the
- * request: reading the quote back, sending the email and recording the
- * notification are all guarded, and a failure is logged instead.
+ * nothing here may fail the request: reading the quote back, sending the
+ * email and recording the notification are all guarded, and a failure is
+ * logged instead. A delivery Notify reports as failed is retried later by
+ * the failed-email retry worker.
  *
  * @param {object} params
  * @param {import('../../../common/helpers/postgres.js').Db} params.db

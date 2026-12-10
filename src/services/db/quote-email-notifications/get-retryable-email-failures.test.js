@@ -1,6 +1,7 @@
 import { dbGetRetryableEmailFailures } from './get-retryable-email-failures.js'
 import { RETRYABLE_DELIVERY_STATUSES } from '../../../common/constants/notify-status.js'
 import {
+  EMAIL_TYPE_COMMITMENT_CERTIFICATE_LINK,
   EMAIL_TYPE_QUOTE_RESULTS,
   EMAIL_TYPE_RESEND_QUOTE_LINK,
   EMAIL_TYPE_RETRIEVE_QUOTE_LINK
@@ -223,6 +224,25 @@ describe('dbGetRetryableEmailFailures', () => {
     const failures = await failuresFor([superseded, stillFailing])
 
     expect(failures.map((r) => r.quote_id)).toEqual([stillFailing])
+  })
+
+  it('returns a failed commitment certificate email for retry', async () => {
+    const quoteId = await createQuoteWithId()
+
+    await seedNotification({
+      quoteId,
+      emailType: EMAIL_TYPE_COMMITMENT_CERTIFICATE_LINK,
+      status: 'temporary-failure',
+      minutes: 30
+    })
+
+    const failures = await failuresFor([quoteId])
+
+    expect(
+      failures.map(({ quote_id, email_type }) => ({ quote_id, email_type }))
+    ).toEqual([
+      { quote_id: quoteId, email_type: EMAIL_TYPE_COMMITMENT_CERTIFICATE_LINK }
+    ])
   })
 
   it('still retries a failed quote email after a newer retrieve quote email', async () => {

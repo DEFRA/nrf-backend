@@ -24,16 +24,17 @@ export const QUOTE_EMAIL_TYPES = [
 
 /**
  * The email types the Notify retry worker re-sends when Notify reports a
- * retryable delivery failure: the quote-class types above plus the
- * retrieve-quote magic link. Deliberately wider than QUOTE_EMAIL_TYPES — a
- * retrieve_quote_link email must never displace the quote's headline email
- * status, but a failed send is still retried. Keep the two lists separate.
+ * retryable delivery failure: the quote-class types above, the retrieve-quote
+ * magic link and the commitment certificate email. Deliberately wider than
+ * QUOTE_EMAIL_TYPES — an email of another kind must never displace the quote's
+ * headline email status, but a failed send is still retried. Keep the two
+ * lists separate.
  *
- * The commitment certificate email is deliberately absent: nothing re-sends it
- * yet. A type is only safe to add here once the retry worker has a sender for
- * it, because its dispatch falls back to the quote email for any other type.
+ * A type belongs here only once the retry worker has a sender for it: a type
+ * it has no sender for is skipped, so a failed email would never be retried.
  */
 export const RETRYABLE_EMAIL_TYPES = [
   ...QUOTE_EMAIL_TYPES,
-  EMAIL_TYPE_RETRIEVE_QUOTE_LINK
+  EMAIL_TYPE_RETRIEVE_QUOTE_LINK,
+  EMAIL_TYPE_COMMITMENT_CERTIFICATE_LINK
 ]

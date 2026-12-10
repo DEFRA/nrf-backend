@@ -11,3 +11,14 @@ export const mockNotifyClient = () => {
   vi.mocked(createNotifyClient).mockReturnValue({ sendEmail })
   return sendEmail
 }
+
+/**
+ * The Notify id of a send made through the mocked client.
+ * @param {ReturnType<typeof mockNotifyClient>} sendEmail - the mocked client's sendEmail
+ * @param {number} [call=0] - which send, oldest first
+ * @returns {Promise<string>} the notification id Notify returned for that send
+ */
+export const sentNotificationId = async (sendEmail, call = 0) => {
+  const { data } = await sendEmail.mock.results[call].value
+  return data.id
+}

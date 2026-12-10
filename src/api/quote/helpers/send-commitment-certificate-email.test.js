@@ -2,12 +2,22 @@ import { createNotifyClient } from '../../../services/send-email/notify-client.j
 import { config } from '../../../config.js'
 import {
   COMMITMENT_CERTIFICATE_LINK_EMAIL_TYPE,
+  commitmentCertificateEmailCommittedQuoteRow,
   commitmentCertificateEmailQuoteRow,
+  expectedCommitmentCertificateEmail,
   validCommitmentCertificateEmailInput
 } from '../../../test-utils/fixtures/emails.js'
 import { commitmentLevy } from '../../../test-utils/fixtures/quotePayloads.js'
-import { mockNotifyClient } from '../../../test-utils/mock-notify-client.js'
-import { sendCommitmentCertificateEmail } from './send-commitment-certificate-email.js'
+import {
+  mockNotifyClient,
+  sentNotificationId
+} from '../../../test-utils/mock-notify-client.js'
+import { mapQuoteRows } from '../../../services/db/quotes/quote-row-mapper.js'
+import {
+  committedLevy,
+  resendCommitmentCertificateEmail,
+  sendCommitmentCertificateEmail
+} from './send-commitment-certificate-email.js'
 
 vi.mock('../../../services/send-email/notify-client.js')
 
@@ -21,6 +31,26 @@ vi.mock('../../../common/helpers/logging/logger.js', () => ({
 }))
 
 const INSERT_NOTIFICATION = 'INSERT INTO quote_email_notifications'
+
+// The quote as the retry worker reads it back: a committed row through the
+// real mapper
+const storedQuote = mapQuoteRows([commitmentCertificateEmailCommittedQuoteRow])
+
+// The two ways a send fails. The first send and a re-send meet them alike.
+const FAILED_SENDS = [
+  [
+    'Notify rejects the send',
+    (sendEmail) => sendEmail.mockRejectedValue(new Error('Rejected'))
+  ],
+  [
+    'the Notify client cannot be created',
+    () => {
+      vi.mocked(createNotifyClient).mockImplementation(() => {
+        throw new Error('Notify API key is not set')
+      })
+    }
+  ]
+]
 
 describe('sendCommitmentCertificateEmail', () => {
   let db
@@ -70,31 +100,17 @@ describe('sendCommitmentCertificateEmail', () => {
   it('records the notification with the id Notify returns', async () => {
     await send()
 
-    const { data } = await notifySendEmail.mock.results[0].value
     expect(db.query).toHaveBeenCalledWith(
       expect.stringContaining(INSERT_NOTIFICATION),
       [
         commitmentCertificateEmailQuoteRow.id,
-        data.id,
+        await sentNotificationId(notifySendEmail),
         COMMITMENT_CERTIFICATE_LINK_EMAIL_TYPE
       ]
     )
   })
 
-  it.each([
-    [
-      'Notify rejects the send',
-      (sendEmail) => sendEmail.mockRejectedValue(new Error('Rejected'))
-    ],
-    [
-      'the Notify client cannot be created',
-      () => {
-        vi.mocked(createNotifyClient).mockImplementation(() => {
-          throw new Error('Notify API key is not set')
-        })
-      }
-    ]
-  ])(
+  it.each(FAILED_SENDS)(
     'records the notification without an id and logs when %s',
     async (_description, arrange) => {
       arrange(notifySendEmail)
@@ -136,5 +152,95 @@ describe('sendCommitmentCertificateEmail', () => {
 
     expect(notifySendEmail).not.toHaveBeenCalled()
     expect(db.query).toHaveBeenCalledTimes(1)
+  })
+})
+
+describe('committedLevy', () => {
+  it('reads the levy the request to use committed to, with the stored amounts as numbers', () => {
+    expect(committedLevy(storedQuote)).toEqual({
+      units: commitmentLevy.units,
+      provisionalAmount: commitmentLevy.provisionalAmount,
+      inflationAdjustedAmount: commitmentLevy.inflationAdjustedAmount
+    })
+  })
+
+  it('keeps the provisional and the inflation-adjusted amount apart', () => {
+    const quote = {
+      edps: [
+        {
+          levyGbp: {
+            units: 12,
+            amountExcludingVat: '1234.50',
+            amountInflationAdjusted: '9876.75'
+          }
+        }
+      ]
+    }
+
+    expect(committedLevy(quote)).toEqual({
+      units: 12,
+      provisionalAmount: 1234.5,
+      inflationAdjustedAmount: 9876.75
+    })
+  })
+
+  it('is undefined when the quote has no calculation to show', () => {
+    expect(committedLevy({ edps: [] })).toBeUndefined()
+  })
+})
+
+describe('resendCommitmentCertificateEmail', () => {
+  let notifySendEmail
+
+  beforeEach(() => {
+    notifySendEmail = mockNotifyClient()
+  })
+
+  it('sends the same email again, with a Notify reference that names the retry', async () => {
+    await resendCommitmentCertificateEmail({ quote: storedQuote, retryNo: 1 })
+
+    expect(notifySendEmail).toHaveBeenCalledTimes(1)
+    const [templateId, recipient, options] = notifySendEmail.mock.calls[0]
+    expect(templateId).toBe(
+      config.get('notify.templateIds.commitmentCertificate')
+    )
+    expect(recipient).toBe(commitmentCertificateEmailQuoteRow.email_address)
+    expect(options.reference).toBe(
+      `${commitmentCertificateEmailQuoteRow.reference}-retry-1`
+    )
+    // Rebuilt from the stored quote, so it is the email the developer first
+    // received, not a quote email
+    expect(options.personalisation).toEqual(expectedCommitmentCertificateEmail)
+  })
+
+  it.each(FAILED_SENDS)(
+    'returns null and logs when %s',
+    async (_description, arrange) => {
+      arrange(notifySendEmail)
+
+      await expect(
+        resendCommitmentCertificateEmail({ quote: storedQuote, retryNo: 1 })
+      ).resolves.toBeNull()
+
+      expect(mockLogger.error).toHaveBeenCalledWith(
+        expect.any(Error),
+        expect.any(String)
+      )
+    }
+  )
+
+  it('returns null and sends nothing when the quote has no calculation to show', async () => {
+    await expect(
+      resendCommitmentCertificateEmail({
+        quote: { ...storedQuote, edps: [] },
+        retryNo: 1
+      })
+    ).resolves.toBeNull()
+
+    expect(notifySendEmail).not.toHaveBeenCalled()
+    expect(mockLogger.warn).toHaveBeenCalledWith(
+      { quoteId: commitmentCertificateEmailQuoteRow.id },
+      expect.stringContaining(commitmentCertificateEmailQuoteRow.reference)
+    )
   })
 })

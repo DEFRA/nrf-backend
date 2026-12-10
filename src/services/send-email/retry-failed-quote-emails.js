@@ -6,7 +6,13 @@ import { dbUpdateEmailNotificationForRetry } from '../db/quote-email-notificatio
 import { sendQuoteEmail } from '../../api/quote/helpers/send-quote-email.js'
 import { buildRequestToUseLink } from '../../api/quote/helpers/build-request-to-use-link.js'
 import { sendRetrieveQuoteEmailWithFreshToken } from '../../api/quote/helpers/send-retrieve-quote-email-with-fresh-token.js'
-import { EMAIL_TYPE_RETRIEVE_QUOTE_LINK } from '../../common/constants/email-type.js'
+import { resendCommitmentCertificateEmail } from '../../api/quote/helpers/send-commitment-certificate-email.js'
+import {
+  EMAIL_TYPE_COMMITMENT_CERTIFICATE_LINK,
+  EMAIL_TYPE_QUOTE_RESULTS,
+  EMAIL_TYPE_RESEND_QUOTE_LINK,
+  EMAIL_TYPE_RETRIEVE_QUOTE_LINK
+} from '../../common/constants/email-type.js'
 
 const logger = createLogger()
 
@@ -17,6 +23,52 @@ const logger = createLogger()
 const ADVISORY_LOCK_KEY = "hashtext('nrf-notify-email-retry')"
 
 /**
+ * @typedef {object} ResendParams
+ * @property {import('../../common/helpers/postgres.js').Db} db - the locked pooled client
+ * @property {import('../db/quotes/quote-row-mapper.js').MappedQuote} quote - the quote as it is stored
+ * @property {number} retryNo - retry number, which keeps the Notify reference unique (the row's retry_count counts the re-sends made so far)
+ */
+
+/**
+ * Re-sends one kind of email for a stored quote. Returns null when Notify
+ * rejected the send.
+ *
+ * @callback ResendEmail
+ * @param {ResendParams} params
+ * @returns {Promise<import('../../api/quote/helpers/send-commitment-certificate-email.js').SentEmail | null>}
+ */
+
+/**
+ * @type {ResendEmail}
+ */
+const resendQuoteEmail = ({ quote, retryNo }) =>
+  sendQuoteEmail({
+    recipientEmailAddress: quote.email.address,
+    nrfQuoteReference: quote.reference,
+    emailReference: `${quote.reference}-retry-${retryNo}`,
+    nrfServiceUrl: config.get('frontEndBaseUrl'),
+    edps: quote.edps,
+    housingUnits: quote.housingUnits,
+    planningType: quote.planningType,
+    requestToUseLink: buildRequestToUseLink({
+      reference: quote.reference
+    })
+  })
+
+// One sender per retryable email type. A type with no entry here is skipped
+// by the worker, never sent as another kind of email.
+/** @type {Map<string, ResendEmail>} */
+const RESENDERS = new Map([
+  [EMAIL_TYPE_QUOTE_RESULTS, resendQuoteEmail],
+  [EMAIL_TYPE_RESEND_QUOTE_LINK, resendQuoteEmail],
+  [
+    EMAIL_TYPE_RETRIEVE_QUOTE_LINK,
+    ({ db, quote }) => sendRetrieveQuoteEmailWithFreshToken({ db, quote })
+  ],
+  [EMAIL_TYPE_COMMITMENT_CERTIFICATE_LINK, resendCommitmentCertificateEmail]
+])
+
+/**
  * Re-send one failed notification, updating the existing
  * quote_email_notifications row in place: retry_count is bumped, and on an
  * accepted send the row's notification_id / notify_send_status / timestamps
@@ -24,17 +76,19 @@ const ADVISORY_LOCK_KEY = "hashtext('nrf-notify-email-retry')"
  * rejection only bumps retry_count, so it still consumes budget without a
  * new notification_id. Vanished quotes are logged and skipped.
  *
- * The send goes out with the template for the row's email type: the quote
+ * The send goes out with the sender for the row's email type: the quote
  * results email (its Notify reference suffixed so the re-send can never be
- * deduplicated against an earlier attempt), or the retrieve quote link (a
+ * deduplicated against an earlier attempt), the retrieve quote link (a
  * fresh single-use token — the emailed link's raw value is unrecoverable —
- * with no Notify reference to vary, matching its initial send).
+ * with no Notify reference to vary, matching its initial send), or the
+ * commitment certificate email, rebuilt from the stored quote. A type with
+ * no sender is logged and left alone.
  *
  * @param {object} params
- * @param {{ query: Function }} params.db - the locked pooled client
+ * @param {import('../../common/helpers/postgres.js').Db} params.db - the locked pooled client
  * @param {number} params.notificationRowId - quote_email_notifications.id of the row to update
  * @param {number} params.quoteId
- * @param {string} params.emailType - which template to re-send for the row
+ * @param {string} params.emailType - which email to re-send for the row
  * @param {number} params.retryNo - retry number, keeps the Notify reference unique (the DB attempt_no counts the initial send too)
  */
 const retryEmail = async ({
@@ -44,27 +98,22 @@ const retryEmail = async ({
   emailType,
   retryNo
 }) => {
+  const resend = RESENDERS.get(emailType)
+  if (!resend) {
+    logger.warn(
+      { quoteId, emailType },
+      `No sender for email type ${emailType}; skipping email retry (quoteId: ${quoteId})`
+    )
+    return
+  }
+
   const quote = await dbGetQuoteById({ db, id: quoteId })
   if (!quote) {
     logger.warn({ quoteId }, 'Quote no longer exists; skipping email retry')
     return
   }
 
-  const emailResult =
-    emailType === EMAIL_TYPE_RETRIEVE_QUOTE_LINK
-      ? await sendRetrieveQuoteEmailWithFreshToken({ db, quote })
-      : await sendQuoteEmail({
-          recipientEmailAddress: quote.email.address,
-          nrfQuoteReference: quote.reference,
-          emailReference: `${quote.reference}-retry-${retryNo}`,
-          nrfServiceUrl: config.get('frontEndBaseUrl'),
-          edps: quote.edps,
-          housingUnits: quote.housingUnits,
-          planningType: quote.planningType,
-          requestToUseLink: buildRequestToUseLink({
-            reference: quote.reference
-          })
-        })
+  const emailResult = await resend({ db, quote, retryNo })
 
   await dbUpdateEmailNotificationForRetry({
     db,
@@ -82,15 +131,17 @@ const retryEmail = async ({
 
 /**
  * One retry run (NRF2-849): claim an advisory lock, fetch a bounded batch of
- * emails that ended in a retryable status, re-send each with the template for
- * its type (the quote results email, or the retrieve quote link with a fresh
- * access token), and update the existing notification row in place. Each
- * attempt (accepted or Notify-rejected) bumps retry_count so the budget runs
- * down uniformly. A DB failure is presumed to be a dead connection, so the
- * batch stops rather than burning more Notify sends whose updates could never
- * be recorded. Once the budget is spent no further attempts are made and
- * nothing alerts — the developer must then submit a new quote request with a
- * valid address, or request a new magic link.
+ * emails that ended in a retryable status, re-send each with the sender for
+ * its type (the quote results email, the retrieve quote link with a fresh
+ * access token, or the commitment certificate email rebuilt from the stored
+ * quote), and update the existing notification row in place. Each attempt
+ * (accepted or Notify-rejected) bumps retry_count so the budget runs down
+ * uniformly. A DB failure is presumed to be a dead connection, so the batch
+ * stops rather than burning more Notify sends whose updates could never be
+ * recorded. Once the budget is spent no further attempts are made and nothing
+ * alerts — the developer must then submit a new quote request with a valid
+ * address, or request a new magic link. Nothing can send a commitment
+ * certificate email again; its failure stays on the admin quote page.
  *
  * Uses a single pooled client for the whole run so the session-level advisory
  * lock spans every query. The lock is session-scoped (tied to this connection)

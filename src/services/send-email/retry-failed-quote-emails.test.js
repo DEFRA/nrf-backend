@@ -5,11 +5,18 @@ import { dbGetQuoteById } from '../db/quotes/get-quote-by-id.js'
 import { sendQuoteEmail } from '../../api/quote/helpers/send-quote-email.js'
 import { sendRetrieveQuoteEmailWithFreshToken } from '../../api/quote/helpers/send-retrieve-quote-email-with-fresh-token.js'
 import {
+  EMAIL_TYPE_COMMITMENT_CERTIFICATE_LINK,
   EMAIL_TYPE_QUOTE_RESULTS,
-  EMAIL_TYPE_RETRIEVE_QUOTE_LINK
+  EMAIL_TYPE_RETRIEVE_QUOTE_LINK,
+  RETRYABLE_EMAIL_TYPES
 } from '../../common/constants/email-type.js'
 import { config } from '../../config.js'
+import {
+  mockNotifyClient,
+  sentNotificationId
+} from '../../test-utils/mock-notify-client.js'
 
+vi.mock('./notify-client.js')
 vi.mock('../db/quote-email-notifications/get-retryable-email-failures.js')
 vi.mock(
   '../db/quote-email-notifications/update-email-notification-for-retry.js'
@@ -53,14 +60,18 @@ const makeQuote = (id) => ({
         amountExcludingVat: 1100,
         amountInflationAdjusted: 1122,
         baseAmount: 1000,
-        modelVersion: 1
+        modelVersion: 1,
+        units: 5
       }
     }
   ]
 })
 
 describe('retryFailedQuoteEmails', () => {
+  let notifySendEmail
+
   beforeEach(() => {
+    notifySendEmail = mockNotifyClient()
     dbGetQuoteById.mockImplementation(async ({ id }) => makeQuote(id))
     dbUpdateEmailNotificationForRetry.mockResolvedValue(undefined)
     sendQuoteEmail.mockResolvedValue({
@@ -344,6 +355,12 @@ describe('retryFailedQuoteEmails', () => {
         quote_id: 43,
         retry_count: 0,
         email_type: EMAIL_TYPE_RETRIEVE_QUOTE_LINK
+      },
+      {
+        id: 300,
+        quote_id: 44,
+        retry_count: 0,
+        email_type: EMAIL_TYPE_COMMITMENT_CERTIFICATE_LINK
       }
     ])
 
@@ -358,7 +375,11 @@ describe('retryFailedQuoteEmails', () => {
       db: client,
       quote: makeQuote(43)
     })
-    expect(dbUpdateEmailNotificationForRetry).toHaveBeenCalledTimes(2)
+    expect(notifySendEmail).toHaveBeenCalledTimes(1)
+    expect(notifySendEmail.mock.calls[0][2].reference).toBe(
+      'NRF-0000044-retry-1'
+    )
+    expect(dbUpdateEmailNotificationForRetry).toHaveBeenCalledTimes(3)
     expect(dbUpdateEmailNotificationForRetry).toHaveBeenCalledWith({
       db: client,
       id: 100,
@@ -369,6 +390,109 @@ describe('retryFailedQuoteEmails', () => {
       id: 200,
       notificationId: 'retrieve-notify-id'
     })
+    expect(dbUpdateEmailNotificationForRetry).toHaveBeenCalledWith({
+      db: client,
+      id: 300,
+      notificationId: await sentNotificationId(notifySendEmail)
+    })
+  })
+
+  it('re-sends a failed commitment certificate email from the stored quote, and updates the existing row with the new notification id', async () => {
+    const { pool, client } = makePool(true)
+    dbGetRetryableEmailFailures.mockResolvedValue([
+      {
+        id: 300,
+        quote_id: 42,
+        retry_count: 0,
+        email_type: EMAIL_TYPE_COMMITMENT_CERTIFICATE_LINK
+      }
+    ])
+
+    await retryFailedQuoteEmails({ pool })
+
+    // It goes out as the certificate email, never as a quote email
+    expect(sendQuoteEmail).not.toHaveBeenCalled()
+    expect(sendRetrieveQuoteEmailWithFreshToken).not.toHaveBeenCalled()
+    expect(notifySendEmail).toHaveBeenCalledTimes(1)
+    const [templateId, recipient, options] = notifySendEmail.mock.calls[0]
+    expect(templateId).toBe(
+      config.get('notify.templateIds.commitmentCertificate')
+    )
+    expect(recipient).toBe(makeQuote(42).email.address)
+    expect(options.reference).toBe('NRF-0000042-retry-1')
+    // Rebuilt from the quote's stored calculation
+    expect(options.personalisation.content).toContain('£1,100 (plus VAT)')
+    expect(options.personalisation.content).toContain('£1,122 (plus VAT)')
+    expect(options.personalisation.content).toContain('total of 5 units.')
+    expect(dbUpdateEmailNotificationForRetry).toHaveBeenCalledTimes(1)
+    expect(dbUpdateEmailNotificationForRetry).toHaveBeenCalledWith({
+      db: client,
+      id: 300,
+      notificationId: await sentNotificationId(notifySendEmail)
+    })
+  })
+
+  it('bumps retry_count without a new notification id when Notify rejects a commitment certificate email retry', async () => {
+    const { pool, client } = makePool(true)
+    dbGetRetryableEmailFailures.mockResolvedValue([
+      {
+        id: 300,
+        quote_id: 42,
+        retry_count: 2,
+        email_type: EMAIL_TYPE_COMMITMENT_CERTIFICATE_LINK
+      }
+    ])
+    notifySendEmail.mockRejectedValue(new Error('Rejected'))
+
+    await retryFailedQuoteEmails({ pool })
+
+    expect(dbUpdateEmailNotificationForRetry).toHaveBeenCalledWith({
+      db: client,
+      id: 300,
+      notificationId: null
+    })
+    expect(mockLogger.warn).toHaveBeenCalledWith(
+      { quoteId: 42, retryNo: 3 },
+      expect.any(String)
+    )
+  })
+
+  it.each(RETRYABLE_EMAIL_TYPES)(
+    're-sends a failed %s email and records the attempt, so no listed type goes untreated',
+    async (emailType) => {
+      const { pool, client } = makePool(true)
+      dbGetRetryableEmailFailures.mockResolvedValue([
+        { id: 100, quote_id: 42, retry_count: 0, email_type: emailType }
+      ])
+
+      await retryFailedQuoteEmails({ pool })
+
+      expect(dbUpdateEmailNotificationForRetry).toHaveBeenCalledTimes(1)
+      expect(dbUpdateEmailNotificationForRetry).toHaveBeenCalledWith({
+        db: client,
+        id: 100,
+        notificationId: expect.any(String)
+      })
+    }
+  )
+
+  it('leaves a row alone whose email type has no sender, sending nothing', async () => {
+    const { pool } = makePool(true)
+    dbGetRetryableEmailFailures.mockResolvedValue([
+      { id: 400, quote_id: 42, retry_count: 0, email_type: 'unsendable_type' }
+    ])
+
+    await retryFailedQuoteEmails({ pool })
+
+    expect(sendQuoteEmail).not.toHaveBeenCalled()
+    expect(sendRetrieveQuoteEmailWithFreshToken).not.toHaveBeenCalled()
+    expect(notifySendEmail).not.toHaveBeenCalled()
+    expect(dbGetQuoteById).not.toHaveBeenCalled()
+    expect(dbUpdateEmailNotificationForRetry).not.toHaveBeenCalled()
+    expect(mockLogger.warn).toHaveBeenCalledWith(
+      { quoteId: 42, emailType: 'unsendable_type' },
+      expect.any(String)
+    )
   })
 
   it('still releases the client when the advisory-unlock query rejects', async () => {

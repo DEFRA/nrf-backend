@@ -134,6 +134,18 @@ export const commitmentCertificateEmailQuoteRow = {
   edp_name: validEdpsPayload.edps[0].edpName
 }
 
+/**
+ * The quote of `commitmentCertificateEmailQuoteRow` once the request to use
+ * has saved the levy it committed to, as the database returns it to the retry
+ * worker. The amounts are NUMERIC columns, so they arrive as strings.
+ */
+export const commitmentCertificateEmailCommittedQuoteRow = {
+  ...commitmentCertificateEmailQuoteRow,
+  levy_provisional_amount: '30000.00',
+  levy_inflation_adjusted: '30000.00',
+  levy_units: commitmentLevy.units
+}
+
 export const COMMITMENT_CERTIFICATE_PAGE_PATH =
   '/request-to-use/commitment-certificate'
 
