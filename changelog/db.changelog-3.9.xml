@@ -101,4 +101,27 @@
     </rollback>
   </changeSet>
 
+  <changeSet id="44" author="fabien.saujot">
+    <!-- Allow the request to use confirmation email (the link to the commitment certificate) -->
+    <sql>
+      ALTER TABLE quote_email_notifications DROP CONSTRAINT chk_qen_email_type;
+      ALTER TABLE quote_email_notifications
+        ADD CONSTRAINT chk_qen_email_type
+        CHECK (email_type IN ('quote_results', 'resend_quote_link', 'retrieve_quote_link', 'commitment_certificate_link'));
+    </sql>
+
+    <rollback>
+      <!-- The DELETE is deliberate: the narrowed CHECK cannot be re-added while
+           commitment_certificate_link rows exist. Rolling back therefore discards the
+           record of any confirmation email already sent. -->
+      <sql>
+        DELETE FROM quote_email_notifications WHERE email_type = 'commitment_certificate_link';
+        ALTER TABLE quote_email_notifications DROP CONSTRAINT chk_qen_email_type;
+        ALTER TABLE quote_email_notifications
+          ADD CONSTRAINT chk_qen_email_type
+          CHECK (email_type IN ('quote_results', 'resend_quote_link', 'retrieve_quote_link'));
+      </sql>
+    </rollback>
+  </changeSet>
+
 </databaseChangeLog>

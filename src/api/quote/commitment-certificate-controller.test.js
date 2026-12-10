@@ -1,10 +1,19 @@
 import { mockNotifyClient } from '../../test-utils/mock-notify-client.js'
 import { setupTestServer } from '../../test-utils/setup-test-server.js'
+import { config } from '../../config.js'
+import {
+  COMMITMENT_CERTIFICATE_LINK_EMAIL_TYPE,
+  COMMITMENT_CERTIFICATE_PAGE_PATH,
+  expectedCommitmentCertificateEmail,
+  SERVICE_URL
+} from '../../test-utils/fixtures/emails.js'
 import {
   commitmentFullAddress,
   commitmentLevy,
   commitmentOriginalNrlAmendment,
-  validEdpsPayload
+  commitmentUser,
+  validEdpsPayload,
+  validQuotePayload
 } from '../../test-utils/fixtures/quotePayloads.js'
 import {
   buildCommitmentCertificatePayload,
@@ -141,6 +150,155 @@ describe('Commitment certificate endpoint', () => {
       expect(quote.commitmentCertificateCreatedAt).toBeNull()
     }
   )
+
+  describe('commitment certificate email', () => {
+    let notifySendEmail
+
+    beforeEach(() => {
+      notifySendEmail = mockNotifyClient()
+    })
+
+    const firstSentEmail = async () => {
+      const [templateId, recipient, options] = notifySendEmail.mock.calls[0]
+      const { data } = await notifySendEmail.mock.results[0].value
+      return { templateId, recipient, options, notificationId: data.id }
+    }
+
+    // Saving the quote's results emails the quote first, so forget that send:
+    // each test then sees only what the request to use caused
+    const createQuoteWithResultsPastItsEmail = async () => {
+      const reference = await createQuoteWithResults()
+      notifySendEmail.mockClear()
+      return reference
+    }
+
+    const QUOTE_RESULTS = 'quote_results'
+
+    it("should email the quote's email address with a link to its commitment certificate", async () => {
+      const reference = await createQuoteWithResultsPastItsEmail()
+
+      const response = await sendCommitmentCertificateRequest({
+        server: getServer(),
+        reference
+      })
+      const { templateId, recipient, options } = await firstSentEmail()
+
+      expect(response.statusCode).toBe(200)
+      expect(templateId).toBe(
+        config.get('notify.templateIds.commitmentCertificate')
+      )
+      expect(recipient).toBe(validQuotePayload.email)
+      expect(recipient).not.toBe(commitmentUser.email)
+      expect(options.reference).toBe(reference)
+      expect(options.personalisation.subject).toBe(
+        expectedCommitmentCertificateEmail.subject
+      )
+      expect(options.personalisation.content).toContain(
+        `## NRL reference: ${reference}`
+      )
+      expect(options.personalisation.content).toContain(
+        `[Download your commitment certificate](${SERVICE_URL}${COMMITMENT_CERTIFICATE_PAGE_PATH}/${reference})`
+      )
+      expect(options.personalisation.content).toContain(
+        `${validEdpsPayload.edps[0].edpName}.`
+      )
+      expect(options.personalisation.content).toContain(
+        'housing with a total of 10 units.'
+      )
+      expect(
+        options.personalisation.content.match(/£30,000 \(plus VAT\)/g) ?? []
+      ).toHaveLength(2)
+    })
+
+    it('should record the notification so its delivery status can be polled', async () => {
+      const reference = await createQuoteWithResultsPastItsEmail()
+
+      await sendCommitmentCertificateRequest({ server: getServer(), reference })
+      const { notificationId } = await firstSentEmail()
+
+      const { emailNotifications } = await getQuote({
+        server: getServer(),
+        reference
+      })
+      expect(emailNotifications).toEqual([
+        expect.objectContaining({ emailType: QUOTE_RESULTS }),
+        expect.objectContaining({
+          emailType: COMMITMENT_CERTIFICATE_LINK_EMAIL_TYPE,
+          notificationId,
+          notifySendStatus: null
+        })
+      ])
+    })
+
+    it('should email once when several requests arrive together', async () => {
+      const reference = await createQuoteWithResultsPastItsEmail()
+
+      const responses = await Promise.all(
+        Array.from({ length: 5 }, () =>
+          sendCommitmentCertificateRequest({ server: getServer(), reference })
+        )
+      )
+
+      expect(
+        responses.map((response) => response.statusCode).toSorted()
+      ).toEqual([200, 409, 409, 409, 409])
+      expect(notifySendEmail).toHaveBeenCalledTimes(1)
+    })
+
+    it.each([
+      [
+        'the quote already has a commitment certificate',
+        async () => {
+          const reference = await createQuoteWithResultsPastItsEmail()
+          await sendCommitmentCertificateRequest({
+            server: getServer(),
+            reference
+          })
+          notifySendEmail.mockClear()
+          return { reference, statusCode: 409 }
+        }
+      ],
+      [
+        'the quote does not exist',
+        async () => ({ reference: 'NRL-999999', statusCode: 404 })
+      ],
+      [
+        'the quote has no levy results',
+        async () => ({ reference: await createReference(), statusCode: 409 })
+      ]
+    ])('should send no email when %s', async (_description, arrange) => {
+      const { reference, statusCode } = await arrange()
+
+      const response = await sendCommitmentCertificateRequest({
+        server: getServer(),
+        reference
+      })
+
+      expect(response.statusCode).toBe(statusCode)
+      expect(notifySendEmail).not.toHaveBeenCalled()
+    })
+
+    it('should still complete the request when Notify rejects the email', async () => {
+      const reference = await createQuoteWithResultsPastItsEmail()
+      notifySendEmail.mockRejectedValue(new Error('Notify rejected the send'))
+
+      const response = await sendCommitmentCertificateRequest({
+        server: getServer(),
+        reference
+      })
+
+      const quote = await getQuote({ server: getServer(), reference })
+      expect(response.statusCode).toBe(200)
+      expect(quote.commitmentCertificateCreatedAt).not.toBeNull()
+      expect(quote.emailNotifications).toEqual([
+        expect.objectContaining({ emailType: QUOTE_RESULTS }),
+        expect.objectContaining({
+          emailType: COMMITMENT_CERTIFICATE_LINK_EMAIL_TYPE,
+          notificationId: null
+        })
+      ])
+    })
+  })
 
   describe('levy calculation history', () => {
     it('should add a request to use row with the accepted levy, keeping the quote row', async () => {

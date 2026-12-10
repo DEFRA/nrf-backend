@@ -6,6 +6,7 @@ import {
   COMMITMENT_CERTIFICATE_NO_RESULTS
 } from '../../services/db/quotes/create-commitment-certificate.js'
 import { dbGetQuote } from '../../services/db/quotes/get-quote.js'
+import { sendCommitmentCertificateEmail } from './helpers/send-commitment-certificate-email.js'
 import { statusCodes } from '../../common/constants/status-codes.js'
 import { referenceParamSchema } from './validation/reference-param-schema.js'
 
@@ -37,6 +38,16 @@ import { referenceParamSchema } from './validation/reference-param-schema.js'
  *       Defra ID user's new email belongs to a quote journey user with no Defra
  *       ID, that user is merged into theirs: its quotes move to the Defra ID
  *       user and it is deleted.
+ *
+ *       Once everything is saved, the request to use confirmation email is
+ *       sent to the quote's email address, with a link to the quote's
+ *       commitment certificate, and its notification is recorded. The quote's
+ *       email address is the one given in the quote journey, which can differ
+ *       from the email of the Defra ID account that completed request to use.
+ *       Nothing about the email can fail the request, which cannot be
+ *       repeated: a quote that cannot be read back, or an email that cannot
+ *       be sent, is logged, and a failed send is recorded without an id. The
+ *       quote stays committed either way.
  *     parameters:
  *       - in: path
  *         name: reference
@@ -170,7 +181,7 @@ import { referenceParamSchema } from './validation/reference-param-schema.js'
  *                     enum: [full-planning-permission, outline-planning-permission, hybrid-planning-permission, other]
  *     responses:
  *       200:
- *         description: Commitment certificate creation recorded
+ *         description: Commitment certificate creation recorded; the request to use confirmation email is then sent, and a failure to send it is logged rather than failing the request
  *       400:
  *         description: Reference format or body is invalid
  *       404:
@@ -214,6 +225,7 @@ export const commitmentCertificateController = {
     })
 
     if (outcome === COMMITMENT_CERTIFICATE_CREATED) {
+      await sendCommitmentCertificateEmail({ db: request.pg, reference, levy })
       return h.response().code(statusCodes.ok)
     }
 

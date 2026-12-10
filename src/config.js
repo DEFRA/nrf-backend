@@ -172,6 +172,12 @@ const config = convict({
         format: String,
         default: '4dbda9d8-cec0-456b-b8c3-6c4c170d94c9',
         env: 'NOTIFY_TEMPLATE_ID_RETRIEVE_QUOTE'
+      },
+      commitmentCertificate: {
+        doc: 'Notify template ID for the request to use confirmation email containing the link to the commitment certificate. The template only passes through the subject and Markdown content the backend builds, so the copy changes with a backend deploy and never in the Notify console',
+        format: String,
+        default: 'f7f18746-a507-429f-9647-f0106aa2610d',
+        env: 'NOTIFY_TEMPLATE_ID_COMMITMENT_CERTIFICATE'
       }
     },
     send: {

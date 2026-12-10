@@ -1,0 +1,95 @@
+/**
+ * The subject line. Unlike the other emails it is not the email's first line:
+ * this wording was chosen while the final subject is still being agreed.
+ */
+export const COMMITMENT_CERTIFICATE_EMAIL_SUBJECT =
+  'Nature restoration levy – commitment certificate'
+
+/**
+ * The whole request to use confirmation email in Notify template notation: the
+ * same Markdown and ((placeholders)) a Notify template would hold, filled in by
+ * buildCommitmentCertificateEmailContent. Kept as one string so it can be
+ * compared line for line with the prototype.
+ *
+ * A new line renders as a line break in the email. The links that go nowhere
+ * are placeholders for pages that do not exist yet.
+ */
+export const COMMITMENT_CERTIFICATE_EMAIL_TEMPLATE = `# You have requested to use the nature restoration levy
+
+## NRL reference: ((nrfQuoteReference))
+
+Thank you for submitting details of the relevant development on [Request to use the nature restoration levy](((startPageUrl))).
+
+## Next steps
+
+[Download your commitment certificate](((certificateUrl)))
+
+Submit this certificate with your planning application.
+
+Your commitment will expire after 6 months from the date of issue, unless an application for planning permission is made.
+
+This commitment certificate will disapply the relevant environmental obligations that would otherwise have arisen because of the environmental impact of the development.
+
+Environmental impacts of development not covered by this Environmental Delivery Plan (EDP) will need to be addressed through other environmental assessment processes such as a [habitats regulations assessment](https://www.gov.uk/guidance/habitats-regulations-assessments-protecting-a-european-site).
+
+## Details of the relevant development
+
+The relevant development is planned to have housing with a total of ((residentialUnits)).
+
+## Environmental Delivery Plan (EDP)
+
+((edpNames)).
+
+## Nature restoration levy amount
+
+### Provisional nature restoration levy amount
+
+((levyAmount)) (plus VAT)
+
+The provisional amount is calculated from the charging schedule in the relevant EDP.
+
+### Inflation-adjusted nature restoration levy amount
+
+((levyAmountInflationAdjusted)) (plus VAT)
+
+The inflation-adjusted amount shows the indicative levy amount for the year this commitment was issued. Inflation adjustments will continue to apply until the total levy amount has been paid.
+
+## How the nature restoration levy was calculated
+
+The levy has been calculated from the details you submitted and the charging schedule for the relevant EDP. [Read about the charging schedule for the EDP](#).
+
+The levy amount is shown excluding VAT, which is charged at 20%.
+
+The amount includes annual inflation in line with the Royal Institution of Chartered Surveyors (RICS) Community Infrastructure Levy (CIL) Index, published 1 November and applied 1 January for the following calendar year.
+
+## What your levy will pay for
+
+Your levy will fund conservation measures delivered under the relevant EDPs, including their long-term management, monitoring and maintenance as well as scheme administration costs.
+
+EDPs set out measures needed to address the environmental impacts of development in an area and deliver an overall improvement in the conservation status of the environmental feature(s) set out in the EDP.
+
+## Preparing to pay the nature restoration levy
+
+If planning permission (or any other type of consent, permission or authorisation as appropriate) is granted and you are ready to commence development, you will need to assume liability to pay the levy in line with Regulation 8 of the Levy Regulations. The assumption of liability notice should be submitted only when you are ready to commence development, because this will trigger payment of the levy. [View the liability forms for the nature restoration levy](#).
+
+Your levy liability arises when you assume liability to pay. Natural England will issue a liability notice that sets out your total levy liability and payment terms.
+
+During the assumption of liability process, you will confirm if you will be paying the levy in full or through an instalment plan where available. [Read about paying by instalments](#).
+
+We will adjust your levy amount for inflation based on the calendar year in which your levy liability arises. We will also apply annual inflation to each instalment payment.
+
+You must pay the levy in full, or make your first instalment payment, before commencement of development. We will then notify the local planning authority that the condition has been met. [Read about paying the nature restoration levy](#).
+
+There are possible consequences if the levy is not paid. [Learn about the nature restoration levy enforcement policy](#).
+
+## Get help with the nature restoration levy
+
+If you need help with the nature restoration levy, contact Natural England.
+
+Email: [enquiries@naturalengland.org.uk](mailto:enquiries@naturalengland.org.uk)
+Telephone: 0300 060 3900
+Monday to Friday, 10am to 4pm, except bank holidays
+
+[Find out about call charges](https://www.gov.uk/call-charges)
+
+[What do you think of this service?](https://defragroup.eu.qualtrics.com/jfe/form/SV_9yRhrdtbb3vmw86?Journey=RequestToUse) (takes 30 seconds)`
