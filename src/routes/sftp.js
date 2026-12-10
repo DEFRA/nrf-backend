@@ -21,7 +21,9 @@ const testFilePayload = Joi.object({
     .required(),
   // The length check refuses a body far too big before it is decoded; base64
   // rounds up, so the decoded size is checked as well.
+  // Empty content sends the dummy file, as no content does.
   content: Joi.string()
+    .allow('')
     .base64()
     .max(maxTestFileBase64Chars)
     .custom((value, helpers) =>
@@ -42,9 +44,9 @@ const testFilePayload = Joi.object({
  *       Pushes a PGP encrypted and signed test file to SSCL's MOVEit push
  *       folder and lists it. The file is named for its fileType (NRLINV or
  *       NRLCUST, NRLINV with no body) and holds the base64 content given, up
- *       to 1 MB, or a dummy file when there is none. Then pulls every file in
- *       the pull folder: decrypts and verifies it, logs it without its
- *       content, and removes it from the pull folder. Each received file
+ *       to 1 MB, or a dummy file when it is missing or empty. Then pulls
+ *       every file in the pull folder: decrypts and verifies it, logs it
+ *       without its content, and removes it from the pull folder. Each received file
  *       comes back with the start of its content (up to 32 KB, as UTF-8
  *       text), in prod too, so SSCL's test files can be checked there. A
  *       file that fails any step is left in place. Only registered when

@@ -140,21 +140,27 @@ describe('POST /sftp/test-file', { timeout: sftpRouteTestTimeoutMs }, () => {
     expect(receipt.contents.toString()).toBe(ssclTestCustomerText)
   })
 
-  it('pushes a dummy invoice file when given a file type and no content', async () => {
-    const response = await getServer().inject(
-      sftpTestFileRequest({ payload: { fileType: invoiceFileType } })
-    )
+  it.each([
+    ['no content', {}],
+    ['empty content', { content: '' }]
+  ])(
+    'pushes a dummy invoice file when given a file type and %s',
+    async (_, body) => {
+      const response = await getServer().inject(
+        sftpTestFileRequest({ payload: { fileType: invoiceFileType, ...body } })
+      )
 
-    const { pushed } = JSON.parse(response.payload)
-    const receipt = await receivePushedFromSftpTestFolder({
-      keys,
-      folders,
-      filename: pushed.filename
-    })
-    expect(receipt.contents.toString()).toMatch(
-      /^NRF to SSCL dummy invoice test file\n/
-    )
-  })
+      const { pushed } = JSON.parse(response.payload)
+      const receipt = await receivePushedFromSftpTestFolder({
+        keys,
+        folders,
+        filename: pushed.filename
+      })
+      expect(receipt.contents.toString()).toMatch(
+        /^NRF to SSCL dummy invoice test file\n/
+      )
+    }
+  )
 
   it('returns the content of each file received', async () => {
     await dropStartupReplyInSftpTestFolder({ keys, folders })
