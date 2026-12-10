@@ -75,7 +75,7 @@ const config = convict({
     env: 'FRONTEND_BASE_URL'
   },
   cdpEnvironment: {
-    doc: 'The CDP environment the app is running in. With the addition of "local" for local development. Not set means unknown, which the SSCL test route refuses to run in',
+    doc: 'The CDP environment the app is running in. With the addition of "local" for local development',
     format: [
       'local',
       'infra-dev',
@@ -372,7 +372,7 @@ const config = convict({
   },
   sscl: {
     testEnabled: {
-      doc: 'Enable the POST /sftp/test-file route that pushes and pulls SSCL test files. Needs the SSCL SFTP and PGP settings below, which are checked at startup. The route removes every file it pulls from the pull folder, so never point it at a folder holding real SSCL replies. The backend refuses to start in prod if true, which relies on ENVIRONMENT being set',
+      doc: 'Enable the POST /sftp/test-file route that pushes and pulls SSCL test files. Needs the SSCL SFTP and PGP settings below, which are checked at startup. The route removes every file it pulls from the pull folder, so never point it at a folder holding real SSCL replies. In prod, switch it off before live invoices are sent',
       format: Boolean,
       default: false,
       env: 'SSCL_SFTP_TEST_ENABLED'
