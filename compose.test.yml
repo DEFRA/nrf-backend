@@ -101,7 +101,7 @@ services:
     platform: linux/amd64
     ports:
       - '127.0.0.1:2223:22'
-    command: CDDEFTNRLOut::::Interfaces/DEF/Test/NRLOut,Interfaces/DEF/ClientTest/NRLOut,Interfaces/DEF/RouteTest/NRLOut CDDEFTNRLIn::::Interfaces/DEF/Test/NRLIn,Interfaces/DEF/ClientTest/NRLIn,Interfaces/DEF/RouteTest/NRLIn
+    command: CDDEFTNRLOut::::Interfaces/DEF/Test/NRLOut,Interfaces/DEF/ClientTest/NRLOut,Interfaces/DEF/RouteTest/NRLOut,Interfaces/DEF/FakeSsclTest/NRLOut CDDEFTNRLIn::::Interfaces/DEF/Test/NRLIn,Interfaces/DEF/ClientTest/NRLIn,Interfaces/DEF/RouteTest/NRLIn,Interfaces/DEF/FakeSsclTest/NRLIn
     volumes:
       - ./.sftp-test-keys/ssh_host_ed25519_key:/etc/ssh/ssh_host_ed25519_key:ro
       - ./.sftp-test-keys/client.pub:/home/CDDEFTNRLOut/.ssh/keys/client.pub:ro
