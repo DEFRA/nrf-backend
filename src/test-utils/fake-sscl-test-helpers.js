@@ -60,6 +60,20 @@ export const receiveAsFakeSscl = ({
 }) => receivePushedFile({ filename, data, keys, maxFileBytes, archivedNames })
 
 /**
+ * Reads a file NRF pushed to the in-memory SSCL as the fake SSCL would.
+ * @param {object} params
+ * @param {Awaited<ReturnType<typeof import('./in-memory-sscl.js').createInMemorySsclClient>>['sscl']} params.sscl
+ * @param {string} params.filename
+ * @returns {Promise<import('./fake-sscl.js').FakeSsclReceipt>}
+ */
+export const receivePushedInMemory = ({ sscl, filename }) =>
+  receiveAsFakeSscl({
+    filename,
+    data: sscl.pushFolder.get(filename).data,
+    keys: sscl.fakeSsclKeys
+  })
+
+/**
  * Fails unless the data is encrypted to NRF and signed by SSCL.
  * @param {{ data: Buffer, pgp: PgpTestKeys, maxFileBytes?: number }} params
  * @returns {Promise<Buffer>}

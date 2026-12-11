@@ -1,7 +1,9 @@
 /**
- * The quote email's subject line.
+ * The quote email's subject line, in the same notation as the body below so it
+ * can be compared line for line with the prototype.
  */
-export const QUOTE_EMAIL_SUBJECT = 'Nature restoration levy – quote'
+export const QUOTE_EMAIL_SUBJECT =
+  '((nrfQuoteReference)) – Nature restoration levy quote'
 
 /**
  * The whole quote email body in the notation of the Notify template it

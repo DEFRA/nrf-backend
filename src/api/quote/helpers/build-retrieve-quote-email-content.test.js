@@ -1,18 +1,28 @@
 import {
   expectedRetrieveQuoteEmail,
+  RETRIEVE_QUOTE_EMAIL_SUBJECT_WORDING,
+  SECOND_NRL_REFERENCE,
   validRetrieveQuoteEmailInput
 } from '../../../test-utils/fixtures/emails.js'
 import { buildRetrieveQuoteEmailContent } from './build-retrieve-quote-email-content.js'
 
 describe('buildRetrieveQuoteEmailContent', () => {
-  it('has the retrieve your quote title as its subject and opening line', () => {
-    const { subject, content } = buildRetrieveQuoteEmailContent(
+  it('starts its subject with the NRL reference', () => {
+    const { subject } = buildRetrieveQuoteEmailContent({
+      ...validRetrieveQuoteEmailInput,
+      nrfQuoteReference: SECOND_NRL_REFERENCE
+    })
+
+    expect(subject).toBe(
+      `${SECOND_NRL_REFERENCE} – ${RETRIEVE_QUOTE_EMAIL_SUBJECT_WORDING}`
+    )
+  })
+
+  it('opens with the retrieve your quote title and the NRL reference', () => {
+    const { content } = buildRetrieveQuoteEmailContent(
       validRetrieveQuoteEmailInput
     )
 
-    expect(subject).toBe(
-      'Nature restoration levy – retrieve your quote details'
-    )
     expect(content).toMatch(
       /^# Nature restoration levy – retrieve your quote details\n\n## NRL reference: NRL-000042\n\n/
     )

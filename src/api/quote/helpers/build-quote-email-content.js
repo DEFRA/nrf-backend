@@ -42,26 +42,25 @@ export const buildQuoteEmailContent = ({
   planningType,
   requestToUseLink
 }) => {
+  const values = {
+    nrfQuoteReference,
+    edpNames: edps.map(({ edpName }) => edpName).join(', '),
+    housingUnits,
+    planningType: getPlanningTypeDisplay(planningType),
+    levyAmount: formatCurrency(
+      sumEdpLevyAmount({ edps, amount: 'baseAmount' }),
+      { hideZeroPence: true }
+    ),
+    levyAmountInflationAdjusted: formatCurrency(
+      sumEdpLevyAmount({ edps, amount: 'amountInflationAdjusted' }),
+      { hideZeroPence: true }
+    ),
+    nrfServiceUrl,
+    requestToUseLink
+  }
+
   return {
-    subject: QUOTE_EMAIL_SUBJECT,
-    content: fillEmailTemplate({
-      template: QUOTE_EMAIL_TEMPLATE,
-      values: {
-        nrfQuoteReference,
-        edpNames: edps.map(({ edpName }) => edpName).join(', '),
-        housingUnits,
-        planningType: getPlanningTypeDisplay(planningType),
-        levyAmount: formatCurrency(
-          sumEdpLevyAmount({ edps, amount: 'baseAmount' }),
-          { hideZeroPence: true }
-        ),
-        levyAmountInflationAdjusted: formatCurrency(
-          sumEdpLevyAmount({ edps, amount: 'amountInflationAdjusted' }),
-          { hideZeroPence: true }
-        ),
-        nrfServiceUrl,
-        requestToUseLink
-      }
-    })
+    subject: fillEmailTemplate({ template: QUOTE_EMAIL_SUBJECT, values }),
+    content: fillEmailTemplate({ template: QUOTE_EMAIL_TEMPLATE, values })
   }
 }

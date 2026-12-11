@@ -2,9 +2,9 @@ import { mockNotifyClient } from '../../test-utils/mock-notify-client.js'
 import { setupTestServer } from '../../test-utils/setup-test-server.js'
 import { config } from '../../config.js'
 import {
+  COMMITMENT_CERTIFICATE_EMAIL_SUBJECT_WORDING,
   COMMITMENT_CERTIFICATE_LINK_EMAIL_TYPE,
   COMMITMENT_CERTIFICATE_PAGE_PATH,
-  expectedCommitmentCertificateEmail,
   SERVICE_URL
 } from '../../test-utils/fixtures/emails.js'
 import {
@@ -191,7 +191,7 @@ describe('Commitment certificate endpoint', () => {
       expect(recipient).not.toBe(commitmentUser.email)
       expect(options.reference).toBe(reference)
       expect(options.personalisation.subject).toBe(
-        expectedCommitmentCertificateEmail.subject
+        `${reference} – ${COMMITMENT_CERTIFICATE_EMAIL_SUBJECT_WORDING}`
       )
       expect(options.personalisation.content).toContain(
         `## NRL reference: ${reference}`
