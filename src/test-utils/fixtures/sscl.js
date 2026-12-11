@@ -44,6 +44,10 @@ export const ssclTestLaterInvoiceFilename =
 /** The fake SSCL's reply to ssclTestInvoiceFilename at fakeSsclReplyTime. */
 export const fakeSsclInvoiceReplyFilename = `fake_sscl_reply_${ssclTestInvoiceStem}_20261118143005.txt.pgp`
 
+/** A reply from the fake SSCL, at fakeSsclReplyTime, over 32 KB once decrypted. */
+export const fakeSsclLargeReplyFilename =
+  'fake_sscl_reply_large_20261118143005.txt.pgp'
+
 /** A name SSCL does not accept for a pushed file. */
 export const ssclBadlyNamedTestFilename = 'NRF_TEST_20261118143005.txt.pgp'
 
@@ -65,3 +69,10 @@ export const fakeSsclInvoiceRecord = {
   accepted: true,
   problems: []
 }
+
+/**
+ * Content for an uploaded customer test file. Made up: SSCL's customer file
+ * format is not used here.
+ */
+export const ssclTestCustomerText =
+  'HDR|NRLCUST|1\nCUST|C0001|Test Developer Ltd\n'
