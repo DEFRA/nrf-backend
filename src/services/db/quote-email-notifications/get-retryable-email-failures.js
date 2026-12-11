@@ -20,13 +20,13 @@ const retryableLiterals = RETRYABLE_DELIVERY_STATUSES.map(
  * further). Ordered oldest-first and capped at `limit` so each run does bounded
  * work.
  *
- * The worker re-sends each row with the template for its type — the quote
- * results template for quote email types, the retrieve template with a fresh
- * single-use token for retrieve links — so matching on RETRYABLE_EMAIL_TYPES
- * is what stops any other kind of email going out as one of those. Superseding
- * is scoped the same way: a quote email is only superseded by a newer quote
- * email (never by a retrieve link), and a retrieve link only by a newer
- * retrieve link.
+ * The worker re-sends each row with the sender for its type — the quote
+ * email, the retrieve link with a fresh single-use token, or the commitment
+ * certificate email rebuilt from the stored quote — so only types it can
+ * re-send belong in RETRYABLE_EMAIL_TYPES; a listed type it has no sender for
+ * is skipped, never sent as another kind of email. Superseding is scoped the
+ * same way: a quote email is only superseded by a newer quote email (never by
+ * a retrieve link), and a retrieve link only by a newer retrieve link.
  *
  * @param {object} params
  * @param {{ query: Function }} params.db
