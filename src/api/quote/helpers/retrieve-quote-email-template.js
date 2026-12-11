@@ -1,8 +1,9 @@
 /**
- * The retrieve your quote email's subject line.
+ * The retrieve your quote email's subject line, in the same notation as the
+ * body below so it can be compared line for line with the prototype.
  */
 export const RETRIEVE_QUOTE_EMAIL_SUBJECT =
-  'Nature restoration levy – retrieve your quote details'
+  '((nrfQuoteReference)) – Nature restoration levy retrieve quote'
 
 /**
  * The whole retrieve your quote email body in the notation of the Notify

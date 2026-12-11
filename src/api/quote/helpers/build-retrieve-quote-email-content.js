@@ -17,10 +17,17 @@ import {
 export const buildRetrieveQuoteEmailContent = ({
   retrieveQuoteUrl,
   nrfQuoteReference
-}) => ({
-  subject: RETRIEVE_QUOTE_EMAIL_SUBJECT,
-  content: fillEmailTemplate({
-    template: RETRIEVE_QUOTE_EMAIL_TEMPLATE,
-    values: { retrieveQuoteUrl, nrfQuoteReference }
-  })
-})
+}) => {
+  const values = { retrieveQuoteUrl, nrfQuoteReference }
+
+  return {
+    subject: fillEmailTemplate({
+      template: RETRIEVE_QUOTE_EMAIL_SUBJECT,
+      values
+    }),
+    content: fillEmailTemplate({
+      template: RETRIEVE_QUOTE_EMAIL_TEMPLATE,
+      values
+    })
+  }
+}

@@ -1,6 +1,8 @@
 import {
   edpWithLevy,
   expectedQuoteEmail,
+  QUOTE_EMAIL_SUBJECT_WORDING,
+  SECOND_NRL_REFERENCE,
   validQuoteEmailInput
 } from '../../../test-utils/fixtures/emails.js'
 import { buildQuoteEmailContent } from './build-quote-email-content.js'
@@ -12,10 +14,20 @@ const INFLATION_ADJUSTED_LEVY_HEADING =
   '### Inflation-adjusted nature restoration levy amount: '
 
 describe('buildQuoteEmailContent', () => {
-  it('has the quote email title as its subject and opening line', () => {
-    const { subject, content } = buildQuoteEmailContent(validQuoteEmailInput)
+  it('starts its subject with the NRL reference', () => {
+    const { subject } = buildQuoteEmailContent({
+      ...validQuoteEmailInput,
+      nrfQuoteReference: SECOND_NRL_REFERENCE
+    })
 
-    expect(subject).toBe('Nature restoration levy – quote')
+    expect(subject).toBe(
+      `${SECOND_NRL_REFERENCE} – ${QUOTE_EMAIL_SUBJECT_WORDING}`
+    )
+  })
+
+  it('opens with the quote email title and the NRL reference', () => {
+    const { content } = buildQuoteEmailContent(validQuoteEmailInput)
+
     expect(content).toMatch(
       /^# Nature restoration levy – quote\n\n## NRL reference: NRL-000042\n\n/
     )

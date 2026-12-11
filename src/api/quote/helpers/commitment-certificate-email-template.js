@@ -1,9 +1,9 @@
 /**
- * The subject line. Unlike the other emails it is not the email's first line:
- * this wording was chosen while the final subject is still being agreed.
+ * The subject line, in the same notation as the body below so it can be
+ * compared line for line with the prototype.
  */
 export const COMMITMENT_CERTIFICATE_EMAIL_SUBJECT =
-  'Nature restoration levy – commitment certificate'
+  '((nrfQuoteReference)) – Nature restoration levy commitment certificate'
 
 /**
  * The whole request to use confirmation email in Notify template notation: the
