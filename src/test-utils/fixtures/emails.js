@@ -5,6 +5,23 @@ import {
 } from './quotePayloads.js'
 
 const NRL_REFERENCE = 'NRL-000042'
+
+/**
+ * A second reference, for proving a value in the email comes from the input
+ * rather than from the code.
+ */
+export const SECOND_NRL_REFERENCE = 'NRL-000777'
+
+/**
+ * The words that follow the reference in each email's subject line. The
+ * subjects below are built from them, so a test can assert on another
+ * reference without retyping the wording.
+ */
+export const QUOTE_EMAIL_SUBJECT_WORDING = 'Nature restoration levy quote'
+export const RETRIEVE_QUOTE_EMAIL_SUBJECT_WORDING =
+  'Nature restoration levy retrieve quote'
+export const COMMITMENT_CERTIFICATE_EMAIL_SUBJECT_WORDING =
+  'Nature restoration levy commitment certificate'
 export const SERVICE_URL = 'http://localhost:3000'
 
 /**
@@ -35,7 +52,7 @@ export const validRetrieveQuoteEmailInput = {
  * so change it only together with a deliberate change to that copy.
  */
 export const expectedQuoteEmail = {
-  subject: 'Nature restoration levy – quote',
+  subject: `${NRL_REFERENCE} – ${QUOTE_EMAIL_SUBJECT_WORDING}`,
   content: `# Nature restoration levy – quote
 
 ## NRL reference: NRL-000042
@@ -99,7 +116,7 @@ Monday to Friday, 10am to 4pm, except bank holidays
  * that copy.
  */
 export const expectedRetrieveQuoteEmail = {
-  subject: 'Nature restoration levy – retrieve your quote details',
+  subject: `${NRL_REFERENCE} – ${RETRIEVE_QUOTE_EMAIL_SUBJECT_WORDING}`,
   content: `# Nature restoration levy – retrieve your quote details
 
 ## NRL reference: NRL-000042
@@ -158,7 +175,7 @@ export const validCommitmentCertificateEmailInput = {
  * only together with a deliberate change to that copy.
  */
 export const expectedCommitmentCertificateEmail = {
-  subject: 'Nature restoration levy – commitment certificate',
+  subject: `${NRL_REFERENCE} – ${COMMITMENT_CERTIFICATE_EMAIL_SUBJECT_WORDING}`,
   content: `# You have requested to use the nature restoration levy
 
 ## NRL reference: NRL-000042

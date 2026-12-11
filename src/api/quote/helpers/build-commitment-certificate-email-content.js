@@ -29,20 +29,27 @@ export const buildCommitmentCertificateEmailContent = ({
   housingUnits,
   levyAmount,
   levyAmountInflationAdjusted
-}) => ({
-  subject: COMMITMENT_CERTIFICATE_EMAIL_SUBJECT,
-  content: fillEmailTemplate({
-    template: COMMITMENT_CERTIFICATE_EMAIL_TEMPLATE,
-    values: {
-      nrfQuoteReference,
-      startPageUrl,
-      certificateUrl,
-      edpNames: edpNames.join(', '),
-      residentialUnits: `${housingUnits} unit${housingUnits === 1 ? '' : 's'}`,
-      levyAmount: formatCurrency(levyAmount, { hideZeroPence: true }),
-      levyAmountInflationAdjusted: formatCurrency(levyAmountInflationAdjusted, {
-        hideZeroPence: true
-      })
-    }
-  })
-})
+}) => {
+  const values = {
+    nrfQuoteReference,
+    startPageUrl,
+    certificateUrl,
+    edpNames: edpNames.join(', '),
+    residentialUnits: `${housingUnits} unit${housingUnits === 1 ? '' : 's'}`,
+    levyAmount: formatCurrency(levyAmount, { hideZeroPence: true }),
+    levyAmountInflationAdjusted: formatCurrency(levyAmountInflationAdjusted, {
+      hideZeroPence: true
+    })
+  }
+
+  return {
+    subject: fillEmailTemplate({
+      template: COMMITMENT_CERTIFICATE_EMAIL_SUBJECT,
+      values
+    }),
+    content: fillEmailTemplate({
+      template: COMMITMENT_CERTIFICATE_EMAIL_TEMPLATE,
+      values
+    })
+  }
+}

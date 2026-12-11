@@ -1,5 +1,7 @@
 import {
+  COMMITMENT_CERTIFICATE_EMAIL_SUBJECT_WORDING,
   expectedCommitmentCertificateEmail,
+  SECOND_NRL_REFERENCE,
   validCommitmentCertificateEmailInput
 } from '../../../test-utils/fixtures/emails.js'
 import { buildCommitmentCertificateEmailContent } from './build-commitment-certificate-email-content.js'
@@ -10,6 +12,17 @@ const INFLATION_ADJUSTED_LEVY_HEADING =
   '### Inflation-adjusted nature restoration levy amount'
 
 describe('buildCommitmentCertificateEmailContent', () => {
+  it('starts its subject with the NRL reference', () => {
+    const { subject } = buildCommitmentCertificateEmailContent({
+      ...validCommitmentCertificateEmailInput,
+      nrfQuoteReference: SECOND_NRL_REFERENCE
+    })
+
+    expect(subject).toBe(
+      `${SECOND_NRL_REFERENCE} – ${COMMITMENT_CERTIFICATE_EMAIL_SUBJECT_WORDING}`
+    )
+  })
+
   it('has its own subject line and opens with the request to use title', () => {
     const { subject, content } = buildCommitmentCertificateEmailContent(
       validCommitmentCertificateEmailInput
