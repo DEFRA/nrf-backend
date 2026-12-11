@@ -18,19 +18,19 @@ export const pulledContentLimitBytes = 32 * 1024
 /** The file types SSCL accept from us, as named in SSCL's file names. */
 export const ssclTestFileTypes = ['NRLINV', 'NRLCUST']
 
-const dummyDescriptions = {
-  NRLINV: 'dummy invoice',
-  NRLCUST: 'dummy customer'
-}
+const dummyDescriptions = new Map([
+  ['NRLINV', 'dummy invoice'],
+  ['NRLCUST', 'dummy customer']
+])
 
 /**
  * @typedef {import('./sscl-client.js').SsclClient} SsclClient
  * @typedef {import('./sscl-client.js').OnPulledFile} OnPulledFile
- * @typedef {'NRLINV' | 'NRLCUST'} SsclTestFileType
+ * @typedef {import('../../common/helpers/sscl/sscl-filename.js').SsclFileType} SsclFileType
  * @typedef {object} TestExchangeParams
  * @property {SsclClient} client
  * @property {Date} now
- * @property {SsclTestFileType} [fileType] - defaults to NRLINV
+ * @property {SsclFileType} [fileType] - defaults to NRLINV
  * @property {Buffer} [data] - the content to push; a dummy file for the file
  *   type when missing or empty
  */
@@ -55,11 +55,11 @@ const runStep = async ({ step, work }) => {
 /**
  * The file pushed when no content is given: plain text saying what it is, so
  * SSCL can see it is a test file when they view it.
- * @param {{ fileType: SsclTestFileType, now: Date }} params
+ * @param {{ fileType: SsclFileType, now: Date }} params
  */
 export const dummyTestFile = ({ fileType, now }) =>
   Buffer.from(
-    `NRF to SSCL ${dummyDescriptions[fileType]} test file\nSent: ${now.toISOString()}\n`
+    `NRF to SSCL ${dummyDescriptions.get(fileType)} test file\nSent: ${now.toISOString()}\n`
   )
 
 /**

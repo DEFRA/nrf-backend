@@ -84,6 +84,20 @@ export const sftpTestConnection = ({ hostKey, proxyUrl } = {}) => ({
 })
 
 /**
+ * SFTP transport settings for the local SFTP test container, as the push and
+ * pull users on the folders given.
+ * @param {{ folders: { push: string, pull: string } }} params
+ * @returns {import('../services/sftp/sftp-transport.js').SftpTransportSettings}
+ */
+export const sftpTestTransportSettings = ({ folders }) => ({
+  connection: sftpTestConnection(),
+  pushUser: sftpTestUsers.push,
+  pushFolder: folders.push,
+  pullUser: sftpTestUsers.pull,
+  pullFolder: folders.pull
+})
+
+/**
  * Connection settings for the local SFTP test container, logging in as one
  * user.
  * @param {{ username: string } & SftpTestOverrides} params

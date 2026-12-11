@@ -1,9 +1,10 @@
-import { buildReply, fakeSsclKeysFor } from './fake-sscl.js'
+import { fakeSsclKeysFor } from './fake-sscl.js'
+import { createFakeSsclService } from './fake-sscl-service.js'
 import { receiveAsFakeSscl } from './fake-sscl-test-helpers.js'
 import { fakeSsclReplyTime } from './fixtures/sscl.js'
 import {
   getFromSftpTestFolder,
-  putInSftpTestFolder
+  sftpTestTransportSettings
 } from './sftp-test-server.js'
 import { ssclTestLimits } from './sscl-test-helpers.js'
 
@@ -17,15 +18,13 @@ import { ssclTestLimits } from './sscl-test-helpers.js'
  * Puts the fake SSCL's startup reply in the SFTP container's pull folder.
  * @param {SsclRouteTestParams} params
  */
-export const dropStartupReplyInSftpTestFolder = async ({ keys, folders }) => {
-  const reply = await buildReply({
-    about: 'startup',
-    time: fakeSsclReplyTime,
+export const dropStartupReplyInSftpTestFolder = ({ keys, folders }) =>
+  createFakeSsclService({
+    sftp: sftpTestTransportSettings({ folders }),
     keys: fakeSsclKeysFor(keys),
-    maxFileBytes: ssclTestLimits.maxFileBytes
-  })
-  await putInSftpTestFolder({ direction: 'pull', folders, ...reply })
-}
+    maxFileBytes: ssclTestLimits.maxFileBytes,
+    now: () => fakeSsclReplyTime
+  }).sendStartupReply()
 
 /**
  * Reads a file NRF pushed to the SFTP container as the fake SSCL would.

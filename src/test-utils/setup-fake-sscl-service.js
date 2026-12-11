@@ -14,8 +14,8 @@ import {
   clearSftpTestFolders,
   namesInSftpTestFolder,
   sftpTestHookTimeoutMs,
-  sftpTestConnection,
   sftpTestSettings,
+  sftpTestTransportSettings,
   sftpTestUsers
 } from './sftp-test-server.js'
 import { createSftpTransport } from '../services/sftp/sftp-transport.js'
@@ -34,13 +34,7 @@ export const setupFakeSsclService = ({ folders }) => {
 
   beforeAll(async () => {
     keys = await generatePgpTestKeys()
-    sftp = {
-      connection: sftpTestConnection(),
-      pushUser: sftpTestUsers.push,
-      pushFolder: folders.push,
-      pullUser: sftpTestUsers.pull,
-      pullFolder: folders.pull
-    }
+    sftp = sftpTestTransportSettings({ folders })
     client = createSsclClient({
       transport: createSftpTransport(sftp),
       keys: nrfPgpKeysFor(keys),

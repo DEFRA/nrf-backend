@@ -3,6 +3,7 @@ import {
   ssclError,
   ssclErrorCodes
 } from '../common/helpers/sscl/sscl-errors.js'
+import { encryptAndSign } from '../common/helpers/sscl/pgp.js'
 import { assertSafeFilename } from '../services/sftp/safe-filename.js'
 import { createSsclClient } from '../services/sftp/sscl-client.js'
 import { buildReply, fakeSsclKeysFor } from './fake-sscl.js'
@@ -133,6 +134,19 @@ export async function createInMemorySsclClient({ limits } = {}) {
        */
       dropInPullFolder: ({ filename, data, modifyTime }) =>
         putFile({ folder: pullFolder, filename, data, modifyTime }),
+      /**
+       * Puts a file in the pull folder encrypted and signed as SSCL would.
+       * @param {SsclFile} file - the file before encryption
+       */
+      async dropSignedInPullFolder({ filename, data }) {
+        const signed = await encryptAndSign({
+          data,
+          encryptionKey: fakeSsclKeys.nrfPublicKey,
+          signingKey: fakeSsclKeys.signingPrivateKey,
+          passphrase: fakeSsclKeys.signingPassphrase
+        })
+        putFile({ folder: pullFolder, filename, data: signed })
+      },
       /**
        * Puts a second good reply in the pull folder.
        * @returns {Promise<{ filename: string, names: string[] }>} the reply's

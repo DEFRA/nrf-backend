@@ -10,6 +10,7 @@ import {
 import { createInMemorySsclClient } from '../../test-utils/in-memory-sscl.js'
 import { receivePushedInMemory } from '../../test-utils/fake-sscl-test-helpers.js'
 import {
+  fakeSsclLargeReplyFilename as largeReplyFilename,
   fakeSsclStartupReplyFilename as replyFilename,
   fakeSsclStartupReplyText as replyText,
   ssclTestCustomerText,
@@ -372,21 +373,16 @@ describe('runSsclTestExchange', () => {
     })
 
     it('is cut short, and says so, when the file is over the limit', async () => {
-      client.pullFiles = async ({ onFile }) => {
-        await onFile({
-          filename: replyFilename,
-          data: Buffer.alloc(32769, 'a'),
-          sha256: 'hash'
-        })
-        return {
-          files: [{ filename: replyFilename, size: 1, status: 'received' }],
-          notProcessed: 0
-        }
-      }
+      await sscl.dropSignedInPullFolder({
+        filename: largeReplyFilename,
+        data: Buffer.alloc(32769, 'a')
+      })
 
       const result = await runSsclTestExchange({ client, now })
 
-      const [file] = result.pulled.files
+      const file = result.pulled.files.find(
+        ({ filename }) => filename === largeReplyFilename
+      )
       expect(file.content).toHaveLength(32768)
       expect(file.contentTruncated).toBe(true)
     })
