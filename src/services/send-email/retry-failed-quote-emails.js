@@ -140,8 +140,9 @@ const retryEmail = async ({
  * stops rather than burning more Notify sends whose updates could never be
  * recorded. Once the budget is spent no further attempts are made and nothing
  * alerts — the developer must then submit a new quote request with a valid
- * address, or request a new magic link. Nothing can send a commitment
- * certificate email again; its failure stays on the admin quote page.
+ * address, or request a new magic link. A commitment certificate email has no
+ * such way back: nothing else sends it again, so its failure stays on the
+ * admin quote page.
  *
  * Uses a single pooled client for the whole run so the session-level advisory
  * lock spans every query. The lock is session-scoped (tied to this connection)
