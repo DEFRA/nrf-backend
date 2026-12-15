@@ -7,8 +7,10 @@ import { sendQuoteEmail } from '../../api/quote/helpers/send-quote-email.js'
 import { buildRequestToUseLink } from '../../api/quote/helpers/build-request-to-use-link.js'
 import { sendRetrieveQuoteEmailWithFreshToken } from '../../api/quote/helpers/send-retrieve-quote-email-with-fresh-token.js'
 import { resendCommitmentCertificateEmail } from '../../api/quote/helpers/send-commitment-certificate-email.js'
+import { resendNeOperationsCertificateEmail } from '../../api/quote/helpers/send-ne-operations-certificate-email.js'
 import {
   EMAIL_TYPE_COMMITMENT_CERTIFICATE_LINK,
+  EMAIL_TYPE_NE_OPERATIONS_CERTIFICATE,
   EMAIL_TYPE_QUOTE_RESULTS,
   EMAIL_TYPE_RESEND_QUOTE_LINK,
   EMAIL_TYPE_RETRIEVE_QUOTE_LINK
@@ -65,7 +67,8 @@ const RESENDERS = new Map([
     EMAIL_TYPE_RETRIEVE_QUOTE_LINK,
     ({ db, quote }) => sendRetrieveQuoteEmailWithFreshToken({ db, quote })
   ],
-  [EMAIL_TYPE_COMMITMENT_CERTIFICATE_LINK, resendCommitmentCertificateEmail]
+  [EMAIL_TYPE_COMMITMENT_CERTIFICATE_LINK, resendCommitmentCertificateEmail],
+  [EMAIL_TYPE_NE_OPERATIONS_CERTIFICATE, resendNeOperationsCertificateEmail]
 ])
 
 /**
@@ -80,8 +83,9 @@ const RESENDERS = new Map([
  * results email (its Notify reference suffixed so the re-send can never be
  * deduplicated against an earlier attempt), the retrieve quote link (a
  * fresh single-use token — the emailed link's raw value is unrecoverable —
- * with no Notify reference to vary, matching its initial send), or the
- * commitment certificate email, rebuilt from the stored quote. A type with
+ * with no Notify reference to vary, matching its initial send), the
+ * commitment certificate email, or the Natural England operations email,
+ * each rebuilt from the stored quote. A type with
  * no sender is logged and left alone.
  *
  * @param {object} params
@@ -133,16 +137,16 @@ const retryEmail = async ({
  * One retry run (NRF2-849): claim an advisory lock, fetch a bounded batch of
  * emails that ended in a retryable status, re-send each with the sender for
  * its type (the quote results email, the retrieve quote link with a fresh
- * access token, or the commitment certificate email rebuilt from the stored
- * quote), and update the existing notification row in place. Each attempt
+ * access token, or the commitment certificate or Natural England operations
+ * email rebuilt from the stored quote), and update the existing notification row in place. Each attempt
  * (accepted or Notify-rejected) bumps retry_count so the budget runs down
  * uniformly. A DB failure is presumed to be a dead connection, so the batch
  * stops rather than burning more Notify sends whose updates could never be
  * recorded. Once the budget is spent no further attempts are made and nothing
  * alerts — the developer must then submit a new quote request with a valid
- * address, or request a new magic link. A commitment certificate email has no
- * such way back: nothing else sends it again, so its failure stays on the
- * admin quote page.
+ * address, or request a new magic link. A commitment certificate email or a
+ * Natural England operations email has no such way back: nothing else sends
+ * it again, so its failure stays on the admin quote page.
  *
  * Uses a single pooled client for the whole run so the session-level advisory
  * lock spans every query. The lock is session-scoped (tied to this connection)

@@ -27,6 +27,10 @@ const bytesPerMb = 1024 * 1024
 const zipSafetyDefaultMaxMb = 20
 const zipSafetyDefaultMaxBytes = zipSafetyDefaultMaxMb * bytesPerMb
 
+// The team's shared test mailbox, already on the Notify guest list, so outside
+// production the operations team inbox never receives an email
+const nonProductionOperationsEmailAddress = 'nrfjourneytests@gmail.com'
+
 const sftpPortDefault = 22
 const sftpTimeoutDefaultMs = 30000
 const ssclMaxFileDefaultMb = 20
@@ -179,6 +183,24 @@ const config = convict({
         default: 'f7f18746-a507-429f-9647-f0106aa2610d',
         env: 'NOTIFY_TEMPLATE_ID_COMMITMENT_CERTIFICATE'
       }
+    },
+    naturalEnglandOperationsEmailAddress: {
+      doc: 'Where the email telling the Natural England operations team about each new commitment certificate goes. Outside production it defaults to the team test mailbox, so the operations team inbox only ever receives production emails',
+      format: (val) => {
+        // Every CDP environment runs with NODE_ENV=production, so only the
+        // CDP environment tells prod apart. Formats are checked by
+        // config.validate(), once config exists
+        if (
+          config.get('cdpEnvironment') === 'prod' &&
+          (!val || val === nonProductionOperationsEmailAddress)
+        ) {
+          throw new Error(
+            'NOTIFY_NATURAL_ENGLAND_OPERATIONS_EMAIL_ADDRESS is required in the prod environment'
+          )
+        }
+      },
+      default: nonProductionOperationsEmailAddress,
+      env: 'NOTIFY_NATURAL_ENGLAND_OPERATIONS_EMAIL_ADDRESS'
     },
     send: {
       attempts: {

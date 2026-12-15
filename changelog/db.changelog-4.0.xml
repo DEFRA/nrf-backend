@@ -33,4 +33,27 @@
     </rollback>
   </changeSet>
 
+  <changeSet id="46" author="jon.wyatt">
+    <!-- Allow the email telling the Natural England operations team a commitment certificate was created -->
+    <sql>
+      ALTER TABLE quote_email_notifications DROP CONSTRAINT chk_qen_email_type;
+      ALTER TABLE quote_email_notifications
+        ADD CONSTRAINT chk_qen_email_type
+        CHECK (email_type IN ('quote_results', 'resend_quote_link', 'retrieve_quote_link', 'commitment_certificate_link', 'ne_operations_certificate'));
+    </sql>
+
+    <rollback>
+      <!-- The DELETE is deliberate: the narrowed CHECK cannot be re-added while
+           ne_operations_certificate rows exist. Rolling back therefore discards the
+           record of any operations team email already sent. -->
+      <sql>
+        DELETE FROM quote_email_notifications WHERE email_type = 'ne_operations_certificate';
+        ALTER TABLE quote_email_notifications DROP CONSTRAINT chk_qen_email_type;
+        ALTER TABLE quote_email_notifications
+          ADD CONSTRAINT chk_qen_email_type
+          CHECK (email_type IN ('quote_results', 'resend_quote_link', 'retrieve_quote_link', 'commitment_certificate_link'));
+      </sql>
+    </rollback>
+  </changeSet>
+
 </databaseChangeLog>

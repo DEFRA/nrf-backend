@@ -7,6 +7,7 @@ import {
 } from '../../services/db/quotes/create-commitment-certificate.js'
 import { dbGetQuote } from '../../services/db/quotes/get-quote.js'
 import { sendCommitmentCertificateEmail } from './helpers/send-commitment-certificate-email.js'
+import { sendNeOperationsCertificateEmail } from './helpers/send-ne-operations-certificate-email.js'
 import { statusCodes } from '../../common/constants/status-codes.js'
 import { referenceParamSchema } from './validation/reference-param-schema.js'
 
@@ -181,7 +182,7 @@ import { referenceParamSchema } from './validation/reference-param-schema.js'
  *                     enum: [full-planning-permission, outline-planning-permission, hybrid-planning-permission, other]
  *     responses:
  *       200:
- *         description: Commitment certificate creation recorded; the request to use confirmation email is then sent, and a failure to send it is logged rather than failing the request
+ *         description: Commitment certificate creation recorded; the request to use confirmation email and the email to the Natural England operations team are then sent, and a failure to send either is logged rather than failing the request
  *       400:
  *         description: Reference format or body is invalid
  *       404:
@@ -226,6 +227,7 @@ export const commitmentCertificateController = {
 
     if (outcome === COMMITMENT_CERTIFICATE_CREATED) {
       await sendCommitmentCertificateEmail({ db: request.pg, reference, levy })
+      await sendNeOperationsCertificateEmail({ db: request.pg, reference })
       return h.response().code(statusCodes.ok)
     }
 
