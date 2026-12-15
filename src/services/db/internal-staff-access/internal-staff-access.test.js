@@ -1,5 +1,6 @@
 import { dbAddInternalStaffAccess } from './add-internal-staff-access.js'
 import { dbDeleteInternalStaffAccess } from './delete-internal-staff-access.js'
+import { dbHasInternalStaffAccess } from './has-internal-staff-access.js'
 import { dbListInternalStaffAccess } from './list-internal-staff-access.js'
 import {
   adminUser,
@@ -23,6 +24,28 @@ describe('internal staff access queries', () => {
       [COMMITMENT_CERTIFICATE_ACCESS]
     )
   })
+
+  it.each([
+    [[{}], true],
+    [[], false]
+  ])(
+    'checks access with the values as parameters (rows %j)',
+    async (rows, expected) => {
+      const db = { query: vi.fn().mockResolvedValue({ rows }) }
+
+      const hasAccess = await dbHasInternalStaffAccess({
+        db,
+        accessType: COMMITMENT_CERTIFICATE_ACCESS,
+        email: STAFF_EMAIL
+      })
+
+      expect(hasAccess).toBe(expected)
+      expect(db.query).toHaveBeenCalledWith(
+        expect.stringContaining('staff_defra_id_email = $2'),
+        [COMMITMENT_CERTIFICATE_ACCESS, STAFF_EMAIL]
+      )
+    }
+  )
 
   it('adds a row with the values as parameters', async () => {
     const db = { query: vi.fn().mockResolvedValue({ rows: [row] }) }

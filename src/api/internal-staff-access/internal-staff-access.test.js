@@ -2,6 +2,7 @@ import { INVALID_EMAIL } from '../../test-utils/fixtures/emails.js'
 import { setupTestServer } from '../../test-utils/setup-test-server.js'
 import {
   sendAddRequest,
+  sendCheckRequest,
   sendDeleteRequest,
   sendListRequest
 } from '../../test-utils/internal-staff-access-request-helpers.js'
@@ -118,6 +119,68 @@ describe('Internal staff access endpoints', () => {
 
       expect(missing.statusCode).toBe(400)
       expect(unknown.statusCode).toBe(400)
+    })
+  })
+
+  describe('POST /check', () => {
+    const check = async (payload) => {
+      const response = await sendCheckRequest({ server: getServer(), payload })
+      return { response, body: JSON.parse(response.payload) }
+    }
+
+    it('says a listed email has access, whatever its case', async () => {
+      const email = uniqueStaffEmail()
+      await add({ email })
+
+      const exact = await check({
+        accessType: COMMITMENT_CERTIFICATE_ACCESS,
+        email
+      })
+      const upper = await check({
+        accessType: COMMITMENT_CERTIFICATE_ACCESS,
+        email: email.toUpperCase()
+      })
+
+      expect(exact.body).toEqual({ hasAccess: true })
+      expect(upper.body).toEqual({ hasAccess: true })
+    })
+
+    it('says an email that is not listed has no access', async () => {
+      const { response, body } = await check({
+        accessType: COMMITMENT_CERTIFICATE_ACCESS,
+        email: uniqueStaffEmail()
+      })
+
+      expect(response.statusCode).toBe(200)
+      expect(body).toEqual({ hasAccess: false })
+    })
+
+    it('says an email has no access once it is removed', async () => {
+      const email = uniqueStaffEmail()
+      const { id } = JSON.parse((await add({ email })).payload)
+      await sendDeleteRequest({ server: getServer(), id })
+
+      const { body } = await check({
+        accessType: COMMITMENT_CERTIFICATE_ACCESS,
+        email
+      })
+
+      expect(body).toEqual({ hasAccess: false })
+    })
+
+    it.each([
+      ['no email', { email: undefined }],
+      ['an invalid email', { email: 'not-an-email' }],
+      ['an unknown access type', { accessType: 'admin' }],
+      ['an unexpected field', { extra: 'x' }]
+    ])('rejects %s', async (_title, overrides) => {
+      const { response } = await check({
+        accessType: COMMITMENT_CERTIFICATE_ACCESS,
+        email: uniqueStaffEmail(),
+        ...overrides
+      })
+
+      expect(response.statusCode).toBe(400)
     })
   })
 
