@@ -61,6 +61,19 @@ describe('sendNeOperationsCertificateEmail', () => {
     )
   })
 
+  it("shows the quote journey's email when the quote has no signed-in user", async () => {
+    const { user_id: _userId, ...rowWithoutUser } =
+      commitmentCertificateEmailQuoteRow
+    db = mockQuoteEmailDb(rowWithoutUser)
+
+    await send()
+
+    const [, , options] = notifySendEmail.mock.calls[0]
+    expect(options.personalisation.content).toContain(
+      `Developer email address: ${rowWithoutUser.email_address}\n`
+    )
+  })
+
   it('records the notification with the id Notify returns', async () => {
     await send()
 

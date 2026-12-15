@@ -1,5 +1,6 @@
 import {
   commitmentLevy,
+  commitmentUser,
   validEdpsPayload,
   validQuotePayload
 } from './quotePayloads.js'
@@ -144,13 +145,17 @@ Monday to Friday, 10am to 4pm, except bank holidays
 
 /**
  * The quote a completed request to use leaves behind, as the database returns
- * it to the sender of the confirmation email: only the columns the email uses.
- * The email address is the quote journey's, not the Defra ID account's.
+ * it to the senders of the certificate emails: only the columns the emails use.
+ * `email_address` is the quote journey's; `user_email` is the Defra ID
+ * account's of the user who requested to use the levy.
  */
 export const commitmentCertificateEmailQuoteRow = {
   id: 7,
   reference: NRL_REFERENCE,
   email_address: validQuotePayload.email,
+  user_id: 'a3c1e2f4-5b6d-4e7f-8a9b-0c1d2e3f4a5b',
+  user_defra_id: commitmentUser.defraId,
+  user_email: commitmentUser.email,
   edp_id: validEdpsPayload.edps[0].edpId,
   edp_name: validEdpsPayload.edps[0].edpName
 }
@@ -287,7 +292,7 @@ export const PLACEHOLDER_LPA_NAMES = [
 
 export const validNeOperationsCertificateEmailInput = {
   nrfQuoteReference: NRL_REFERENCE,
-  developerEmailAddress: validQuotePayload.email,
+  developerEmailAddress: commitmentUser.email,
   lpaNames: PLACEHOLDER_LPA_NAMES,
   certificateUrl: validCommitmentCertificateEmailInput.certificateUrl
 }
@@ -302,7 +307,7 @@ export const expectedNeOperationsCertificateEmail = {
   content: `# A commitment certificate has been created
 
 NRL reference: NRL-000042
-Developer email address: ${validQuotePayload.email}
+Developer email address: ${commitmentUser.email}
 Local planning authorities: Placeholder LPA one, Placeholder LPA two
 Commitment certificate: ${SERVICE_URL}/request-to-use/commitment-certificate/NRL-000042`
 }

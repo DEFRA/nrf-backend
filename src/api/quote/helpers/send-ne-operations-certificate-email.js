@@ -15,6 +15,16 @@ const logger = createLogger()
  */
 
 /**
+ * The developer the operations team should know about: the Defra ID user who
+ * completed the request to use. A committed quote always has one, so the quote
+ * journey's address is only a fallback that keeps the email useful.
+ *
+ * @param {MappedQuote} quote
+ * @returns {string}
+ */
+const signedInUserEmail = ({ user, email }) => user?.email ?? email.address
+
+/**
  * Builds and sends the email for a stored quote. A send that throws is treated
  * like one Notify rejected, so no failure escapes to the caller.
  *
@@ -24,7 +34,7 @@ const logger = createLogger()
  * @returns {Promise<import('./send-commitment-certificate-email.js').SentEmail | null>} null when Notify rejected the send
  */
 const sendOperationsEmail = async ({ quote, emailReference }) => {
-  const { reference, email } = quote
+  const { reference } = quote
 
   try {
     return await sendEmail({
@@ -34,7 +44,7 @@ const sendOperationsEmail = async ({ quote, emailReference }) => {
       emailReference,
       emailBodyVariables: buildNeOperationsCertificateEmailContent({
         nrfQuoteReference: reference,
-        developerEmailAddress: email.address,
+        developerEmailAddress: signedInUserEmail(quote),
         lpaNames: getQuoteLpaNames(quote),
         certificateUrl: buildCommitmentCertificateLink({ reference })
       }),

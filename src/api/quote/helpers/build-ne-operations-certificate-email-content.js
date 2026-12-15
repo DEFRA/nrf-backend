@@ -12,7 +12,7 @@ import {
  *
  * @param {object} params
  * @param {string} params.nrfQuoteReference
- * @param {string} params.developerEmailAddress - the email address given in the quote journey
+ * @param {string} params.developerEmailAddress - the Defra ID email of the user who requested to use the levy
  * @param {string[]} params.lpaNames - the name of every LPA the quote's boundary overlaps
  * @param {string} params.certificateUrl - link to the quote's commitment certificate
  * @returns {import('./build-quote-email-content.js').EmailContent}

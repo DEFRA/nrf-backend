@@ -55,6 +55,7 @@ const makeQuote = (id) => ({
   planningType: 'full-planning-permission',
   housingUnits: 5,
   email: { address: 'adeola@example.com' },
+  user: { email: 'adeola.signed.in@example.com' },
   edps: [
     {
       edpName: 'Norfolk Fens east',
@@ -478,7 +479,7 @@ describe('retryFailedQuoteEmails', () => {
     expect(recipient).toBe(NE_OPERATIONS_TEST_EMAIL_ADDRESS)
     expect(options.reference).toBe('NRF-0000042-ne-operations-retry-2')
     expect(options.personalisation.content).toContain(
-      `Developer email address: ${makeQuote(42).email.address}`
+      `Developer email address: ${makeQuote(42).user.email}`
     )
     expect(dbUpdateEmailNotificationForRetry).toHaveBeenCalledWith({
       db: client,

@@ -244,7 +244,7 @@ describe('Commitment certificate endpoint', () => {
       ])
     })
 
-    it('should email the Natural England operations team the reference, developer email, LPAs and certificate link', async () => {
+    it("should email the Natural England operations team the reference, signed-in user's email, LPAs and certificate link", async () => {
       const reference = await createQuoteWithResultsPastItsEmail()
 
       await sendCommitmentCertificateRequest({ server: getServer(), reference })
@@ -263,7 +263,7 @@ describe('Commitment certificate endpoint', () => {
         `NRL reference: ${reference}\n`
       )
       expect(options.personalisation.content).toContain(
-        `Developer email address: ${validQuotePayload.email}\n`
+        `Developer email address: ${commitmentUser.email}\n`
       )
       expect(options.personalisation.content).toContain(
         `Local planning authorities: ${PLACEHOLDER_LPA_NAMES.join(', ')}\n`
