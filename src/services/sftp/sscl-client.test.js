@@ -1,4 +1,5 @@
 import { createHash } from 'node:crypto'
+import { findLoggedEvent } from '../../test-utils/logged-event.js'
 import ssh2 from 'ssh2'
 
 import { ssclErrorCodes } from '../../common/helpers/sscl/sscl-errors.js'
@@ -420,9 +421,7 @@ describe('SSCL client', () => {
 
   describe('what the pull folder held', () => {
     const planMessage = () =>
-      mockLogger.info.mock.calls.find(
-        ([context]) => context?.event?.action === 'sscl-pull-list'
-      )?.[1]
+      findLoggedEvent({ log: mockLogger.info, action: 'sscl-pull-list' })?.[1]
 
     it('says when the pull folder holds nothing to pull', async () => {
       await client.pullFiles(collectPulledFiles())

@@ -1,4 +1,5 @@
 import { runSsclTestExchange, runSsclTestPull } from './test-exchange.js'
+import { findLoggedEvent } from '../../test-utils/logged-event.js'
 import {
   sftpNoSuchFile,
   ssclErrorCodes
@@ -128,9 +129,7 @@ describe('runSsclTestExchange', () => {
 
   describe('the summary it logs', () => {
     const summary = () =>
-      mockLogger.info.mock.calls.find(
-        ([context]) => context?.event?.action === 'sscl-test-exchange'
-      )
+      findLoggedEvent({ log: mockLogger.info, action: 'sscl-test-exchange' })
 
     it('names the file pushed, the push folder and what the pull did', async () => {
       await runSsclTestExchange({ client, now })
@@ -409,9 +408,7 @@ describe('runSsclTestPull', () => {
   })
 
   const pullSummary = () =>
-    mockLogger.info.mock.calls.find(
-      ([context]) => context?.event?.action === 'sscl-test-pull'
-    )
+    findLoggedEvent({ log: mockLogger.info, action: 'sscl-test-pull' })
 
   it('pulls and removes the reply, with its content, and pushes nothing', async () => {
     const pushFile = vi.spyOn(client, 'pushFile')
