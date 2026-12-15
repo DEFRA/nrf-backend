@@ -1,3 +1,4 @@
+import { INVALID_EMAIL } from '../../../test-utils/fixtures/emails.js'
 import { quoteSchema } from './post-schema.js'
 
 const validPayload = {
@@ -177,7 +178,7 @@ describe('quoteSchema', () => {
     })
 
     it('rejects an invalid email', () => {
-      const { error } = validate({ ...validPayload, email: 'not-an-email' })
+      const { error } = validate({ ...validPayload, email: INVALID_EMAIL })
       expect(error).toBeDefined()
     })
 
