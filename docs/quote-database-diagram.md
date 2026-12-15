@@ -107,6 +107,14 @@ erDiagram
         timestamptz completed_at "nullable"
         timestamptz created_at "default now()"
     }
+    internal_staff_access {
+        integer id PK "identity"
+        citext staff_defra_id_email "Defra ID email; unique with access_type, so unique regardless of case"
+        varchar access_type "CHECK: commitment_certificate"
+        varchar created_by_email "Entra ID email of the admin who added the row"
+        varchar created_by_name "Entra ID name of the admin who added the row"
+        timestamptz created_at "default now()"
+    }
 ```
 
 ## Tables
@@ -120,6 +128,7 @@ erDiagram
 | `quote_access_tokens`       | Hashed single-use access tokens granting time-limited access to a quote.                                                                                                                                                                                                                                                                                                                                                                                                                                                                   |
 | `quote_edp_results`         | The levy calculation history for a quote: one row per calculation per EDP, each a complete snapshot (impact, catchments and every levy calculation field). The last row created for a `quote_id` + `edp_id` is the current calculation; `journey` says whether it was made in the quote or the request to use journey.                                                                                                                                                                                                                     |
 | `quote_email_notifications` | One row per quote email lifecycle, keyed by `email_type`: `quote_results` (impact assessor delivers levy results), `resend_quote_link` (applicant requests a new access link) or `retrieve_quote_link` (applicant asks for a magic link to retrieve a saved quote) or `commitment_certificate_link` (a completed request to use emails the developer a link to the commitment certificate). Holds the current Notify id and polled delivery status; retries update the row in place and bump `retry_count` rather than inserting new rows. |
+| `internal_staff_access`     | Internal staff (by Defra ID email) given an extra kind of access, such as opening any commitment certificate. Standalone: no foreign keys. Managed from the admin frontend; a row is deleted when access is withdrawn, and the audit trail records who removed it.                                                                                                                                                                                                                                                                         |
 
 ## Notes
 

@@ -387,8 +387,12 @@ describe('checkBoundaryGeometry', () => {
     }
 
     let capturedRequest
-    mockCheckBoundary(({ request }) => {
+    let uploaded
+    mockCheckBoundary(async ({ request }) => {
       capturedRequest = request
+      // Read the body inside the handler: msw 3 closes the request stream
+      // once the handler has responded.
+      uploaded = (await request.formData()).get('geometry_file')
       return HttpResponse.json(mockResponse)
     })
 
@@ -407,7 +411,6 @@ describe('checkBoundaryGeometry', () => {
     expect(capturedRequest.url).toBe(CHECK_BOUNDARY_URL)
     expect(capturedRequest.method).toBe('POST')
 
-    const uploaded = (await capturedRequest.formData()).get('geometry_file')
     expect(uploaded).toBeInstanceOf(File)
     expect(uploaded.name).toBe('input.geojson')
     expect(uploaded.type).toBe('application/geo+json')
@@ -556,9 +559,9 @@ describe('checkBoundaryGeometry', () => {
       ]
     }
 
-    let capturedRequest
-    mockCheckBoundary(({ request }) => {
-      capturedRequest = request
+    let uploaded
+    mockCheckBoundary(async ({ request }) => {
+      uploaded = (await request.formData()).get('geometry_file')
       return HttpResponse.json({
         boundaryGeometryOriginal: {},
         boundaryGeometryWgs84: {},
@@ -569,7 +572,6 @@ describe('checkBoundaryGeometry', () => {
 
     await checkBoundaryGeometry(featureCollection)
 
-    const uploaded = (await capturedRequest.formData()).get('geometry_file')
     expect(JSON.parse(await uploaded.text())).toEqual(featureCollection)
   })
 
@@ -580,9 +582,9 @@ describe('checkBoundaryGeometry', () => {
       properties: { name: 'site-b' }
     }
 
-    let capturedRequest
-    mockCheckBoundary(({ request }) => {
-      capturedRequest = request
+    let uploaded
+    mockCheckBoundary(async ({ request }) => {
+      uploaded = (await request.formData()).get('geometry_file')
       return HttpResponse.json({
         boundaryGeometryOriginal: {},
         boundaryGeometryWgs84: {},
@@ -593,7 +595,6 @@ describe('checkBoundaryGeometry', () => {
 
     await checkBoundaryGeometry(feature)
 
-    const uploaded = (await capturedRequest.formData()).get('geometry_file')
     expect(JSON.parse(await uploaded.text())).toEqual({
       type: 'FeatureCollection',
       features: [feature]
