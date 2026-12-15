@@ -23,6 +23,14 @@ const logger = createLogger()
  */
 
 /**
+ * @typedef {import('../../../services/db/quotes/quote-row-mapper.js').MappedRequestToUseUser} MappedRequestToUseUser
+ */
+
+/**
+ * @typedef {Omit<MappedQuote, 'user'> & { user: MappedRequestToUseUser }} QuoteWithUser - a stored quote with the request to use user, whose email address the email goes to
+ */
+
+/**
  * @typedef {{ notificationId: string, sentDateTime: string }} SentEmail - a send Notify accepted
  */
 
@@ -45,11 +53,14 @@ const emailContent = ({ reference, edps, levy }) =>
   })
 
 /**
- * Builds and sends the email for a stored quote. A send that throws is treated
- * like one Notify rejected, so no failure escapes to the caller.
+ * Builds and sends the email for a stored quote. It goes to the email address
+ * of the Defra ID account that completed request to use: the one Check your
+ * answers showed, and the only account that can open the certificate. A send
+ * that throws is treated like one Notify rejected, so no failure escapes to
+ * the caller.
  *
  * @param {object} params
- * @param {MappedQuote} params.quote
+ * @param {QuoteWithUser} params.quote
  * @param {CertificateEmailLevy} params.levy
  * @param {string} [params.emailReference=quote.reference] - the Notify client reference; a re-send passes one that names the attempt
  * @returns {Promise<SentEmail | null>} null when Notify rejected the send
@@ -59,11 +70,11 @@ const sendCertificateEmail = async ({
   levy,
   emailReference = quote.reference
 }) => {
-  const { reference, email, edps } = quote
+  const { reference, user, edps } = quote
 
   try {
     return await sendEmail({
-      recipientEmailAddress: email.address,
+      recipientEmailAddress: user.email,
       emailReference,
       emailBodyVariables: emailContent({ reference, edps, levy }),
       templateId: config.get('notify.templateIds.commitmentCertificate')
@@ -83,7 +94,7 @@ const sendCertificateEmail = async ({
  *
  * @param {object} params
  * @param {import('../../../common/helpers/postgres.js').Db} params.db
- * @param {MappedQuote} params.quote - as read back once the request to use is saved
+ * @param {QuoteWithUser} params.quote - as read back once the request to use is saved
  * @param {AcceptedLevy} params.levy - the levy calculation the user accepted
  * @returns {Promise<void>}
  */
@@ -123,8 +134,9 @@ export const committedLevy = ({ edps }) => {
 
 /**
  * Sends the email again after Notify failed to deliver it, rebuilt from the
- * quote as it is stored. Never throws: a send that fails counts as one Notify
- * rejected, so the attempt is still recorded against the email's row.
+ * quote as it is stored, to the request to use user's email address as it is
+ * stored now. Never throws: a send that fails counts as one Notify rejected,
+ * so the attempt is still recorded against the email's row.
  *
  * @param {object} params
  * @param {MappedQuote} params.quote
@@ -136,8 +148,28 @@ export const resendCommitmentCertificateEmail = async ({ quote, retryNo }) => {
 
   if (!levy) {
     logger.warn(
-      { quoteId: quote.id },
-      `Quote ${quote.reference} has no levy calculation; its commitment certificate email cannot be re-sent`
+      {
+        event: {
+          action: 'commitment-certificate-email-resend-skipped',
+          reason: 'no-levy-calculation'
+        }
+      },
+      `Quote ${quote.reference} (id ${quote.id}) has no levy calculation; its commitment certificate email cannot be re-sent`
+    )
+    return null
+  }
+
+  // A quote committed before request to use details were recorded has no
+  // request to use user, so no account can open its certificate
+  if (!quote.user) {
+    logger.warn(
+      {
+        event: {
+          action: 'commitment-certificate-email-resend-skipped',
+          reason: 'no-request-to-use-user'
+        }
+      },
+      `Quote ${quote.reference} (id ${quote.id}) has no request to use user; its commitment certificate email cannot be re-sent`
     )
     return null
   }
@@ -151,9 +183,11 @@ export const resendCommitmentCertificateEmail = async ({ quote, retryNo }) => {
 
 /**
  * Sends the request to use confirmation email, with the link to the quote's
- * commitment certificate, and records the notification.
+ * commitment certificate, to the Defra ID account that completed request to
+ * use, and records the notification.
  *
- * Called once the request to use is saved. A repeat request is rejected, so
+ * Called once the request to use is saved, which records that user on the
+ * quote. A repeat request is rejected, so
  * nothing here may fail the request: reading the quote back, sending the
  * email and recording the notification are all guarded, and a failure is
  * logged instead. A delivery Notify reports as failed is retried later by

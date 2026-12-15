@@ -1,5 +1,6 @@
 import {
   commitmentLevy,
+  commitmentUser,
   validEdpsPayload,
   validQuotePayload
 } from './quotePayloads.js'
@@ -143,12 +144,15 @@ Monday to Friday, 10am to 4pm, except bank holidays
 /**
  * The quote a completed request to use leaves behind, as the database returns
  * it to the sender of the confirmation email: only the columns the email uses.
- * The email address is the quote journey's, not the Defra ID account's.
+ * The email goes to the Defra ID account that completed request to use, whose
+ * email address is not the quote journey's.
  */
 export const commitmentCertificateEmailQuoteRow = {
   id: 7,
   reference: NRL_REFERENCE,
   email_address: validQuotePayload.email,
+  user_id: '3f1b9d2a-5c6e-4f70-8a91-b2c3d4e5f607',
+  user_email: commitmentUser.email,
   edp_id: validEdpsPayload.edps[0].edpId,
   edp_name: validEdpsPayload.edps[0].edpName
 }

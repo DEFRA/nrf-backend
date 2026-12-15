@@ -11,6 +11,7 @@ import {
   RETRYABLE_EMAIL_TYPES
 } from '../../common/constants/email-type.js'
 import { config } from '../../config.js'
+import { commitmentUser } from '../../test-utils/fixtures/quotePayloads.js'
 import {
   mockNotifyClient,
   sentNotificationId
@@ -53,6 +54,9 @@ const makeQuote = (id) => ({
   planningType: 'full-planning-permission',
   housingUnits: 5,
   email: { address: 'adeola@example.com' },
+  // The account that completed request to use, whose email address differs
+  // from the quote's: the certificate email goes to this one
+  user: commitmentUser,
   edps: [
     {
       edpName: 'Norfolk Fens east',
@@ -410,7 +414,8 @@ describe('retryFailedQuoteEmails', () => {
 
     await retryFailedQuoteEmails({ pool })
 
-    // It goes out as the certificate email, never as a quote email
+    // It goes out as the certificate email, never as a quote email, and to the
+    // Defra ID account that completed request to use, not the quote's address
     expect(sendQuoteEmail).not.toHaveBeenCalled()
     expect(sendRetrieveQuoteEmailWithFreshToken).not.toHaveBeenCalled()
     expect(notifySendEmail).toHaveBeenCalledTimes(1)
@@ -418,7 +423,8 @@ describe('retryFailedQuoteEmails', () => {
     expect(templateId).toBe(
       config.get('notify.templateIds.commitmentCertificate')
     )
-    expect(recipient).toBe(makeQuote(42).email.address)
+    expect(recipient).toBe(makeQuote(42).user.email)
+    expect(recipient).not.toBe(makeQuote(42).email.address)
     expect(options.reference).toBe('NRF-0000042-retry-1')
     // Rebuilt from the quote's stored calculation
     expect(options.personalisation.content).toContain('£1,100 (plus VAT)')

@@ -174,7 +174,7 @@ describe('Commitment certificate endpoint', () => {
 
     const QUOTE_RESULTS = 'quote_results'
 
-    it("should email the quote's email address with a link to its commitment certificate", async () => {
+    it("should email the Defra ID user's email address with a link to its commitment certificate", async () => {
       const reference = await createQuoteWithResultsPastItsEmail()
 
       const response = await sendCommitmentCertificateRequest({
@@ -187,8 +187,10 @@ describe('Commitment certificate endpoint', () => {
       expect(templateId).toBe(
         config.get('notify.templateIds.commitmentCertificate')
       )
-      expect(recipient).toBe(validQuotePayload.email)
-      expect(recipient).not.toBe(commitmentUser.email)
+      // The quote journey gave another address: the email follows the account
+      // that completed request to use, the only one that can open the link
+      expect(recipient).toBe(commitmentUser.email)
+      expect(recipient).not.toBe(validQuotePayload.email)
       expect(options.reference).toBe(reference)
       expect(options.personalisation.subject).toBe(
         `${reference} – ${COMMITMENT_CERTIFICATE_EMAIL_SUBJECT_WORDING}`

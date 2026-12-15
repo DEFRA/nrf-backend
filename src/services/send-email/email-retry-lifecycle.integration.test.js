@@ -302,16 +302,18 @@ describe('commitment certificate email rows with a real database', () => {
           })
 
           // The last send is the re-send. It is the email the request to use
-          // sent (the send before it) all over again: same content, so built
-          // from the levy that request committed to and not from the quote
-          // journey's earlier figures, and not a quote email
+          // sent (the send before it) all over again: to the same address, the
+          // Defra ID account's, with the same content, so built from the levy
+          // that request committed to and not from the quote journey's earlier
+          // figures, and not a quote email
           const [templateId, recipient, resent] =
             notifySendEmail.mock.calls.at(-1)
           const firstSend = notifySendEmail.mock.calls.at(-2)[2]
           expect(templateId).toBe(
             config.get('notify.templateIds.commitmentCertificate')
           )
-          expect(recipient).toBe(quote.email.address)
+          expect(recipient).toBe(quote.user.email)
+          expect(recipient).not.toBe(quote.email.address)
           expect(resent.reference).toBe(`${quote.reference}-retry-1`)
           expect(resent.personalisation).toEqual(firstSend.personalisation)
         },

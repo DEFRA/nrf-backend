@@ -12,6 +12,7 @@ import {
   mockNotifyClient,
   sentNotificationId
 } from '../../../test-utils/mock-notify-client.js'
+import { findLoggedEvent } from '../../../test-utils/logged-event.js'
 import { mapQuoteRows } from '../../../services/db/quotes/quote-row-mapper.js'
 import {
   committedLevy,
@@ -77,7 +78,7 @@ describe('sendCommitmentCertificateEmail', () => {
       levy: commitmentLevy
     })
 
-  it("emails the quote's email address through the commitment certificate template", async () => {
+  it("emails the Defra ID user's email address through the commitment certificate template", async () => {
     await send()
 
     expect(notifySendEmail).toHaveBeenCalledTimes(1)
@@ -85,7 +86,8 @@ describe('sendCommitmentCertificateEmail', () => {
     expect(templateId).toBe(
       config.get('notify.templateIds.commitmentCertificate')
     )
-    expect(recipient).toBe(commitmentCertificateEmailQuoteRow.email_address)
+    expect(recipient).toBe(commitmentCertificateEmailQuoteRow.user_email)
+    expect(recipient).not.toBe(commitmentCertificateEmailQuoteRow.email_address)
     expect(options.reference).toBe(commitmentCertificateEmailQuoteRow.reference)
     // The two placeholders the Notify template declares: no more, no fewer
     expect(Object.keys(options.personalisation).toSorted()).toEqual([
@@ -204,7 +206,10 @@ describe('resendCommitmentCertificateEmail', () => {
     expect(templateId).toBe(
       config.get('notify.templateIds.commitmentCertificate')
     )
-    expect(recipient).toBe(commitmentCertificateEmailQuoteRow.email_address)
+    // The re-send goes to the same address as the first email: the Defra ID
+    // account's, not the quote journey's
+    expect(recipient).toBe(commitmentCertificateEmailQuoteRow.user_email)
+    expect(recipient).not.toBe(commitmentCertificateEmailQuoteRow.email_address)
     expect(options.reference).toBe(
       `${commitmentCertificateEmailQuoteRow.reference}-retry-1`
     )
@@ -229,18 +234,40 @@ describe('resendCommitmentCertificateEmail', () => {
     }
   )
 
-  it('returns null and sends nothing when the quote has no calculation to show', async () => {
-    await expect(
-      resendCommitmentCertificateEmail({
-        quote: { ...storedQuote, edps: [] },
-        retryNo: 1
-      })
-    ).resolves.toBeNull()
+  // Each guard logs under this action; the reason and the message say which
+  const RESEND_SKIPPED = 'commitment-certificate-email-resend-skipped'
 
-    expect(notifySendEmail).not.toHaveBeenCalled()
-    expect(mockLogger.warn).toHaveBeenCalledWith(
-      { quoteId: commitmentCertificateEmailQuoteRow.id },
-      expect.stringContaining(commitmentCertificateEmailQuoteRow.reference)
-    )
-  })
+  it.each([
+    [
+      'no calculation to show',
+      { edps: [] },
+      'no-levy-calculation',
+      'has no levy calculation'
+    ],
+    [
+      'no request to use user',
+      { user: null },
+      'no-request-to-use-user',
+      'has no request to use user'
+    ]
+  ])(
+    'returns null and sends nothing when the quote has %s',
+    async (_missing, without, reason, cause) => {
+      await expect(
+        resendCommitmentCertificateEmail({
+          quote: { ...storedQuote, ...without },
+          retryNo: 1
+        })
+      ).resolves.toBeNull()
+
+      expect(notifySendEmail).not.toHaveBeenCalled()
+      const { id, reference } = commitmentCertificateEmailQuoteRow
+      expect(
+        findLoggedEvent({ log: mockLogger.warn, action: RESEND_SKIPPED })
+      ).toEqual([
+        { event: { action: RESEND_SKIPPED, reason } },
+        `Quote ${reference} (id ${id}) ${cause}; its commitment certificate email cannot be re-sent`
+      ])
+    }
+  )
 })
