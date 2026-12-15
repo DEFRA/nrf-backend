@@ -15,6 +15,8 @@ const maxTestFileBase64Chars =
   Math.ceil(maxTestFileBytes / bytesPerGroup) * base64CharsPerGroup
 // Room for the JSON around the base64 content.
 const payloadOverheadBytes = 1024
+// The test-pull route takes no body; anything larger is refused unread.
+const noBodyMaxBytes = 1024
 
 const testFilePayload = Joi.object({
   fileType: Joi.string()
@@ -127,6 +129,8 @@ const sftpTestFile = {
  *         description: The request has a body
  *       401:
  *         description: Missing or invalid x-api-key
+ *       413:
+ *         description: The body is over 1 KB
  *       500:
  *         description: The SSCL client could not be built from config
  */
@@ -134,6 +138,9 @@ const sftpTestPull = {
   method: 'POST',
   path: '/sftp/test-pull',
   options: {
+    payload: {
+      maxBytes: noBodyMaxBytes
+    },
     validate: {
       payload: Joi.valid(null)
     }

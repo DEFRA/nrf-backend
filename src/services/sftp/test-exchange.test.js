@@ -471,7 +471,7 @@ describe('runSsclTestPull', () => {
     expect(result).toEqual({ ok: false, pulled: { ok: false } })
     expect(mockLogger.error).toHaveBeenCalledWith(
       error,
-      'SSCL test exchange pull step failed'
+      'SSCL test pull step failed'
     )
   })
 
