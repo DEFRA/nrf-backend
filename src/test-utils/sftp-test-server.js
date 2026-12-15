@@ -238,6 +238,17 @@ export const sftpTestFileRequest = (options) => ({
 })
 
 /**
+ * A request to the SSCL route that only pulls, for `server.inject`.
+ * @param {Partial<import('@hapi/hapi').ServerInjectOptions>} [options] - other
+ *   inject options, such as headers or payload
+ */
+export const sftpTestPullRequest = (options) => ({
+  method: 'POST',
+  url: '/sftp/test-pull',
+  ...options
+})
+
+/**
  * Points the MOVEit settings at the SFTP container with the test route on,
  * and drops any SSCL client built from earlier settings.
  * @param {{ keys: PgpTestKeys } & SftpContainerFoldersParam} params

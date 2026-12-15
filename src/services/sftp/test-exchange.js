@@ -146,7 +146,7 @@ const describePull = ({ files, notProcessed }) => {
  * fields, and the admin page only shows the counts.
  * @param {{ ok: boolean, pushed: { ok: boolean, filename?: string }, pushFolder: { ok: boolean, files?: Array<{ name: string, size: number }> }, pulled: { ok: boolean, files?: Array<{ filename: string, status: string }>, notProcessed?: number } }} result
  */
-const summarise = ({ ok, pushed, pushFolder, pulled }) => {
+const summariseExchange = ({ ok, pushed, pushFolder, pulled }) => {
   const push = pushed.ok ? `sent ${pushed.filename}` : failed
   const list = pushFolder.ok ? describeFiles(pushFolder.files) : failed
   return `SSCL test exchange finished, ${ok ? 'ok' : 'not ok'}. Push: ${push}. Push folder: ${list}. Pull: ${describePull(pulled)}`
@@ -188,7 +188,33 @@ export async function runSsclTestExchange({ client, now, fileType, data }) {
         outcome: result.ok ? 'success' : 'failure'
       }
     },
-    summarise(result)
+    summariseExchange(result)
+  )
+  return result
+}
+
+/**
+ * Collects the files SSCL have left for NRF without sending one: pulls every
+ * file in the pull folder (decrypts, verifies and logs it, then removes it
+ * from the pull folder), as the pull step of the test exchange does.
+ * @param {Pick<TestExchangeParams, 'client'>} params
+ */
+export async function runSsclTestPull({ client }) {
+  const pulled = await runStep({
+    step: 'pull',
+    work: () => pullTestFiles({ client })
+  })
+
+  const result = { ok: pulled.ok, pulled }
+  logger.info(
+    {
+      sscl: { ok: result.ok },
+      event: {
+        action: 'sscl-test-pull',
+        outcome: result.ok ? 'success' : 'failure'
+      }
+    },
+    `SSCL test pull finished, ${result.ok ? 'ok' : 'not ok'}. Pull: ${describePull(pulled)}`
   )
   return result
 }

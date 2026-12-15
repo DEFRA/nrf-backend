@@ -19,6 +19,7 @@ import {
   sftpRouteTestFolders as folders,
   sftpRouteTestTimeoutMs,
   sftpTestFileRequest,
+  sftpTestPullRequest,
   sftpTestHookTimeoutMs,
   sftpTestUsers
 } from '../test-utils/sftp-test-server.js'
@@ -268,6 +269,93 @@ describe('POST /sftp/test-file when switched off', () => {
 
   it('is not found', async () => {
     const response = await getServer().inject(sftpTestFileRequest())
+
+    expect(response.statusCode).toBe(404)
+  })
+})
+
+describe('POST /sftp/test-pull', { timeout: sftpRouteTestTimeoutMs }, () => {
+  const original = config.get('sscl')
+  let keys
+
+  beforeAll(async () => {
+    keys = await generatePgpTestKeys()
+    loadSftpRouteTestConfig({ keys, folders })
+  })
+
+  afterAll(() => {
+    config.load({ sscl: original })
+    resetSsclClient()
+  })
+
+  beforeEach(async () => {
+    await clearSftpTestFolders({ folders })
+  }, sftpTestHookTimeoutMs)
+
+  const getServer = setupTestServer()
+
+  it('pulls the reply waiting for NRF, with its content, and pushes nothing', async () => {
+    await dropStartupReplyInSftpTestFolder({ keys, folders })
+
+    const response = await getServer().inject(sftpTestPullRequest())
+
+    expect(response.statusCode).toBe(200)
+    expect(JSON.parse(response.payload)).toEqual({
+      ok: true,
+      pulled: {
+        ok: true,
+        files: [
+          expect.objectContaining({
+            filename: fakeSsclStartupReplyFilename,
+            status: 'received',
+            content: fakeSsclStartupReplyText,
+            contentTruncated: false
+          })
+        ],
+        notProcessed: 0
+      }
+    })
+    expect(await namesInSftpTestFolder({ direction: 'pull', folders })).toEqual(
+      []
+    )
+    expect(await namesInSftpTestFolder({ direction: 'push', folders })).toEqual(
+      []
+    )
+  })
+
+  it('only connects as the pull user', async () => {
+    const info = vi.spyOn(createLogger(), 'info')
+
+    await getServer().inject(sftpTestPullRequest())
+
+    const connectedAs = info.mock.calls
+      .filter(([, message]) => message.startsWith('SFTP connected to '))
+      .map(([context]) => context.sftp.username)
+    expect(new Set(connectedAs)).toEqual(new Set([sftpTestUsers.pull]))
+  })
+
+  it('refuses a wrong service API key', async () => {
+    const response = await getServer().inject(
+      sftpTestPullRequest({ headers: { 'x-api-key': 'wrong' } })
+    )
+
+    expect(response.statusCode).toBe(401)
+  })
+
+  it('refuses a request with a body', async () => {
+    const response = await getServer().inject(
+      sftpTestPullRequest({ payload: { fileType: invoiceFileType } })
+    )
+
+    expect(response.statusCode).toBe(400)
+  })
+})
+
+describe('POST /sftp/test-pull when switched off', () => {
+  const getServer = setupTestServer()
+
+  it('is not found', async () => {
+    const response = await getServer().inject(sftpTestPullRequest())
 
     expect(response.statusCode).toBe(404)
   })

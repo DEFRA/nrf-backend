@@ -3,6 +3,7 @@ import Joi from 'joi'
 import { getSsclClient } from '../services/sftp/get-sscl-client.js'
 import {
   runSsclTestExchange,
+  runSsclTestPull,
   ssclTestFileTypes
 } from '../services/sftp/test-exchange.js'
 
@@ -103,4 +104,44 @@ const sftpTestFile = {
   }
 }
 
-export { sftpTestFile }
+/**
+ * @openapi
+ * /sftp/test-pull:
+ *   post:
+ *     tags:
+ *       - SSCL
+ *     summary: Collect files from SSCL without sending one
+ *     description: >
+ *       Pulls every file in SSCL's MOVEit pull folder, as the test-file
+ *       route's pull step does, and pushes nothing: decrypts and verifies
+ *       each file, logs it without its content, and removes it from the pull
+ *       folder. Each received file comes back with the start of its content
+ *       (up to 32 KB, as UTF-8 text). A file that fails any step is left in
+ *       place. Only registered when SSCL_SFTP_TEST_ENABLED is on. A failed
+ *       pull reports ok false with no detail; see the logs. Files left for a
+ *       later pull (pulled.notProcessed) do not make ok false.
+ *     responses:
+ *       200:
+ *         description: What the pull did; ok is false if it failed
+ *       400:
+ *         description: The request has a body
+ *       401:
+ *         description: Missing or invalid x-api-key
+ *       500:
+ *         description: The SSCL client could not be built from config
+ */
+const sftpTestPull = {
+  method: 'POST',
+  path: '/sftp/test-pull',
+  options: {
+    validate: {
+      payload: Joi.valid(null)
+    }
+  },
+  async handler(_request, h) {
+    const result = await runSsclTestPull({ client: await getSsclClient() })
+    return h.response(result)
+  }
+}
+
+export { sftpTestFile, sftpTestPull }
