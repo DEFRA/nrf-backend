@@ -32,7 +32,10 @@ export const dbAddInternalStaffAccess = async ({ db, access }) => {
   )
 
   if (rows[0]) {
-    logger.info({ id: rows[0].id, accessType }, 'Internal staff access added')
+    logger.info(
+      { event: { action: 'internal-staff-access-added' } },
+      `Internal staff access ${rows[0].id} (${accessType}) added`
+    )
   }
   return rows[0]
 }

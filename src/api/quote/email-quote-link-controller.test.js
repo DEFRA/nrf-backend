@@ -1,3 +1,4 @@
+import { INVALID_EMAIL } from '../../test-utils/fixtures/emails.js'
 import { mockNotifyClient } from '../../test-utils/mock-notify-client.js'
 import { statusCodes } from '../../common/constants/status-codes.js'
 import { config } from '../../config.js'
@@ -227,7 +228,7 @@ describe('Email quote link endpoint', () => {
 
   it.each([
     ['the reference format is invalid', 'INVALID', OWNER_EMAIL],
-    ['the email format is invalid', UNKNOWN_REFERENCE, 'not-an-email'],
+    ['the email format is invalid', UNKNOWN_REFERENCE, INVALID_EMAIL],
     ['the email is missing', UNKNOWN_REFERENCE, undefined]
   ])('returns 400 when %s', async (_name, reference, email) => {
     const response = await emailQuoteLink({ reference, email })

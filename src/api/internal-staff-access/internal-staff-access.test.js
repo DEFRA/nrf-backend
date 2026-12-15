@@ -1,3 +1,4 @@
+import { INVALID_EMAIL } from '../../test-utils/fixtures/emails.js'
 import { setupTestServer } from '../../test-utils/setup-test-server.js'
 import {
   sendAddRequest,
@@ -71,7 +72,7 @@ describe('Internal staff access endpoints', () => {
 
     it.each([
       ['no email', { email: undefined }],
-      ['an invalid email', { email: 'not-an-email' }],
+      ['an invalid email', { email: INVALID_EMAIL }],
       ['an unknown access type', { accessType: 'admin' }],
       ['no access type', { accessType: undefined }],
       ['no adding admin email', { createdByEmail: undefined }],

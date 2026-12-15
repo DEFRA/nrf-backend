@@ -1,5 +1,14 @@
 const routePath = '/internal-staff-access'
 
+/**
+ * @typedef {import('../services/db/internal-staff-access/add-internal-staff-access.js').NewInternalStaffAccess} NewInternalStaffAccess
+ */
+
+/**
+ * @param {object} params
+ * @param {import('@hapi/hapi').Server} params.server the test server
+ * @param {NewInternalStaffAccess} params.payload
+ */
 export const sendAddRequest = ({ server, payload }) =>
   server.inject({ method: 'POST', url: routePath, payload })
 

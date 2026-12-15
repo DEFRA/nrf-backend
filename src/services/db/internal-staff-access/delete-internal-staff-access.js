@@ -19,8 +19,8 @@ export const dbDeleteInternalStaffAccess = async ({ db, id }) => {
 
   if (rows[0]) {
     logger.info(
-      { id, accessType: rows[0].accessType },
-      'Internal staff access removed'
+      { event: { action: 'internal-staff-access-removed' } },
+      `Internal staff access ${id} (${rows[0].accessType}) removed`
     )
   }
   return rows[0]

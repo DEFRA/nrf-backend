@@ -6,6 +6,8 @@ import {
 
 const NRL_REFERENCE = 'NRL-000042'
 
+export const INVALID_EMAIL = 'not-an-email'
+
 /**
  * A second reference, for proving a value in the email comes from the input
  * rather than from the code.
