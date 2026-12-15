@@ -83,7 +83,7 @@ describe('toCustomerFileLines', () => {
     const fileLines = toCustomerFileLines({ header, lines })
 
     expect(fileLines).toHaveLength(4)
-    expect(fileLines[0]).toBe('B|NRLCUST00000001|NRL|25-SEP-2026')
+    expect(fileLines[0]).toBe('B|NRLCUST00000001|NRL|25-SEP-26')
     expect(fileLines[1].split('|')).toHaveLength(CUSTOMER_LINE_FIELD_COUNT)
     expect(fileLines[3]).toBe('T|NRLCUST00000001|4')
   })

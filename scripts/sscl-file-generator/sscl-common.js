@@ -23,7 +23,7 @@ export const customerRef = text(240).pattern(
   new RegExp(`^${CUSTOMER_REF_PREFIX}`)
 )
 
-// Spec says DD-MON-YYYY; the SSCL example files have used DD-Mon-YY and DD-Mon-YYYY, so accept any case and both year lengths
+// Spec says DD-MON-YYYY; SSCL files have used DD-Mon-YY, DD-Mon-YYYY and DD-MON-YY, so accept any case and both year lengths
 export const oracleDate = joi
   .string()
   .pattern(

@@ -25,24 +25,24 @@ node scripts/sscl-file-generator/generate-sample-data.mjs --customers 20 --invoi
 
 Files are written to `./sample-data` (gitignored). The script prints each file's path, batch ID, counts and total. It validates both files before writing either, so if validation fails it exits with code 1 and writes nothing.
 
-For the same output format as the SSCL example files, add `--eol crlf`.
+For the same line endings as the SSCL example files, add `--eol crlf`.
 
-| Option                            | Default           | Description                                                                                                  |
-| --------------------------------- | ----------------- | ------------------------------------------------------------------------------------------------------------ |
-| `--customers <n>`                 | 10                | Number of customer lines                                                                                     |
-| `--invoices <n>`                  | same as customers | Number of invoice transactions. Invoices, credits and debit memos together can't exceed 10,000 per file      |
-| `--max-lines <n>`                 | 3                 | Maximum lines per invoice                                                                                    |
-| `--credits <n>`                   | 0                 | Credit notes fully reversing the first n invoices; cannot exceed `--invoices`                                |
-| `--debit-memos <n>`               | 0                 | Single-line debit memos                                                                                      |
-| `--sequence <n>`                  | 1                 | Batch sequence: changes batch IDs and transaction numbers                                                    |
-| `--first-customer <n>`            | 123456            | First customer number after `NRL-`                                                                           |
-| `--date <yyyy-mm-dd>`             | today (UTC)       | Batch date, transaction date and file name date                                                              |
-| `--time <hh:mm:ss>`               | now (UTC)         | Time in the file names                                                                                       |
-| `--date-format <example or spec>` | example           | Invoice file: `example` = `DD-Mon-YYYY`, `spec` = `DD-MON-YYYY`. The customer file always uses `DD-MON-YYYY` |
-| `--seed <n>`                      | 1                 | Same options and seed give identical file contents. The file names also need the same `--date` and `--time`  |
-| `--eol <lf or crlf>`              | lf                | Line ending                                                                                                  |
-| `--bom`                           | off               | Add a UTF-8 BOM                                                                                              |
-| `--out <dir>`                     | `./sample-data`   | Output folder                                                                                                |
+| Option                            | Default           | Description                                                                                                 |
+| --------------------------------- | ----------------- | ----------------------------------------------------------------------------------------------------------- |
+| `--customers <n>`                 | 10                | Number of customer lines                                                                                    |
+| `--invoices <n>`                  | same as customers | Number of invoice transactions. Invoices, credits and debit memos together can't exceed 10,000 per file     |
+| `--max-lines <n>`                 | 3                 | Maximum lines per invoice                                                                                   |
+| `--credits <n>`                   | 0                 | Credit notes fully reversing the first n invoices; cannot exceed `--invoices`                               |
+| `--debit-memos <n>`               | 0                 | Single-line debit memos                                                                                     |
+| `--sequence <n>`                  | 1                 | Batch sequence: changes batch IDs and transaction numbers                                                   |
+| `--first-customer <n>`            | 123456            | First customer number after `NRL-`                                                                          |
+| `--date <yyyy-mm-dd>`             | today (UTC)       | Batch date, transaction date and file name date                                                             |
+| `--time <hh:mm:ss>`               | now (UTC)         | Time in the file names                                                                                      |
+| `--date-format <example or spec>` | example           | Invoice file: `example` = `DD-Mon-YYYY`, `spec` = `DD-MON-YYYY`. The customer file always uses `DD-MON-YY`  |
+| `--seed <n>`                      | 1                 | Same options and seed give identical file contents. The file names also need the same `--date` and `--time` |
+| `--eol <lf or crlf>`              | lf                | Line ending                                                                                                 |
+| `--bom`                           | off               | Add a UTF-8 BOM                                                                                             |
+| `--out <dir>`                     | `./sample-data`   | Output folder                                                                                               |
 
 - File names carry the date and time to the second (UTC), and both files in a run share one timestamp. The script refuses to replace an existing file, so two runs in the same second, or with the same `--date`, `--time` and `--out`, stop at the second with exit code 1.
 - Never repeat a batch ID in files sent to SSCL: use a new `--sequence` for each batch you send. For local use, sequence 1 is fine.
@@ -57,17 +57,17 @@ For the same output format as the SSCL example files, add `--eol crlf`.
 
 Change these only when SSCL confirms a new value.
 
-| Value                                                                                          | Where                                                                                                 |
-| ---------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------- |
-| Profile class, country, tax code, unit of measure, memo line, salesperson, currency, line type | `DEFAULTS` in `generate-sample-data.mjs`                                                              |
-| Levy line description                                                                          | `LEVY_DESCRIPTION` in `generate-sample-data.mjs`                                                      |
-| Transaction comments text                                                                      | `trxComments` in `buildInvoiceLine` in `generate-sample-data.mjs`                                     |
-| Primary site flag (`Y`)                                                                        | `primarySiteFlag` in `buildCustomerLine` in `generate-sample-data.mjs`                                |
-| Invoice date case                                                                              | `--date-format` option; the customer file is always upper case (`main` in `generate-sample-data.mjs`) |
-| Source (`NRL`), customer number prefix (`NRL-`)                                                | `SSCL_SOURCE` and `CUSTOMER_REF_PREFIX` in `sscl-common.js`                                           |
-| Transaction categories, printing option                                                        | `TRANSACTION_CATEGORY` and `PRINTING_OPTION` in `sscl-invoice-spec.js`                                |
+| Value                                                                                          | Where                                                                                                  |
+| ---------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------ |
+| Profile class, country, tax code, unit of measure, memo line, salesperson, currency, line type | `DEFAULTS` in `generate-sample-data.mjs`                                                               |
+| Levy line description                                                                          | `LEVY_DESCRIPTION` in `generate-sample-data.mjs`                                                       |
+| Transaction comments text                                                                      | `trxComments` in `buildInvoiceLine` in `generate-sample-data.mjs`                                      |
+| Primary site flag (`Y`)                                                                        | `primarySiteFlag` in `buildCustomerLine` in `generate-sample-data.mjs`                                 |
+| Invoice date case                                                                              | `--date-format` option; the customer file is always `DD-MON-YY` (`main` in `generate-sample-data.mjs`) |
+| Source (`NRL`), customer number prefix (`NRL-`)                                                | `SSCL_SOURCE` and `CUSTOMER_REF_PREFIX` in `sscl-common.js`                                            |
+| Transaction categories, printing option                                                        | `TRANSACTION_CATEGORY` and `PRINTING_OPTION` in `sscl-invoice-spec.js`                                 |
 
-Source `NRL` (rather than `NEG_OU`) and the date formats are still open with SSCL.
+Source `NRL` (rather than `NEG_OU`) and the invoice date format are still open with SSCL.
 
 ## Run the tests
 

@@ -47,12 +47,15 @@ describe('optionalText', () => {
 })
 
 describe('oracleDate', () => {
-  it.each(['25-SEP-2026', '25-Nov-2026', '25-Sep-26', '25-SEP-2026 14:30:00'])(
-    'accepts %s',
-    (value) => {
-      expect(oracleDate.validate(value).error).toBeUndefined()
-    }
-  )
+  it.each([
+    '25-SEP-2026',
+    '25-Nov-2026',
+    '25-Sep-26',
+    '25-SEP-26',
+    '25-SEP-2026 14:30:00'
+  ])('accepts %s', (value) => {
+    expect(oracleDate.validate(value).error).toBeUndefined()
+  })
 
   it.each(['2026-09-25', '25/09/2026', '25-SEPT-2026', '25-SEP-226'])(
     'rejects %s',

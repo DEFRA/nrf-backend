@@ -40,7 +40,7 @@ export const buildCustomerFile = ({
     recordType: 'B',
     batchId: CUSTOMER_BATCH_ID,
     source: 'NRL',
-    batchDate: '25-SEP-2026'
+    batchDate: '25-SEP-26'
   },
   lines,
   trailer: {

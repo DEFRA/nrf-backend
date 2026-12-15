@@ -40,7 +40,7 @@ Usage: node scripts/sscl-file-generator/generate-sample-data.mjs [options]
   --date <yyyy-mm-dd> Batch / transaction date (default today, UTC)
   --time <hh:mm:ss>   Time in the file names, UTC (default now)
   --date-format <f>   Invoice date: example = DD-Mon-YYYY (default), spec = DD-MON-YYYY.
-                      The customer file always uses DD-MON-YYYY
+                      The customer file always uses DD-MON-YY
   --seed <n>          Random seed; same seed and options give identical files (default 1)
   --eol <lf|crlf>     Line ending (default lf)
   --bom               Prefix files with a UTF-8 BOM, as the first SSCL example files had
@@ -318,13 +318,14 @@ const pad = (value, length) => String(value).padStart(length, '0')
  * @param {object} params
  * @param {Date} params.date
  * @param {boolean} params.upperCase
+ * @param {boolean} [params.shortYear]
  * @returns {string}
  */
-const formatOracleDate = ({ date, upperCase }) => {
+const formatOracleDate = ({ date, upperCase, shortYear = false }) => {
   const day = pad(date.getUTCDate(), 2)
   const month = MONTHS[date.getUTCMonth()]
   const year = String(date.getUTCFullYear())
-  return `${day}-${upperCase ? month.toUpperCase() : month}-${year}`
+  return `${day}-${upperCase ? month.toUpperCase() : month}-${shortYear ? year.slice(-2) : year}`
 }
 
 /**
@@ -674,11 +675,15 @@ const assertValidFiles = ({ customerFile, invoiceFile }) => {
 const main = () => {
   const options = readOptions()
   const pickers = createPickers(createRandom(options.seed))
-  // The SSCL example files use DD-MON-YYYY in the customer file and DD-Mon-YYYY in the invoice file
+  // SSCL's corrected customer file uses DD-MON-YY; their example invoice file uses DD-Mon-YYYY
   const customerFile = buildCustomerFile({
     options,
     pickers,
-    oracleDate: formatOracleDate({ date: options.date, upperCase: true })
+    oracleDate: formatOracleDate({
+      date: options.date,
+      upperCase: true,
+      shortYear: true
+    })
   })
   const customerNumbers = customerFile.lines.map(
     ({ customerNumber }) => customerNumber
