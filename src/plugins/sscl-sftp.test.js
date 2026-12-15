@@ -62,7 +62,7 @@ describe('ssclSftp plugin', () => {
 
   it.each([
     ['off', false, []],
-    ['on', true, ['/sftp/test-file']]
+    ['on', true, ['/sftp/test-file', '/sftp/test-pull']]
   ])(
     'with the test route switched %s registers routes %j',
     async (_switched, testEnabled, paths) => {

@@ -2,6 +2,7 @@ import { config } from '../config.js'
 import { resetSsclClient } from '../services/sftp/get-sscl-client.js'
 import { withSftpSession } from '../services/sftp/sftp-client.js'
 import { toBase64 } from './base64.js'
+import { generatePgpTestKeys } from './pgp-test-keys.js'
 import { emptySftpFolder, withPlainSftpClient } from './plain-sftp-client.js'
 import { readSftpTestKey, sftpTestKeyFiles } from './sftp-test-keys.js'
 import { pgpConfigFor } from './sscl-test-helpers.js'
@@ -236,6 +237,49 @@ export const sftpTestFileRequest = (options) => ({
   url: '/sftp/test-file',
   ...options
 })
+
+/**
+ * A request to the SSCL route that only pulls, for `server.inject`.
+ * @param {Partial<import('@hapi/hapi').ServerInjectOptions>} [options] - other
+ *   inject options, such as headers or payload
+ */
+export const sftpTestPullRequest = (options) => ({
+  method: 'POST',
+  url: '/sftp/test-pull',
+  ...options
+})
+
+/**
+ * Sets up a describe block of route tests against the SFTP container: makes
+ * PGP keys and points the MOVEit settings at the route test folders with the
+ * test routes on, empties the folders before each test, and puts the settings
+ * back afterwards.
+ * @returns {{ keys?: PgpTestKeys }} holds the keys once the tests start
+ */
+export const useSftpRouteTestConfig = () => {
+  const original = config.get('sscl')
+  /** @type {{ keys?: PgpTestKeys }} */
+  const context = {}
+
+  beforeAll(async () => {
+    context.keys = await generatePgpTestKeys()
+    loadSftpRouteTestConfig({
+      keys: context.keys,
+      folders: sftpRouteTestFolders
+    })
+  })
+
+  afterAll(() => {
+    config.load({ sscl: original })
+    resetSsclClient()
+  })
+
+  beforeEach(async () => {
+    await clearSftpTestFolders({ folders: sftpRouteTestFolders })
+  }, sftpTestHookTimeoutMs)
+
+  return context
+}
 
 /**
  * Points the MOVEit settings at the SFTP container with the test route on,

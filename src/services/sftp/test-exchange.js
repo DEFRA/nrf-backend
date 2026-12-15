@@ -36,20 +36,41 @@ const dummyDescriptions = new Map([
  */
 
 /**
- * Runs one step of the exchange. A failed step is logged here, once, and
+ * Runs one step of a test operation. A failed step is logged here, once, and
  * reported as `{ ok: false }` with no detail, so internal errors don't reach
  * the API response.
  * @template {{ ok: boolean }} T
- * @param {{ step: string, work: () => Promise<T> }} params
+ * @param {object} params
+ * @param {string} params.step - names the step in the log, e.g.
+ *   `test exchange push` or `test pull`
+ * @param {() => Promise<T>} params.work
  * @returns {Promise<T | { ok: false }>}
  */
 const runStep = async ({ step, work }) => {
   try {
     return await work()
   } catch (error) {
-    logger.error(error, `SSCL test exchange ${step} step failed`)
+    logger.error(error, `SSCL ${step} step failed`)
     return { ok: false }
   }
+}
+
+/**
+ * Logs the outcome of a test operation. The summary goes in the message
+ * because CDP drops the context fields.
+ * @param {object} params
+ * @param {string} params.action - the ECS event action
+ * @param {boolean} params.ok
+ * @param {string} params.message
+ */
+const logOutcome = ({ action, ok, message }) => {
+  logger.info(
+    {
+      sscl: { ok },
+      event: { action, outcome: ok ? 'success' : 'failure' }
+    },
+    message
+  )
 }
 
 /**
@@ -146,7 +167,7 @@ const describePull = ({ files, notProcessed }) => {
  * fields, and the admin page only shows the counts.
  * @param {{ ok: boolean, pushed: { ok: boolean, filename?: string }, pushFolder: { ok: boolean, files?: Array<{ name: string, size: number }> }, pulled: { ok: boolean, files?: Array<{ filename: string, status: string }>, notProcessed?: number } }} result
  */
-const summarise = ({ ok, pushed, pushFolder, pulled }) => {
+const summariseExchange = ({ ok, pushed, pushFolder, pulled }) => {
   const push = pushed.ok ? `sent ${pushed.filename}` : failed
   const list = pushFolder.ok ? describeFiles(pushFolder.files) : failed
   return `SSCL test exchange finished, ${ok ? 'ok' : 'not ok'}. Push: ${push}. Push folder: ${list}. Pull: ${describePull(pulled)}`
@@ -162,15 +183,15 @@ const summarise = ({ ok, pushed, pushFolder, pulled }) => {
  */
 export async function runSsclTestExchange({ client, now, fileType, data }) {
   const pushed = await runStep({
-    step: 'push',
+    step: 'test exchange push',
     work: () => pushTestFile({ client, now, fileType, data })
   })
   const pushFolder = await runStep({
-    step: 'list',
+    step: 'test exchange list',
     work: async () => ({ ok: true, files: await client.listPushFolder() })
   })
   const pulled = await runStep({
-    step: 'pull',
+    step: 'test exchange pull',
     work: () => pullTestFiles({ client })
   })
 
@@ -180,15 +201,31 @@ export async function runSsclTestExchange({ client, now, fileType, data }) {
     pushFolder,
     pulled
   }
-  logger.info(
-    {
-      sscl: { ok: result.ok },
-      event: {
-        action: 'sscl-test-exchange',
-        outcome: result.ok ? 'success' : 'failure'
-      }
-    },
-    summarise(result)
-  )
+  logOutcome({
+    action: 'sscl-test-exchange',
+    ok: result.ok,
+    message: summariseExchange(result)
+  })
+  return result
+}
+
+/**
+ * Collects the files SSCL have left for NRF without sending one: pulls every
+ * file in the pull folder (decrypts, verifies and logs it, then removes it
+ * from the pull folder), as the pull step of the test exchange does.
+ * @param {Pick<TestExchangeParams, 'client'>} params
+ */
+export async function runSsclTestPull({ client }) {
+  const pulled = await runStep({
+    step: 'test pull',
+    work: () => pullTestFiles({ client })
+  })
+
+  const result = { ok: pulled.ok, pulled }
+  logOutcome({
+    action: 'sscl-test-pull',
+    ok: result.ok,
+    message: `SSCL test pull finished, ${result.ok ? 'ok' : 'not ok'}. Pull: ${describePull(pulled)}`
+  })
   return result
 }

@@ -1,4 +1,5 @@
-import { runSsclTestExchange } from './test-exchange.js'
+import { runSsclTestExchange, runSsclTestPull } from './test-exchange.js'
+import { findLoggedEvent } from '../../test-utils/logged-event.js'
 import {
   sftpNoSuchFile,
   ssclErrorCodes
@@ -128,9 +129,7 @@ describe('runSsclTestExchange', () => {
 
   describe('the summary it logs', () => {
     const summary = () =>
-      mockLogger.info.mock.calls.find(
-        ([context]) => context?.event?.action === 'sscl-test-exchange'
-      )
+      findLoggedEvent({ log: mockLogger.info, action: 'sscl-test-exchange' })
 
     it('names the file pushed, the push folder and what the pull did', async () => {
       await runSsclTestExchange({ client, now })
@@ -397,5 +396,104 @@ describe('runSsclTestExchange', () => {
       ])
       expect(logged).not.toContain(replyText.trim())
     })
+  })
+})
+
+describe('runSsclTestPull', () => {
+  let sscl
+  let client
+
+  beforeEach(async () => {
+    ;({ sscl, client } = await createInMemorySsclClient())
+  })
+
+  const pullSummary = () =>
+    findLoggedEvent({ log: mockLogger.info, action: 'sscl-test-pull' })
+
+  it('pulls and removes the reply, with its content, and pushes nothing', async () => {
+    const pushFile = vi.spyOn(client, 'pushFile')
+
+    const result = await runSsclTestPull({ client })
+
+    expect(result).toEqual({
+      ok: true,
+      pulled: {
+        ok: true,
+        files: [
+          expect.objectContaining({
+            filename: replyFilename,
+            status: 'received',
+            content: replyText,
+            contentTruncated: false
+          })
+        ],
+        notProcessed: 0
+      }
+    })
+    expect(pushFile).not.toHaveBeenCalled()
+    expect(await client.listPushFolder()).toEqual([])
+    expect((await runSsclTestPull({ client })).pulled.files).toEqual([])
+  })
+
+  it('gives the pull a 60 second limit', async () => {
+    const pullFiles = vi.spyOn(client, 'pullFiles')
+
+    await runSsclTestPull({ client })
+
+    expect(pullFiles).toHaveBeenCalledWith(
+      expect.objectContaining({ stopAfterMs: 60000 })
+    )
+  })
+
+  it('is not ok when a pulled file is left in the pull folder', async () => {
+    overridePullSession({
+      transport: sscl.transport,
+      overrides: { remove: () => Promise.reject(new Error('denied')) }
+    })
+
+    const result = await runSsclTestPull({ client })
+
+    expect(result.ok).toBe(false)
+    expect(result.pulled.files).toEqual([
+      expect.objectContaining({ status: 'not-deleted' })
+    ])
+  })
+
+  it('reports a failed pull as ok false without exposing the error', async () => {
+    const error = withCode(ssclErrorCodes.pullInProgress)
+    client.pullFiles = () => Promise.reject(error)
+
+    const result = await runSsclTestPull({ client })
+
+    expect(result).toEqual({ ok: false, pulled: { ok: false } })
+    expect(mockLogger.error).toHaveBeenCalledWith(
+      error,
+      'SSCL test pull step failed'
+    )
+  })
+
+  it('logs a summary of what the pull did', async () => {
+    await runSsclTestPull({ client })
+
+    const [context, message] = pullSummary()
+    expect(context).toEqual({
+      sscl: { ok: true },
+      event: { action: 'sscl-test-pull', outcome: 'success' }
+    })
+    expect(message).toBe(
+      `SSCL test pull finished, ok. Pull: ${replyFilename} received`
+    )
+  })
+
+  it('logs a failed summary when the pull fails', async () => {
+    client.pullFiles = () => Promise.reject(new Error('refused'))
+
+    await runSsclTestPull({ client })
+
+    const [context, message] = pullSummary()
+    expect(context.event.outcome).toBe('failure')
+    expect(message).toBe(
+      'SSCL test pull finished, not ok. Pull: failed (see the error logged for that step)'
+    )
   })
 })
