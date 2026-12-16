@@ -47,6 +47,21 @@ describe('internal staff access queries', () => {
     }
   )
 
+  it('checks access only against rows for the given access type', async () => {
+    const db = { query: vi.fn().mockResolvedValue({ rows: [] }) }
+
+    await dbHasInternalStaffAccess({
+      db,
+      accessType: COMMITMENT_CERTIFICATE_ACCESS,
+      email: STAFF_EMAIL
+    })
+
+    expect(db.query).toHaveBeenCalledWith(
+      expect.stringMatching(/WHERE access_type = \$1 AND/),
+      [COMMITMENT_CERTIFICATE_ACCESS, STAFF_EMAIL]
+    )
+  })
+
   it('adds a row with the values as parameters', async () => {
     const db = { query: vi.fn().mockResolvedValue({ rows: [row] }) }
 
