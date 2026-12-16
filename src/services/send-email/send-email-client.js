@@ -4,13 +4,18 @@ import { createLogger } from '../../common/helpers/logging/logger.js'
 import { config } from '../../config.js'
 
 /**
+ * A send Notify accepted.
+ * @typedef {{ notificationId: string, sentDateTime: string }} SentEmail
+ */
+
+/**
  * @param {object} params
  * @param {import('notifications-node-client').NotifyClient} params.notifyClient
  * @param {string} params.recipientEmailAddress
  * @param {string} [params.emailReference]
  * @param {Record<string, string | number>} params.emailBodyVariables the Notify template personalisation
  * @param {string} params.templateId
- * @returns {Promise<{notificationId: string, sentDateTime: string}>}
+ * @returns {Promise<SentEmail>}
  */
 const sendEmailOperation = async ({
   notifyClient,
@@ -36,11 +41,50 @@ const sendEmailOperation = async ({
 }
 
 /**
+ * Whether Notify itself refused the send, so that sending it again cannot
+ * succeed: a client error, other than the rate limit, which does clear.
+ * @param {Error} error - as the Notify client threw it, with the HTTP response for an API error
+ * @returns {boolean}
+ */
+const isRefused = (error) => {
+  const { status } = error?.response ?? {}
+  return status >= 400 && status < 500 && status !== 429
+}
+
+/**
+ * The outcome of one attempt at the send: Notify's answer, or the error when
+ * Notify refused it.
+ * @typedef {{ result: SentEmail } | { refusal: Error }} SendAttempt
+ */
+
+/**
+ * One attempt at the send. A refusal resolves rather than throws, so the
+ * retry sees a finished attempt: sending the same email again cannot change
+ * Notify's answer, and waiting to try only holds up the request that sends.
+ * @param {Parameters<typeof sendEmailOperation>[0]} params
+ * @returns {Promise<SendAttempt>}
+ */
+const sendAttempt = async (params) => {
+  try {
+    return { result: await sendEmailOperation(params) }
+  } catch (error) {
+    if (isRefused(error)) {
+      return { refusal: error }
+    }
+    throw error
+  }
+}
+
+/**
+ * Sends one email through Notify. A failure Notify may recover from is
+ * retried; one Notify refused is not.
+ *
  * @param {object} params
  * @param {string} params.recipientEmailAddress
  * @param {string} [params.emailReference] - optional Notify client reference; omitted when the notification id Notify returns is the only identifier needed
  * @param {Record<string, string | number>} params.emailBodyVariables the Notify template personalisation
  * @param {string} params.templateId
+ * @returns {Promise<SentEmail | null>} null when the send failed, after a refusal or once the retries are spent
  */
 export const sendEmail = async ({
   recipientEmailAddress,
@@ -52,9 +96,9 @@ export const sendEmail = async ({
   const notifyClient = createNotifyClient()
   const { attempts, retryIntervalMs } = config.get('notify.send')
   try {
-    const { notificationId, sentDateTime } = await retryAsyncOperation({
+    const { result, refusal } = await retryAsyncOperation({
       operation: () =>
-        sendEmailOperation({
+        sendAttempt({
           notifyClient,
           recipientEmailAddress,
           emailReference,
@@ -65,6 +109,10 @@ export const sendEmail = async ({
       intervalMs: retryIntervalMs,
       logger
     })
+    if (refusal) {
+      throw refusal
+    }
+    const { notificationId, sentDateTime } = result
     logger.info({ templateId, notificationId }, 'Notify sendEmail responded')
     return { notificationId, sentDateTime }
   } catch (error) {

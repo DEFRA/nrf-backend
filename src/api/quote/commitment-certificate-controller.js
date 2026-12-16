@@ -47,7 +47,9 @@ import { referenceParamSchema } from './validation/reference-param-schema.js'
  *       showed, and can differ from the one given in the quote journey.
  *       Nothing about the email can fail the request, which cannot be
  *       repeated: a quote that cannot be read back, or an email that cannot
- *       be sent, is logged, and a failed send is recorded without an id. The
+ *       be sent, is logged, and a failed send is recorded without an id. A
+ *       send Notify refuses, such as one to an address its key cannot deliver
+ *       to, is not retried, so it does not hold up the response. The
  *       quote stays committed either way.
  *     parameters:
  *       - in: path

@@ -4,6 +4,17 @@ import { createLogger } from '../../common/helpers/logging/logger.js'
 vi.mock('./notify-client.js')
 vi.mock('../../common/helpers/logging/logger.js')
 
+/**
+ * The error the Notify client throws for an API error, as axios shapes it.
+ * @param {number} [status] - the HTTP status Notify answered with
+ * @param {Array<{ error: string, message: string }>} [errors] - the errors Notify sent
+ * @returns {Error}
+ */
+const notifyApiError = (status, errors) =>
+  Object.assign(new Error('notify error'), {
+    response: { status, data: { errors } }
+  })
+
 describe('sendEmail', () => {
   let notifySendEmail
   let logger
@@ -104,6 +115,52 @@ describe('sendEmail', () => {
     })
   })
 
+  // No timer is run: a refusal is not retried, so nothing waits before
+  // another attempt and the request that sends is answered straight away
+  it('returns null without retrying when Notify refuses the send', async () => {
+    const errors = [
+      { error: 'BadRequestError', message: 'Can’t send to this recipient' }
+    ]
+    const error = notifyApiError(400, errors)
+    notifySendEmail.mockRejectedValue(error)
+
+    const result = await sendEmail({
+      recipientEmailAddress,
+      emailReference: estimateReference,
+      emailBodyVariables,
+      templateId
+    })
+
+    expect(notifySendEmail).toHaveBeenCalledTimes(1)
+    expect(result).toBeNull()
+    expect(logger.error).toHaveBeenCalledWith(
+      error,
+      `Notify client sendEmail failed: ${JSON.stringify(errors)}`
+    )
+  })
+
+  it('retries when Notify rate limits the send', async () => {
+    notifySendEmail
+      .mockRejectedValueOnce(notifyApiError(429))
+      .mockResolvedValue({ data: { id: notificationId } })
+
+    const resultPromise = sendEmail({
+      recipientEmailAddress,
+      emailReference: estimateReference,
+      emailBodyVariables,
+      templateId
+    })
+
+    await vi.runAllTimersAsync()
+    const result = await resultPromise
+
+    expect(notifySendEmail).toHaveBeenCalledTimes(2)
+    expect(result).toEqual({
+      notificationId,
+      sentDateTime: expect.any(String)
+    })
+  })
+
   it('returns null and logs the error message, if all retries fail', async () => {
     const error = new Error('something went wrong')
     notifySendEmail.mockRejectedValue(error)
@@ -129,9 +186,7 @@ describe('sendEmail', () => {
     const errors = [
       { error: 'BadRequestError', message: 'Invalid email address' }
     ]
-    const error = Object.assign(new Error('notify error'), {
-      response: { data: { errors } }
-    })
+    const error = notifyApiError(undefined, errors)
     notifySendEmail.mockRejectedValue(error)
 
     const resultPromise = sendEmail({
