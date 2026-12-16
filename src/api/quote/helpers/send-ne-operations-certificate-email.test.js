@@ -43,8 +43,8 @@ describe('sendNeOperationsCertificateEmail', () => {
     db = mockQuoteEmailDb(commitmentCertificateEmailQuoteRow)
   })
 
-  const send = () =>
-    sendNeOperationsCertificateEmail({ db, reference: REFERENCE })
+  const send = (quote = storedQuote) =>
+    sendNeOperationsCertificateEmail({ db, quote })
 
   it("emails the operations address, not the developer, with the quote's details", async () => {
     await send()
@@ -64,9 +64,7 @@ describe('sendNeOperationsCertificateEmail', () => {
   it("shows the quote journey's email when the quote has no signed-in user", async () => {
     const { user_id: _userId, ...rowWithoutUser } =
       commitmentCertificateEmailQuoteRow
-    db = mockQuoteEmailDb(rowWithoutUser)
-
-    await send()
+    await send(mapQuoteRows([rowWithoutUser]))
 
     const [, , options] = notifySendEmail.mock.calls[0]
     expect(options.personalisation.content).toContain(
@@ -104,27 +102,6 @@ describe('sendNeOperationsCertificateEmail', () => {
       )
     }
   )
-
-  it('logs and sends nothing when the saved quote cannot be read back', async () => {
-    db.query.mockRejectedValue(new Error('Connection terminated'))
-
-    await expect(send()).resolves.toBeUndefined()
-
-    expect(notifySendEmail).not.toHaveBeenCalled()
-    expect(mockLogger.error).toHaveBeenCalledWith(
-      expect.any(Error),
-      expect.stringContaining(REFERENCE)
-    )
-  })
-
-  it('sends nothing when the quote is no longer there', async () => {
-    db.query.mockResolvedValue({ rows: [] })
-
-    await send()
-
-    expect(notifySendEmail).not.toHaveBeenCalled()
-    expect(db.query).toHaveBeenCalledTimes(1)
-  })
 })
 
 describe('resendNeOperationsCertificateEmail', () => {

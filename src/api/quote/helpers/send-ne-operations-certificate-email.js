@@ -2,7 +2,6 @@ import { config } from '../../../config.js'
 import { EMAIL_TYPE_NE_OPERATIONS_CERTIFICATE } from '../../../common/constants/email-type.js'
 import { createLogger } from '../../../common/helpers/logging/logger.js'
 import { sendEmail } from '../../../services/send-email/send-email-client.js'
-import { dbGetQuote } from '../../../services/db/quotes/get-quote.js'
 import { buildNeOperationsCertificateEmailContent } from './build-ne-operations-certificate-email-content.js'
 import { buildCommitmentCertificateLink } from './build-commitment-certificate-link.js'
 import { getQuoteLpaNames } from './get-quote-lpa-names.js'
@@ -79,29 +78,25 @@ export const resendNeOperationsCertificateEmail = ({ quote, retryNo }) =>
  * created, and records the notification.
  *
  * Called once the request to use is saved, so nothing here may fail the
- * request: reading the quote back, sending the email and recording the
- * notification are all guarded, and a failure is logged instead. A delivery
- * Notify reports as failed is retried later by the failed-email retry worker.
+ * request: sending the email and recording the notification are guarded, and
+ * a failure is logged instead. A delivery Notify reports as failed is retried
+ * later by the failed-email retry worker.
  *
  * @param {object} params
  * @param {import('../../../common/helpers/postgres.js').Db} params.db
- * @param {string} params.reference
+ * @param {MappedQuote} params.quote - as read back once the request to use is saved
  * @returns {Promise<void>}
  */
-export const sendNeOperationsCertificateEmail = async ({ db, reference }) => {
+export const sendNeOperationsCertificateEmail = async ({ db, quote }) => {
+  const { id, reference } = quote
   try {
-    const quote = await dbGetQuote({ db, reference })
-    if (!quote) {
-      return
-    }
-
     const emailResult = await sendOperationsEmail({
       quote,
       emailReference: `${reference}-ne-operations`
     })
     await recordEmailNotification({
       db,
-      quoteId: quote.id,
+      quoteId: id,
       emailResult,
       emailType: EMAIL_TYPE_NE_OPERATIONS_CERTIFICATE
     })

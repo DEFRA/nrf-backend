@@ -36,20 +36,22 @@ vi.mock('../../../common/helpers/logging/logger.js', () => ({
 // real mapper
 const storedQuote = mapQuoteRows([commitmentCertificateEmailCommittedQuoteRow])
 
+// The quote as read back once the request to use is saved
+const savedQuote = mapQuoteRows([commitmentCertificateEmailQuoteRow])
+
 describe('sendCommitmentCertificateEmail', () => {
   let db
   let notifySendEmail
 
   beforeEach(() => {
     notifySendEmail = mockNotifyClient()
-    // One query reads the saved quote back; the other records the notification
     db = mockQuoteEmailDb(commitmentCertificateEmailQuoteRow)
   })
 
   const send = () =>
     sendCommitmentCertificateEmail({
       db,
-      reference: commitmentCertificateEmailQuoteRow.reference,
+      quote: savedQuote,
       levy: commitmentLevy
     })
 
@@ -107,28 +109,6 @@ describe('sendCommitmentCertificateEmail', () => {
       )
     }
   )
-
-  it('logs and sends nothing when the saved quote cannot be read back', async () => {
-    db.query.mockRejectedValue(new Error('Connection terminated'))
-
-    await expect(send()).resolves.toBeUndefined()
-
-    expect(notifySendEmail).not.toHaveBeenCalled()
-    expect(db.query).toHaveBeenCalledTimes(1)
-    expect(mockLogger.error).toHaveBeenCalledWith(
-      expect.any(Error),
-      expect.stringContaining(commitmentCertificateEmailQuoteRow.reference)
-    )
-  })
-
-  it('sends nothing when the quote is no longer there', async () => {
-    db.query.mockResolvedValue({ rows: [] })
-
-    await send()
-
-    expect(notifySendEmail).not.toHaveBeenCalled()
-    expect(db.query).toHaveBeenCalledTimes(1)
-  })
 })
 
 describe('committedLevy', () => {

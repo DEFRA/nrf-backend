@@ -6,8 +6,7 @@ import {
   COMMITMENT_CERTIFICATE_NO_RESULTS
 } from '../../services/db/quotes/create-commitment-certificate.js'
 import { dbGetQuote } from '../../services/db/quotes/get-quote.js'
-import { sendCommitmentCertificateEmail } from './helpers/send-commitment-certificate-email.js'
-import { sendNeOperationsCertificateEmail } from './helpers/send-ne-operations-certificate-email.js'
+import { sendCertificateCreatedEmails } from './helpers/send-certificate-created-emails.js'
 import { statusCodes } from '../../common/constants/status-codes.js'
 import { referenceParamSchema } from './validation/reference-param-schema.js'
 
@@ -226,8 +225,7 @@ export const commitmentCertificateController = {
     })
 
     if (outcome === COMMITMENT_CERTIFICATE_CREATED) {
-      await sendCommitmentCertificateEmail({ db: request.pg, reference, levy })
-      await sendNeOperationsCertificateEmail({ db: request.pg, reference })
+      await sendCertificateCreatedEmails({ db: request.pg, reference, levy })
       return h.response().code(statusCodes.ok)
     }
 
