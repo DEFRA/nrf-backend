@@ -22,7 +22,8 @@ const retryableLiterals = RETRYABLE_DELIVERY_STATUSES.map(
  *
  * The worker re-sends each row with the sender for its type — the quote
  * email, the retrieve link with a fresh single-use token, or the commitment
- * certificate email rebuilt from the stored quote — so only types it can
+ * certificate or Natural England operations email rebuilt from the stored
+ * quote — so only types it can
  * re-send belong in RETRYABLE_EMAIL_TYPES; a listed type it has no sender for
  * is skipped, never sent as another kind of email. Superseding is scoped the
  * same way: a quote email is only superseded by a newer quote email (never by

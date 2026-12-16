@@ -5,6 +5,10 @@ import {
   COMMITMENT_CERTIFICATE_EMAIL_SUBJECT_WORDING,
   COMMITMENT_CERTIFICATE_LINK_EMAIL_TYPE,
   COMMITMENT_CERTIFICATE_PAGE_PATH,
+  NE_OPERATIONS_CERTIFICATE_EMAIL_SUBJECT_WORDING,
+  NE_OPERATIONS_CERTIFICATE_EMAIL_TYPE,
+  NE_OPERATIONS_TEST_EMAIL_ADDRESS,
+  PLACEHOLDER_LPA_NAMES,
   SERVICE_URL
 } from '../../test-utils/fixtures/emails.js'
 import {
@@ -158,11 +162,14 @@ describe('Commitment certificate endpoint', () => {
       notifySendEmail = mockNotifyClient()
     })
 
-    const firstSentEmail = async () => {
-      const [templateId, recipient, options] = notifySendEmail.mock.calls[0]
-      const { data } = await notifySendEmail.mock.results[0].value
+    const sentEmail = async (call) => {
+      const [templateId, recipient, options] = notifySendEmail.mock.calls[call]
+      const { data } = await notifySendEmail.mock.results[call].value
       return { templateId, recipient, options, notificationId: data.id }
     }
+
+    const firstSentEmail = () => sentEmail(0)
+    const operationsEmail = () => sentEmail(1)
 
     // Saving the quote's results emails the quote first, so forget that send:
     // each test then sees only what the request to use caused
@@ -217,6 +224,8 @@ describe('Commitment certificate endpoint', () => {
 
       await sendCommitmentCertificateRequest({ server: getServer(), reference })
       const { notificationId } = await firstSentEmail()
+      const { notificationId: operationsNotificationId } =
+        await operationsEmail()
 
       const { emailNotifications } = await getQuote({
         server: getServer(),
@@ -228,11 +237,45 @@ describe('Commitment certificate endpoint', () => {
           emailType: COMMITMENT_CERTIFICATE_LINK_EMAIL_TYPE,
           notificationId,
           notifySendStatus: null
+        }),
+        expect.objectContaining({
+          emailType: NE_OPERATIONS_CERTIFICATE_EMAIL_TYPE,
+          notificationId: operationsNotificationId,
+          notifySendStatus: null
         })
       ])
     })
 
-    it('should email once when several requests arrive together', async () => {
+    it("should email the Natural England operations team the reference, signed-in user's email, LPAs and certificate link", async () => {
+      const reference = await createQuoteWithResultsPastItsEmail()
+
+      await sendCommitmentCertificateRequest({ server: getServer(), reference })
+      const { templateId, recipient, options } = await operationsEmail()
+
+      expect(notifySendEmail).toHaveBeenCalledTimes(2)
+      expect(templateId).toBe(
+        config.get('notify.templateIds.commitmentCertificate')
+      )
+      expect(recipient).toBe(NE_OPERATIONS_TEST_EMAIL_ADDRESS)
+      expect(options.reference).toBe(`${reference}-ne-operations`)
+      expect(options.personalisation.subject).toBe(
+        `${reference} – ${NE_OPERATIONS_CERTIFICATE_EMAIL_SUBJECT_WORDING}`
+      )
+      expect(options.personalisation.content).toContain(
+        `NRL reference: ${reference}\n`
+      )
+      expect(options.personalisation.content).toContain(
+        `Developer email address: ${commitmentUser.email}\n`
+      )
+      expect(options.personalisation.content).toContain(
+        `Local planning authorities: ${PLACEHOLDER_LPA_NAMES.join(', ')}\n`
+      )
+      expect(options.personalisation.content).toContain(
+        `Commitment certificate: ${SERVICE_URL}${COMMITMENT_CERTIFICATE_PAGE_PATH}/${reference}`
+      )
+    })
+
+    it('should email each recipient once when several requests arrive together', async () => {
       const reference = await createQuoteWithResultsPastItsEmail()
 
       const responses = await Promise.all(
@@ -244,7 +287,7 @@ describe('Commitment certificate endpoint', () => {
       expect(
         responses.map((response) => response.statusCode).toSorted()
       ).toEqual([200, 409, 409, 409, 409])
-      expect(notifySendEmail).toHaveBeenCalledTimes(1)
+      expect(notifySendEmail).toHaveBeenCalledTimes(2)
     })
 
     it.each([
@@ -280,7 +323,7 @@ describe('Commitment certificate endpoint', () => {
       expect(notifySendEmail).not.toHaveBeenCalled()
     })
 
-    it('should still complete the request when Notify rejects the email', async () => {
+    it('should still complete the request when Notify rejects the emails', async () => {
       const reference = await createQuoteWithResultsPastItsEmail()
       notifySendEmail.mockRejectedValue(new Error('Notify rejected the send'))
 
@@ -296,6 +339,10 @@ describe('Commitment certificate endpoint', () => {
         expect.objectContaining({ emailType: QUOTE_RESULTS }),
         expect.objectContaining({
           emailType: COMMITMENT_CERTIFICATE_LINK_EMAIL_TYPE,
+          notificationId: null
+        }),
+        expect.objectContaining({
+          emailType: NE_OPERATIONS_CERTIFICATE_EMAIL_TYPE,
           notificationId: null
         })
       ])

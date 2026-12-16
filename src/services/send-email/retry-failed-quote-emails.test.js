@@ -7,6 +7,7 @@ import { sendQuoteEmail } from '../../api/quote/helpers/send-quote-email.js'
 import { sendRetrieveQuoteEmailWithFreshToken } from '../../api/quote/helpers/send-retrieve-quote-email-with-fresh-token.js'
 import {
   EMAIL_TYPE_COMMITMENT_CERTIFICATE_LINK,
+  EMAIL_TYPE_NE_OPERATIONS_CERTIFICATE,
   EMAIL_TYPE_QUOTE_RESULTS,
   EMAIL_TYPE_RETRIEVE_QUOTE_LINK,
   RETRYABLE_EMAIL_TYPES
@@ -18,6 +19,7 @@ import {
   mockNotifyClient,
   sentNotificationId
 } from '../../test-utils/mock-notify-client.js'
+import { NE_OPERATIONS_TEST_EMAIL_ADDRESS } from '../../test-utils/fixtures/emails.js'
 
 vi.mock('./notify-client.js')
 vi.mock('../db/quote-email-notifications/get-retryable-email-failures.js')
@@ -496,6 +498,34 @@ describe('retryFailedQuoteEmails', () => {
       expect.anything(),
       expect.stringContaining('Notify rejected')
     )
+  })
+
+  it('re-sends a failed Natural England operations email to the operations address, and updates the existing row with the new notification id', async () => {
+    const { pool, client } = makePool(true)
+    dbGetRetryableEmailFailures.mockResolvedValue([
+      {
+        id: 500,
+        quote_id: 42,
+        retry_count: 1,
+        email_type: EMAIL_TYPE_NE_OPERATIONS_CERTIFICATE
+      }
+    ])
+
+    await retryFailedQuoteEmails({ pool })
+
+    expect(sendQuoteEmail).not.toHaveBeenCalled()
+    expect(notifySendEmail).toHaveBeenCalledTimes(1)
+    const [, recipient, options] = notifySendEmail.mock.calls[0]
+    expect(recipient).toBe(NE_OPERATIONS_TEST_EMAIL_ADDRESS)
+    expect(options.reference).toBe('NRF-0000042-ne-operations-retry-2')
+    expect(options.personalisation.content).toContain(
+      `Developer email address: ${makeQuote(42).user.email}`
+    )
+    expect(dbUpdateEmailNotificationForRetry).toHaveBeenCalledWith({
+      db: client,
+      id: 500,
+      notificationId: await sentNotificationId(notifySendEmail)
+    })
   })
 
   it.each(RETRYABLE_EMAIL_TYPES)(
