@@ -141,10 +141,27 @@ const report = ({ pulled, error, sftpError }) => {
 }
 
 /**
+ * Logs a stored file the SFTP server kept after it accepted the delete (or
+ * said the file was not there): test MOVEit does this, so the file would
+ * otherwise be pulled and counted as received on every pull.
+ * @param {PulledFile} pulled
+ * @returns {PullOutcome}
+ */
+const reportKept = (pulled) => {
+  const left = { ...pulled, status: /** @type {const} */ ('not-deleted') }
+  logger.warn(
+    { sscl: left, event: { action: 'sscl-pull-file', reason: left.status } },
+    `SSCL file ${left.filename} (${left.size} bytes) ${whatHappened(left)}, the SFTP server accepted the delete but kept the file`
+  )
+  return { pulled: left, connectionLost: false }
+}
+
+/**
  * Removes a stored file from the pull folder, unless it has changed since it
- * was listed (SSCL may have replaced it with a file we haven't read).
- * A failed stat counts as not-deleted too: the file is stored but left in
- * place.
+ * was listed (SSCL may have replaced it with a file we haven't read), then
+ * checks it has gone: a delete that succeeds, or that the server answers with
+ * "no such file", does not prove it. A failed stat counts as not-deleted too:
+ * the file is stored but left in place.
  * @param {PullContext & { file: SftpFile, pulled: PulledFile }} params
  * @returns {Promise<PullOutcome>}
  */
@@ -158,6 +175,9 @@ const removeIfUnchanged = async ({ session, file, pulled }) => {
       return report({ pulled: { ...pulled, status: 'replaced' } })
     }
     await session.remove(file.name)
+    if (await session.stat(file.name)) {
+      return reportKept(pulled)
+    }
     return report({ pulled: { ...pulled, status: 'received' } })
   } catch (error) {
     return report({

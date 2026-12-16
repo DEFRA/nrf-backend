@@ -222,6 +222,32 @@ describe('SSCL client', () => {
     )
   })
 
+  it('leaves a file the SFTP server kept after accepting its delete', async () => {
+    overridePullSession({
+      transport: sscl.transport,
+      overrides: { remove: async () => {} }
+    })
+    const { stored, onFile } = collectPulledFiles()
+
+    const { files } = await client.pullFiles({ onFile })
+
+    expect(files).toEqual([expect.objectContaining({ status: 'not-deleted' })])
+    expect(stored).toHaveLength(1)
+    expect(await pullFolderNames(sscl.transport)).toEqual([replyFilename])
+    expect(mockLogger.warn).toHaveBeenCalledWith(
+      {
+        sscl: expect.objectContaining({ filename: replyFilename }),
+        event: { action: 'sscl-pull-file', reason: 'not-deleted' }
+      },
+      expect.stringMatching(
+        new RegExp(
+          `^SSCL file ${replyFilename} \\(\\d+ bytes\\) stored but left in the pull folder: not-deleted, the SFTP server accepted the delete but kept the file$`
+        )
+      )
+    )
+    expect(mockLogger.error).not.toHaveBeenCalled()
+  })
+
   it('counts a file as received when another pull already removed it', async () => {
     const { files } = await client.pullFiles({
       onFile: ({ filename }) =>
