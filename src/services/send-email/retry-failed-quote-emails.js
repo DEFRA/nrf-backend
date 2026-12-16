@@ -3,16 +3,21 @@ import { createLogger } from '../../common/helpers/logging/logger.js'
 import { dbGetQuoteById } from '../db/quotes/get-quote-by-id.js'
 import { dbGetRetryableEmailFailures } from '../db/quote-email-notifications/get-retryable-email-failures.js'
 import { dbUpdateEmailNotificationForRetry } from '../db/quote-email-notifications/update-email-notification-for-retry.js'
+import { dbUpdateEmailNotificationStatus } from '../db/quote-email-notifications/update-email-notification-status.js'
 import { sendQuoteEmail } from '../../api/quote/helpers/send-quote-email.js'
 import { buildRequestToUseLink } from '../../api/quote/helpers/build-request-to-use-link.js'
 import { sendRetrieveQuoteEmailWithFreshToken } from '../../api/quote/helpers/send-retrieve-quote-email-with-fresh-token.js'
-import { resendCommitmentCertificateEmail } from '../../api/quote/helpers/send-commitment-certificate-email.js'
+import {
+  CANNOT_SEND,
+  resendCommitmentCertificateEmail
+} from '../../api/quote/helpers/send-commitment-certificate-email.js'
 import {
   EMAIL_TYPE_COMMITMENT_CERTIFICATE_LINK,
   EMAIL_TYPE_QUOTE_RESULTS,
   EMAIL_TYPE_RESEND_QUOTE_LINK,
   EMAIL_TYPE_RETRIEVE_QUOTE_LINK
 } from '../../common/constants/email-type.js'
+import { PERMANENT_FAILURE } from '../../common/constants/notify-status.js'
 
 const logger = createLogger()
 
@@ -31,11 +36,12 @@ const ADVISORY_LOCK_KEY = "hashtext('nrf-notify-email-retry')"
 
 /**
  * Re-sends one kind of email for a stored quote. Returns null when Notify
- * rejected the send.
+ * rejected the send, and `CANNOT_SEND` when nothing about the quote lets the
+ * email be sent.
  *
  * @callback ResendEmail
  * @param {ResendParams} params
- * @returns {Promise<import('../../api/quote/helpers/send-commitment-certificate-email.js').SentEmail | null>}
+ * @returns {Promise<import('../../api/quote/helpers/send-commitment-certificate-email.js').SentEmail | typeof CANNOT_SEND | null>}
  */
 
 /**
@@ -82,7 +88,9 @@ const RESENDERS = new Map([
  * fresh single-use token — the emailed link's raw value is unrecoverable —
  * with no Notify reference to vary, matching its initial send), or the
  * commitment certificate email, rebuilt from the stored quote. A type with
- * no sender is logged and left alone.
+ * no sender is logged and left alone. An email that cannot be sent at all,
+ * because its quote has no levy calculation or no request to use user, is
+ * marked a permanent failure: no later tick can send it either.
  *
  * @param {object} params
  * @param {import('../../common/helpers/postgres.js').Db} params.db - the locked pooled client
@@ -114,6 +122,17 @@ const retryEmail = async ({
   }
 
   const emailResult = await resend({ db, quote, retryNo })
+
+  // Not an attempt, so the budget is left as it is: nothing about the quote
+  // can change, and the sender has logged why
+  if (emailResult === CANNOT_SEND) {
+    await dbUpdateEmailNotificationStatus({
+      db,
+      id: notificationRowId,
+      status: PERMANENT_FAILURE
+    })
+    return
+  }
 
   await dbUpdateEmailNotificationForRetry({
     db,

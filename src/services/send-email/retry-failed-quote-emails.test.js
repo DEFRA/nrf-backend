@@ -1,6 +1,7 @@
 import { retryFailedQuoteEmails } from './retry-failed-quote-emails.js'
 import { dbGetRetryableEmailFailures } from '../db/quote-email-notifications/get-retryable-email-failures.js'
 import { dbUpdateEmailNotificationForRetry } from '../db/quote-email-notifications/update-email-notification-for-retry.js'
+import { dbUpdateEmailNotificationStatus } from '../db/quote-email-notifications/update-email-notification-status.js'
 import { dbGetQuoteById } from '../db/quotes/get-quote-by-id.js'
 import { sendQuoteEmail } from '../../api/quote/helpers/send-quote-email.js'
 import { sendRetrieveQuoteEmailWithFreshToken } from '../../api/quote/helpers/send-retrieve-quote-email-with-fresh-token.js'
@@ -11,6 +12,7 @@ import {
   RETRYABLE_EMAIL_TYPES
 } from '../../common/constants/email-type.js'
 import { config } from '../../config.js'
+import { PERMANENT_FAILURE_NOTIFY_STATUS } from '../../test-utils/fixtures/notify-statuses.js'
 import { commitmentUser } from '../../test-utils/fixtures/quotePayloads.js'
 import {
   mockNotifyClient,
@@ -22,6 +24,7 @@ vi.mock('../db/quote-email-notifications/get-retryable-email-failures.js')
 vi.mock(
   '../db/quote-email-notifications/update-email-notification-for-retry.js'
 )
+vi.mock('../db/quote-email-notifications/update-email-notification-status.js')
 vi.mock('../db/quotes/get-quote-by-id.js')
 vi.mock('../../api/quote/helpers/send-quote-email.js')
 vi.mock('../../api/quote/helpers/send-retrieve-quote-email-with-fresh-token.js')
@@ -460,6 +463,38 @@ describe('retryFailedQuoteEmails', () => {
     expect(mockLogger.warn).toHaveBeenCalledWith(
       { quoteId: 42, retryNo: 3 },
       expect.any(String)
+    )
+  })
+
+  it('takes a commitment certificate email out of the retry queue for good when its quote has no calculation to show', async () => {
+    const { pool, client } = makePool(true)
+    dbGetRetryableEmailFailures.mockResolvedValue([
+      {
+        id: 300,
+        quote_id: 42,
+        retry_count: 1,
+        email_type: EMAIL_TYPE_COMMITMENT_CERTIFICATE_LINK
+      }
+    ])
+    dbGetQuoteById.mockImplementation(async ({ id }) => ({
+      ...makeQuote(id),
+      edps: []
+    }))
+
+    await retryFailedQuoteEmails({ pool })
+
+    // Not an attempt: nothing is sent, no budget is spent and Notify is not
+    // blamed
+    expect(notifySendEmail).not.toHaveBeenCalled()
+    expect(dbUpdateEmailNotificationForRetry).not.toHaveBeenCalled()
+    expect(dbUpdateEmailNotificationStatus).toHaveBeenCalledWith({
+      db: client,
+      id: 300,
+      status: PERMANENT_FAILURE_NOTIFY_STATUS
+    })
+    expect(mockLogger.warn).not.toHaveBeenCalledWith(
+      expect.anything(),
+      expect.stringContaining('Notify rejected')
     )
   })
 

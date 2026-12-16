@@ -117,31 +117,58 @@ describe('sendEmail', () => {
 
   // No timer is run: a refusal is not retried, so nothing waits before
   // another attempt and the request that sends is answered straight away
-  it('returns null without retrying when Notify refuses the send', async () => {
-    const errors = [
-      { error: 'BadRequestError', message: 'Can’t send to this recipient' }
+  it.each([
+    [
+      'a recipient its key cannot deliver to',
+      notifyApiError(400, [
+        { error: 'BadRequestError', message: 'Can’t send to this recipient' }
+      ])
+    ],
+    [
+      'the day, whose send limit does not clear in time to retry',
+      notifyApiError(429, [
+        {
+          error: 'TooManyRequestsError',
+          message: 'Exceeded send limits (email: 50) for today'
+        }
+      ])
     ]
-    const error = notifyApiError(400, errors)
-    notifySendEmail.mockRejectedValue(error)
+  ])(
+    'returns null without retrying when Notify refuses the send for %s',
+    async (_refusal, error) => {
+      notifySendEmail.mockRejectedValue(error)
 
-    const result = await sendEmail({
-      recipientEmailAddress,
-      emailReference: estimateReference,
-      emailBodyVariables,
-      templateId
-    })
+      const result = await sendEmail({
+        recipientEmailAddress,
+        emailReference: estimateReference,
+        emailBodyVariables,
+        templateId
+      })
 
-    expect(notifySendEmail).toHaveBeenCalledTimes(1)
-    expect(result).toBeNull()
-    expect(logger.error).toHaveBeenCalledWith(
-      error,
-      `Notify client sendEmail failed: ${JSON.stringify(errors)}`
-    )
-  })
+      expect(notifySendEmail).toHaveBeenCalledTimes(1)
+      expect(result).toBeNull()
+      expect(logger.error).toHaveBeenCalledWith(
+        expect.objectContaining({ message: error.message }),
+        `Notify client sendEmail failed: ${JSON.stringify(
+          error.response.data.errors
+        )}`
+      )
+      // Not the error itself: it carries the request, with the recipient's
+      // address and the Notify key in its headers
+      const [logged] = logger.error.mock.calls[0]
+      expect(logged).not.toBe(error)
+      expect(logged).not.toHaveProperty('response')
+      expect(logged).not.toHaveProperty('config')
+    }
+  )
 
   it('retries when Notify rate limits the send', async () => {
     notifySendEmail
-      .mockRejectedValueOnce(notifyApiError(429))
+      .mockRejectedValueOnce(
+        notifyApiError(429, [
+          { error: 'RateLimitError', message: 'Exceeded rate limit' }
+        ])
+      )
       .mockResolvedValue({ data: { id: notificationId } })
 
     const resultPromise = sendEmail({
@@ -177,7 +204,7 @@ describe('sendEmail', () => {
 
     expect(result).toBeNull()
     expect(logger.error).toHaveBeenCalledWith(
-      error,
+      expect.objectContaining({ message: error.message }),
       `Error thrown in sendEmail: ${error.message}`
     )
   })
@@ -201,7 +228,7 @@ describe('sendEmail', () => {
 
     expect(result).toBeNull()
     expect(logger.error).toHaveBeenCalledWith(
-      error,
+      expect.objectContaining({ message: error.message }),
       `Notify client sendEmail failed: ${JSON.stringify(errors)}`
     )
   })

@@ -1,4 +1,5 @@
 import { dbGetPendingEmailNotifications } from './get-pending-email-notifications.js'
+import { PERMANENT_FAILURE_NOTIFY_STATUS } from '../../../test-utils/fixtures/notify-statuses.js'
 
 describe('dbGetPendingEmailNotifications', () => {
   it('selects id and notification_id ordered oldest-first, limited and age-bounded', async () => {
@@ -19,7 +20,7 @@ describe('dbGetPendingEmailNotifications', () => {
     expect(sql).toContain('ORDER BY created_at ASC')
     expect(sql).toContain('LIMIT $1')
     expect(sql).toContain(
-      "notify_send_status NOT IN ('delivered', 'permanent-failure', 'technical-failure')"
+      `notify_send_status NOT IN ('delivered', '${PERMANENT_FAILURE_NOTIFY_STATUS}', 'technical-failure')`
     )
     expect(sql).toContain('notification_id IS NOT NULL')
     expect(params).toEqual([50, 14])

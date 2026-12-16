@@ -15,6 +15,7 @@ import {
 import { findLoggedEvent } from '../../../test-utils/logged-event.js'
 import { mapQuoteRows } from '../../../services/db/quotes/quote-row-mapper.js'
 import {
+  CANNOT_SEND,
   committedLevy,
   resendCommitmentCertificateEmail,
   sendCommitmentCertificateEmail
@@ -32,6 +33,10 @@ vi.mock('../../../common/helpers/logging/logger.js', () => ({
 }))
 
 const INSERT_NOTIFICATION = 'INSERT INTO quote_email_notifications'
+
+// Each reason the email cannot be sent logs under this action; the reason and
+// the message say which
+const NOT_SENT = 'commitment-certificate-email-not-sent'
 
 // The quote as the retry worker reads it back: a committed row through the
 // real mapper
@@ -57,18 +62,22 @@ describe('sendCommitmentCertificateEmail', () => {
   let db
   let notifySendEmail
 
+  // One query reads the saved quote back; the other records the notification
+  /**
+   * @param {import('../../../services/db/quotes/quote-row-mapper.js').QuoteRow} row - the saved quote as its read-back returns it
+   * @returns {{ query: Function }}
+   */
+  const readingBack = (row) => ({
+    query: vi.fn((sql) =>
+      Promise.resolve(
+        sql.includes(INSERT_NOTIFICATION) ? { rows: [] } : { rows: [row] }
+      )
+    )
+  })
+
   beforeEach(() => {
     notifySendEmail = mockNotifyClient()
-    // One query reads the saved quote back; the other records the notification
-    db = {
-      query: vi.fn((sql) =>
-        Promise.resolve(
-          sql.includes(INSERT_NOTIFICATION)
-            ? { rows: [] }
-            : { rows: [commitmentCertificateEmailQuoteRow] }
-        )
-      )
-    }
+    db = readingBack(commitmentCertificateEmailQuoteRow)
   })
 
   const send = () =>
@@ -108,6 +117,30 @@ describe('sendCommitmentCertificateEmail', () => {
         commitmentCertificateEmailQuoteRow.id,
         await sentNotificationId(notifySendEmail),
         COMMITMENT_CERTIFICATE_LINK_EMAIL_TYPE
+      ]
+    )
+  })
+
+  it('records a failed send and logs the real reason when the quote has no request to use user', async () => {
+    // A quote committed before request to use details were recorded
+    db = readingBack({ ...commitmentCertificateEmailQuoteRow, user_id: null })
+
+    await send()
+
+    expect(notifySendEmail).not.toHaveBeenCalled()
+    expect(db.query).toHaveBeenCalledWith(
+      expect.stringContaining(INSERT_NOTIFICATION),
+      [
+        commitmentCertificateEmailQuoteRow.id,
+        null,
+        COMMITMENT_CERTIFICATE_LINK_EMAIL_TYPE
+      ]
+    )
+    const { id, reference } = commitmentCertificateEmailQuoteRow
+    expect(findLoggedEvent({ log: mockLogger.warn, action: NOT_SENT })).toEqual(
+      [
+        { event: { action: NOT_SENT, reason: 'no-request-to-use-user' } },
+        `Quote ${reference} (id ${id}) has no request to use user; its commitment certificate email cannot be sent`
       ]
     )
   })
@@ -234,9 +267,6 @@ describe('resendCommitmentCertificateEmail', () => {
     }
   )
 
-  // Each guard logs under this action; the reason and the message say which
-  const RESEND_SKIPPED = 'commitment-certificate-email-resend-skipped'
-
   it.each([
     [
       'no calculation to show',
@@ -251,22 +281,22 @@ describe('resendCommitmentCertificateEmail', () => {
       'has no request to use user'
     ]
   ])(
-    'returns null and sends nothing when the quote has %s',
+    'tells the retry worker it cannot be sent and sends nothing when the quote has %s',
     async (_missing, without, reason, cause) => {
       await expect(
         resendCommitmentCertificateEmail({
           quote: { ...storedQuote, ...without },
           retryNo: 1
         })
-      ).resolves.toBeNull()
+      ).resolves.toBe(CANNOT_SEND)
 
       expect(notifySendEmail).not.toHaveBeenCalled()
       const { id, reference } = commitmentCertificateEmailQuoteRow
       expect(
-        findLoggedEvent({ log: mockLogger.warn, action: RESEND_SKIPPED })
+        findLoggedEvent({ log: mockLogger.warn, action: NOT_SENT })
       ).toEqual([
-        { event: { action: RESEND_SKIPPED, reason } },
-        `Quote ${reference} (id ${id}) ${cause}; its commitment certificate email cannot be re-sent`
+        { event: { action: NOT_SENT, reason } },
+        `Quote ${reference} (id ${id}) ${cause}; its commitment certificate email cannot be sent`
       ])
     }
   )

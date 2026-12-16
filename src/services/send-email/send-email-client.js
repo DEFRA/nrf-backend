@@ -42,19 +42,35 @@ const sendEmailOperation = async ({
 }
 
 /**
+ * The error Notify gives its rate limit, which clears within a minute. Its
+ * other 429 is the day's send limit, which does not clear in time to retry.
+ */
+const RATE_LIMIT_ERROR = 'RateLimitError'
+
+/**
  * Whether Notify itself refused the send, so that sending it again cannot
  * succeed: a client error, other than the rate limit, which does clear.
  * @param {Error} error - as the Notify client threw it, with the HTTP response for an API error
  * @returns {boolean}
  */
 const isRefused = (error) => {
-  const { status } = error?.response ?? {}
+  const { status, data } = error?.response ?? {}
+  if (status === statusCodes.tooManyRequests) {
+    return !data?.errors?.some(({ error: code }) => code === RATE_LIMIT_ERROR)
+  }
   return (
-    status >= statusCodes.badRequest &&
-    status < statusCodes.internalServerError &&
-    status !== statusCodes.tooManyRequests
+    status >= statusCodes.badRequest && status < statusCodes.internalServerError
   )
 }
+
+/**
+ * What may be logged of an error the Notify client threw. Not the error
+ * itself: it carries the whole request, with the recipient's address and the
+ * Notify key in its headers.
+ * @param {Error} error
+ * @returns {Error}
+ */
+const loggableError = (error) => new Error(error.message)
 
 /**
  * The outcome of one attempt at the send: Notify's answer, or the error when
@@ -123,7 +139,7 @@ export const sendEmail = async ({
   } catch (error) {
     const errors = error?.response?.data?.errors
     logger.error(
-      error,
+      loggableError(error),
       errors
         ? `Notify client sendEmail failed: ${JSON.stringify(errors)}`
         : `Error thrown in sendEmail: ${error.message}`
