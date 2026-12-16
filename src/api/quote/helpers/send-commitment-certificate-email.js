@@ -2,7 +2,6 @@ import { config } from '../../../config.js'
 import { EMAIL_TYPE_COMMITMENT_CERTIFICATE_LINK } from '../../../common/constants/email-type.js'
 import { createLogger } from '../../../common/helpers/logging/logger.js'
 import { sendEmail } from '../../../services/send-email/send-email-client.js'
-import { dbGetQuote } from '../../../services/db/quotes/get-quote.js'
 import { buildCommitmentCertificateEmailContent } from './build-commitment-certificate-email-content.js'
 import { buildCommitmentCertificateLink } from './build-commitment-certificate-link.js'
 import { buildStartPageLink } from './build-start-page-link.js'
@@ -154,31 +153,23 @@ export const resendCommitmentCertificateEmail = async ({ quote, retryNo }) => {
  * commitment certificate, and records the notification.
  *
  * Called once the request to use is saved. A repeat request is rejected, so
- * nothing here may fail the request: reading the quote back, sending the
- * email and recording the notification are all guarded, and a failure is
- * logged instead. A delivery Notify reports as failed is retried later by
- * the failed-email retry worker.
+ * nothing here may fail the request: sending the email and recording the
+ * notification are guarded, and a failure is logged instead. A delivery
+ * Notify reports as failed is retried later by the failed-email retry worker.
  *
  * @param {object} params
  * @param {import('../../../common/helpers/postgres.js').Db} params.db
- * @param {string} params.reference
+ * @param {MappedQuote} params.quote - as read back once the request to use is saved
  * @param {AcceptedLevy} params.levy - the levy calculation the user accepted
  * @returns {Promise<void>}
  */
-export const sendCommitmentCertificateEmail = async ({
-  db,
-  reference,
-  levy
-}) => {
+export const sendCommitmentCertificateEmail = async ({ db, quote, levy }) => {
   try {
-    const quote = await dbGetQuote({ db, reference })
-    if (quote) {
-      await sendAndRecord({ db, quote, levy })
-    }
+    await sendAndRecord({ db, quote, levy })
   } catch (error) {
     logger.error(
       error,
-      `Request to use confirmation email failed for ${reference}; the request to use is saved`
+      `Request to use confirmation email failed for ${quote.reference}; the request to use is saved`
     )
   }
 }

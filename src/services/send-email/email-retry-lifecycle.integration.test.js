@@ -302,12 +302,17 @@ describe('commitment certificate email rows with a real database', () => {
           })
 
           // The last send is the re-send. It is the email the request to use
-          // sent (the send before it) all over again: same content, so built
-          // from the levy that request committed to and not from the quote
-          // journey's earlier figures, and not a quote email
+          // sent all over again: same content, so built from the levy that
+          // request committed to and not from the quote journey's earlier
+          // figures, and not a quote email
           const [templateId, recipient, resent] =
             notifySendEmail.mock.calls.at(-1)
-          const firstSend = notifySendEmail.mock.calls.at(-2)[2]
+          const [, , firstSend] = notifySendEmail.mock.calls.find(
+            ([sentTemplateId, , options]) =>
+              sentTemplateId ===
+                config.get('notify.templateIds.commitmentCertificate') &&
+              options.reference === quote.reference
+          )
           expect(templateId).toBe(
             config.get('notify.templateIds.commitmentCertificate')
           )
