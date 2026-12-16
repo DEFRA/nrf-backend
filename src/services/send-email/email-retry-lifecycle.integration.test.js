@@ -1,5 +1,8 @@
 import { config } from '../../config.js'
-import { resendCommitmentCertificateEmail } from '../../api/quote/helpers/send-commitment-certificate-email.js'
+import {
+  CANNOT_SEND,
+  resendCommitmentCertificateEmail
+} from '../../api/quote/helpers/send-commitment-certificate-email.js'
 import { sendRetrieveQuoteEmailWithFreshToken } from '../../api/quote/helpers/send-retrieve-quote-email-with-fresh-token.js'
 import { dbGetPendingEmailNotifications } from '../db/quote-email-notifications/get-pending-email-notifications.js'
 import { dbGetRetryableEmailFailures } from '../db/quote-email-notifications/get-retryable-email-failures.js'
@@ -8,6 +11,7 @@ import { dbUpdateEmailNotificationStatus } from '../db/quote-email-notifications
 import { dbGetQuote } from '../db/quotes/get-quote.js'
 import { dbGetQuoteById } from '../db/quotes/get-quote-by-id.js'
 import { setupTestServer } from '../../test-utils/setup-test-server.js'
+import { PERMANENT_FAILURE_NOTIFY_STATUS } from '../../test-utils/fixtures/notify-statuses.js'
 import { validEdpsPayload } from '../../test-utils/fixtures/quotePayloads.js'
 import { mockNotifyClient } from '../../test-utils/mock-notify-client.js'
 import {
@@ -183,6 +187,63 @@ describe('commitment certificate email rows with a real database', () => {
     }
   }
 
+  /**
+   * A quote with results whose request to use has been submitted, which is
+   * what records the certificate email's row.
+   * @param {import('@hapi/hapi').Server} server
+   * @param {string} reference
+   * @returns {Promise<void>}
+   */
+  const prepareCommittedQuote = async (server, reference) => {
+    await sendPatchRequest({ server, reference, payload: validEdpsPayload })
+    const response = await sendCommitmentCertificateRequest({
+      server,
+      reference,
+      payload: buildCommitmentCertificatePayload({
+        user: uniqueCommitmentUser()
+      })
+    })
+    expect(response.statusCode).toBe(200)
+  }
+
+  /**
+   * The row the request to use recorded for the certificate email it sent,
+   * read back through the API.
+   * @param {object} params
+   * @param {import('@hapi/hapi').Server} params.server
+   * @param {string} params.reference
+   * @returns {Promise<{ id: number }>} that row, as the API lists a quote's emails
+   */
+  const certificateEmailRow = async ({ server, reference }) => {
+    const rows = await getEmailNotificationRowsForReference({
+      server,
+      reference
+    })
+    return rows.find(
+      (row) => row.email_type === EMAIL_TYPE_COMMITMENT_CERTIFICATE_LINK
+    )
+  }
+
+  /**
+   * The retry queue for one client, narrowed to one row: empty once that row
+   * has left it.
+   * @param {import('../../common/helpers/postgres.js').Db} db
+   * @param {number} rowId - quote_email_notifications.id of the row
+   * @returns {Promise<Array<{ retry_count: number }>>} the row's entry, or none
+   */
+  const selectedForRetry = async (db, rowId) => {
+    const { maxRetryAttempts, maxAgeDays } = config.get(
+      'notify.retrySendingEmails'
+    )
+    const selected = await dbGetRetryableEmailFailures({
+      db,
+      limit: EVERY_ROW,
+      maxRetryAttempts,
+      maxAgeDays
+    })
+    return selected.filter((row) => row.id === rowId)
+  }
+
   it.each(RETRYABLE_DELIVERY_STATUSES)(
     'are picked up for retry once Notify reports the email as %s, but not when it rejected the send',
     async (status) => {
@@ -243,24 +304,10 @@ describe('commitment certificate email rows with a real database', () => {
       await inLockedTransaction({
         run: async ({ db, quoteId, reference }) => {
           // The row the request to use recorded for the email it sent
-          const certificateEmail = (
-            await getEmailNotificationRowsForReference({ server, reference })
-          ).find(
-            (row) => row.email_type === EMAIL_TYPE_COMMITMENT_CERTIFICATE_LINK
-          )
-
-          const { maxRetryAttempts, maxAgeDays } = config.get(
-            'notify.retrySendingEmails'
-          )
-          const selectedForRetry = async () => {
-            const selected = await dbGetRetryableEmailFailures({
-              db,
-              limit: EVERY_ROW,
-              maxRetryAttempts,
-              maxAgeDays
-            })
-            return selected.filter((row) => row.id === certificateEmail.id)
-          }
+          const certificateEmail = await certificateEmailRow({
+            server,
+            reference
+          })
 
           // the poller reports a retryable failure for the email the request to use sent
           await dbUpdateEmailNotificationStatus({
@@ -268,7 +315,7 @@ describe('commitment certificate email rows with a real database', () => {
             id: certificateEmail.id,
             status
           })
-          const failed = await selectedForRetry()
+          const failed = await selectedForRetry(db, certificateEmail.id)
           expect(failed).toHaveLength(1)
 
           // the retry worker's per-row calls, on the same locked client
@@ -289,7 +336,7 @@ describe('commitment certificate email rows with a real database', () => {
             status: 'delivered'
           })
 
-          expect(await selectedForRetry()).toEqual([])
+          expect(await selectedForRetry(db, certificateEmail.id)).toEqual([])
           const stored = await dbGetQuoteById({ db, id: quoteId })
           expect(
             stored.emailNotifications.find(
@@ -302,9 +349,10 @@ describe('commitment certificate email rows with a real database', () => {
           })
 
           // The last send is the re-send. It is the email the request to use
-          // sent all over again: same content, so built from the levy that
-          // request committed to and not from the quote journey's earlier
-          // figures, and not a quote email
+          // sent all over again: to the same address, the Defra ID account's,
+          // with the same content, so built from the levy that request
+          // committed to and not from the quote journey's earlier figures, and
+          // not a quote email
           const [templateId, recipient, resent] =
             notifySendEmail.mock.calls.at(-1)
           const [, , firstSend] = notifySendEmail.mock.calls.find(
@@ -316,33 +364,69 @@ describe('commitment certificate email rows with a real database', () => {
           expect(templateId).toBe(
             config.get('notify.templateIds.commitmentCertificate')
           )
-          expect(recipient).toBe(quote.email.address)
+          expect(recipient).toBe(quote.user.email)
+          expect(recipient).not.toBe(quote.email.address)
           expect(resent.reference).toBe(`${quote.reference}-retry-1`)
           expect(resent.personalisation).toEqual(firstSend.personalisation)
         },
-        // A quote with results whose request to use has been submitted, which
-        // is what records the certificate email's row
-        prepare: async (reference) => {
-          await sendPatchRequest({
-            server,
-            reference,
-            payload: validEdpsPayload
-          })
-          const response = await sendCommitmentCertificateRequest({
-            server,
-            reference,
-            payload: buildCommitmentCertificatePayload({
-              user: uniqueCommitmentUser()
-            })
-          })
-          expect(response.statusCode).toBe(200)
-        }
+        prepare: (reference) => prepareCommittedQuote(server, reference)
       })
     }
   )
 
+  it('leave the retry queue for good when the quote has no calculation to show', async () => {
+    const server = getServer()
+
+    await inLockedTransaction({
+      run: async ({ db, quoteId, reference }) => {
+        // The row the request to use recorded for the email it sent
+        const certificateEmail = await certificateEmailRow({
+          server,
+          reference
+        })
+
+        // the poller reports a retryable failure for the email the request to use sent
+        await dbUpdateEmailNotificationStatus({
+          db,
+          id: certificateEmail.id,
+          status: RETRYABLE_DELIVERY_STATUSES[0]
+        })
+        expect(await selectedForRetry(db, certificateEmail.id)).toHaveLength(1)
+
+        // the retry worker's per-row calls, on the same locked client, for a
+        // quote whose calculation has gone: nothing is sent and no budget is
+        // spent
+        const sendsBefore = notifySendEmail.mock.calls.length
+        const storedQuote = await dbGetQuoteById({ db, id: quoteId })
+        const emailResult = await resendCommitmentCertificateEmail({
+          quote: { ...storedQuote, edps: [] },
+          retryNo: 1
+        })
+        expect(emailResult).toBe(CANNOT_SEND)
+        expect(notifySendEmail).toHaveBeenCalledTimes(sendsBefore)
+        await dbUpdateEmailNotificationStatus({
+          db,
+          id: certificateEmail.id,
+          status: PERMANENT_FAILURE_NOTIFY_STATUS
+        })
+
+        expect(await selectedForRetry(db, certificateEmail.id)).toEqual([])
+        const stored = await dbGetQuoteById({ db, id: quoteId })
+        expect(
+          stored.emailNotifications.find(
+            (n) => n.emailType === EMAIL_TYPE_COMMITMENT_CERTIFICATE_LINK
+          )
+        ).toMatchObject({
+          sendRetryCount: 0,
+          notifySendStatus: PERMANENT_FAILURE_NOTIFY_STATUS
+        })
+      },
+      prepare: (reference) => prepareCommittedQuote(server, reference)
+    })
+  })
+
   it.each([
-    ['Notify reports a permanent failure', 'permanent-failure', 0],
+    ['Notify reports a permanent failure', PERMANENT_FAILURE_NOTIFY_STATUS, 0],
     [
       'the retry budget is spent',
       'temporary-failure',

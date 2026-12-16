@@ -40,13 +40,16 @@ import { referenceParamSchema } from './validation/reference-param-schema.js'
  *       user and it is deleted.
  *
  *       Once everything is saved, the request to use confirmation email is
- *       sent to the quote's email address, with a link to the quote's
- *       commitment certificate, and its notification is recorded. The quote's
- *       email address is the one given in the quote journey, which can differ
- *       from the email of the Defra ID account that completed request to use.
+ *       sent to the email address of the Defra ID account that completed
+ *       request to use, with a link to the quote's commitment certificate, and
+ *       its notification is recorded. That is the only account that can open
+ *       the certificate. Its email address is the one Check your answers
+ *       showed, and can differ from the one given in the quote journey.
  *       Nothing about the email can fail the request, which cannot be
  *       repeated: a quote that cannot be read back, or an email that cannot
- *       be sent, is logged, and a failed send is recorded without an id. The
+ *       be sent, is logged, and a failed send is recorded without an id. A
+ *       send Notify refuses, such as one to an address its key cannot deliver
+ *       to, is not retried, so it does not hold up the response. The
  *       quote stays committed either way.
  *     parameters:
  *       - in: path

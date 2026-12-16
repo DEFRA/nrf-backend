@@ -6,6 +6,7 @@ import {
   EMAIL_TYPE_RESEND_QUOTE_LINK,
   EMAIL_TYPE_RETRIEVE_QUOTE_LINK
 } from '../../../common/constants/email-type.js'
+import { PERMANENT_FAILURE_NOTIFY_STATUS } from '../../../test-utils/fixtures/notify-statuses.js'
 import { setupTestServer } from '../../../test-utils/setup-test-server.js'
 import {
   createQuote,
@@ -292,7 +293,7 @@ describe('dbGetRetryableEmailFailures', () => {
     await seedNotification({
       quoteId: permanent,
       emailType: EMAIL_TYPE_QUOTE_RESULTS,
-      status: 'permanent-failure',
+      status: PERMANENT_FAILURE_NOTIFY_STATUS,
       minutes: 30
     })
 

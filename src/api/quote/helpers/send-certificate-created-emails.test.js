@@ -50,8 +50,10 @@ describe('sendCertificateCreatedEmails', () => {
     const recipients = notifySendEmail.mock.calls.map(
       ([, recipient]) => recipient
     )
+    // The developer's email follows the Defra ID account that completed the
+    // request to use; the operations email goes to the team
     expect(recipients).toEqual([
-      commitmentCertificateEmailQuoteRow.email_address,
+      commitmentCertificateEmailQuoteRow.user_email,
       NE_OPERATIONS_TEST_EMAIL_ADDRESS
     ])
     expect(quoteReads()).toHaveLength(1)
