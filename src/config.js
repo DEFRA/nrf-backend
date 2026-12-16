@@ -195,6 +195,7 @@ const config = convict({
             'NOTIFY_NATURAL_ENGLAND_OPERATIONS_EMAIL_ADDRESS is required in the prod environment'
           )
         }
+        convictFormatWithValidator.email.validate(val)
       },
       default: nonProductionOperationsEmailAddress,
       env: 'NOTIFY_NATURAL_ENGLAND_OPERATIONS_EMAIL_ADDRESS'

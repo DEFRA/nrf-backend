@@ -51,6 +51,19 @@ describe('notify.naturalEnglandOperationsEmailAddress', () => {
     }
   )
 
+  it.each(['dev', 'prod'])(
+    'stops the %s environment starting when it is not an email address',
+    async (environment) => {
+      await expect(
+        loadConfig({
+          ...DEPLOYED,
+          ENVIRONMENT: environment,
+          [ADDRESS_ENV]: 'operations.example.com'
+        })
+      ).rejects.toThrow('must be an email address')
+    }
+  )
+
   it('uses the configured address in the prod environment', async () => {
     const config = await loadConfig({
       ...DEPLOYED,
