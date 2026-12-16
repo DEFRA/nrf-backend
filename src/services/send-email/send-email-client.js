@@ -1,5 +1,6 @@
 import { retryAsyncOperation } from '@defra/nrf-library'
 import { createNotifyClient } from './notify-client.js'
+import { statusCodes } from '../../common/constants/status-codes.js'
 import { createLogger } from '../../common/helpers/logging/logger.js'
 import { config } from '../../config.js'
 
@@ -48,7 +49,11 @@ const sendEmailOperation = async ({
  */
 const isRefused = (error) => {
   const { status } = error?.response ?? {}
-  return status >= 400 && status < 500 && status !== 429
+  return (
+    status >= statusCodes.badRequest &&
+    status < statusCodes.internalServerError &&
+    status !== statusCodes.tooManyRequests
+  )
 }
 
 /**
