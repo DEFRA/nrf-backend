@@ -29,4 +29,4 @@ Telephone: 0300 060 3900
 
 Monday to Friday, 10am to 4pm, except bank holidays
 
-[Find out about call charges (opens in new tab)](https://www.gov.uk/call-charges)`
+[Find out about call charges](https://www.gov.uk/call-charges)`
