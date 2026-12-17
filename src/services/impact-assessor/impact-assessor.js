@@ -277,11 +277,11 @@ export async function getEdpCapacity({ edpId }) {
     throw Boom.notFound(`No EDP with id ${edpId}`)
   }
   if (!response.ok) {
-    const error = Boom.badGateway(
+    const lookupError = Boom.badGateway(
       `EDP lookup failed - url: ${url}, statusCode: ${response.status}`
     )
-    logger.error(error, error.message)
-    throw error
+    logger.error(lookupError, lookupError.message)
+    throw lookupError
   }
   const { error, value } = edpResponseSchema.validate(await response.json())
   if (error) {
