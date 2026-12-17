@@ -31,7 +31,7 @@ export const sendRemovePrivateBetaUserRequest = ({ server, id }) =>
  *
  * @param {object} params
  * @param {import('@hapi/hapi').Server} params.server the test server
- * @param {import('./fixtures/privateBetaUsers.js').PrivateBetaUserOverrides} [overrides]
+ * @param {import('./fixtures/privateBetaUsers.js').PrivateBetaUserOverrides} [params.overrides]
  * @returns {Promise<{ id: number, email: string }>}
  */
 export const addPrivateBetaUser = async ({ server, overrides = {} }) => {
