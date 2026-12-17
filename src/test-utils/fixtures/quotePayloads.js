@@ -129,3 +129,6 @@ export const commitmentOriginalNrlAmendment = {
 export const savedUserId = 'user-1'
 export const otherUserId = 'other-user'
 export const otherDefraId = 'someone-else'
+
+// A well-formed reference that no quote has
+export const unknownReference = 'NRL-999999'

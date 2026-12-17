@@ -5,6 +5,7 @@ import {
   redeemToken,
   sendRedeemTokenRequest
 } from '../../test-utils/quote-request-helpers.js'
+import { unknownReference } from '../../test-utils/fixtures/quotePayloads.js'
 
 vi.mock('../../services/sns/publish-event.js')
 
@@ -88,7 +89,7 @@ describe('Redeem quote token endpoint', () => {
     expect(
       await redeemToken({
         server: getServer(),
-        reference: 'NRL-999999',
+        reference: unknownReference,
         token: 'any-token'
       })
     ).toEqual({ accessStatus: 'not_found' })
@@ -96,7 +97,7 @@ describe('Redeem quote token endpoint', () => {
 
   it.each([
     ['the reference format is invalid', 'INVALID', 'any-token'],
-    ['the token is missing', 'NRL-999999', undefined]
+    ['the token is missing', unknownReference, undefined]
   ])('should return 400 when %s', async (_name, reference, token) => {
     const response = await sendRedeemTokenRequest({
       server: getServer(),

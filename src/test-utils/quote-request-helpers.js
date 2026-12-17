@@ -299,3 +299,46 @@ export const getUserOrganisationRows = async ({ server, organisationId }) => {
   )
   return rows
 }
+
+/**
+ * Creates a quote and its commitment certificate for the given housing units.
+ * @param {object} params
+ * @param {import('@hapi/hapi').Server} params.server
+ * @param {number} params.units
+ * @returns {Promise<string>} the committed quote's reference
+ */
+export const createCommittedQuote = async ({ server, units }) => {
+  const { reference } = JSON.parse((await createQuote(server)).payload)
+  await sendPatchRequest({ server, reference, payload: validEdpsPayload })
+  await sendCommitmentCertificateRequest({
+    server,
+    reference,
+    payload: buildCommitmentCertificatePayload({
+      levy: { ...commitmentLevy, units }
+    })
+  })
+  return reference
+}
+
+/**
+ * A capacity check payload, loosely typed so tests can send invalid values.
+ * @typedef {object} CapacityCheckTestPayload
+ * @property {unknown} [housingUnits]
+ * @property {unknown} [originalNrlReference]
+ * @property {unknown} [edpId]
+ */
+
+/**
+ * @param {object} params
+ * @param {import('@hapi/hapi').Server} params.server
+ * @param {CapacityCheckTestPayload} params.payload
+ * @returns {Promise<{ statusCode: number, body: { outcome?: string } }>} the response status and parsed body
+ */
+export const checkCapacity = async ({ server, payload }) => {
+  const response = await server.inject({
+    method: 'POST',
+    url: '/capacity/check',
+    payload
+  })
+  return { statusCode: response.statusCode, body: JSON.parse(response.payload) }
+}

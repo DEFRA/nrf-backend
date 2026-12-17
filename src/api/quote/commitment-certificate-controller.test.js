@@ -16,6 +16,7 @@ import {
   commitmentLevy,
   commitmentOriginalNrlAmendment,
   commitmentUser,
+  unknownReference,
   validEdpsPayload,
   validQuotePayload
 } from '../../test-utils/fixtures/quotePayloads.js'
@@ -118,7 +119,7 @@ describe('Commitment certificate endpoint', () => {
   it('should return 404 for an unknown quote', async () => {
     const response = await sendCommitmentCertificateRequest({
       server: getServer(),
-      reference: 'NRL-999999'
+      reference: unknownReference
     })
 
     expect(response.statusCode).toBe(404)
@@ -305,7 +306,7 @@ describe('Commitment certificate endpoint', () => {
       ],
       [
         'the quote does not exist',
-        async () => ({ reference: 'NRL-999999', statusCode: 404 })
+        async () => ({ reference: unknownReference, statusCode: 404 })
       ],
       [
         'the quote has no levy results',
