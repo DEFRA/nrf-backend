@@ -7,12 +7,14 @@ import {
 import { adminUser } from '../../test-utils/fixtures/internalStaffAccess.js'
 import {
   requestDetails,
-  uniqueDeveloperEmail
+  uniqueDeveloperEmail,
+  validAddPayload
 } from '../../test-utils/fixtures/privateBetaUsers.js'
 import { setupTestServer } from '../../test-utils/setup-test-server.js'
 import {
   addPrivateBetaUser,
   listPrivateBetaUserEmails,
+  sendAddRequest,
   sendListRequest,
   sendRemovePrivateBetaUserRequest
 } from '../../test-utils/private-beta-users-request-helpers.js'
@@ -20,27 +22,14 @@ import {
 describe('Private beta users endpoints', () => {
   const getServer = setupTestServer()
 
-  /**
-   * Adds a valid user and gives its id and email address back.
-   * @param {import('../../test-utils/fixtures/privateBetaUsers.js').PrivateBetaUserOverrides} [user] Replaces the defaults
-   */
-  const addUser = async (user) => {
-    const response = await addPrivateBetaUser({
-      server: getServer(),
-      overrides: user
-    })
-    const { id, email } = JSON.parse(response.payload)
-    return { id, email }
-  }
-
   describe('POST', () => {
     it('adds a user, and the list then shows who requested them, who added them and when', async () => {
       const server = getServer()
       const email = uniqueDeveloperEmail()
 
-      const response = await addPrivateBetaUser({
+      const response = await sendAddRequest({
         server,
-        overrides: { email }
+        payload: validAddPayload({ email })
       })
 
       expect(response.statusCode).toBe(201)
@@ -64,11 +53,11 @@ describe('Private beta users endpoints', () => {
 
     it('rejects an email address already on the list, whatever its case', async () => {
       const server = getServer()
-      const { email } = await addUser()
+      const { email } = await addPrivateBetaUser({ server })
 
-      const response = await addPrivateBetaUser({
+      const response = await sendAddRequest({
         server,
-        overrides: { email: email.toUpperCase() }
+        payload: validAddPayload({ email: email.toUpperCase() })
       })
 
       expect(response.statusCode).toBe(409)
@@ -84,7 +73,7 @@ describe('Private beta users endpoints', () => {
 
       const responses = await Promise.all(
         [email, email.toUpperCase(), email, email.toUpperCase()].map((value) =>
-          addPrivateBetaUser({ server, overrides: { email: value } })
+          sendAddRequest({ server, payload: validAddPayload({ email: value }) })
         )
       )
 
@@ -111,7 +100,10 @@ describe('Private beta users endpoints', () => {
       const server = getServer()
       const before = await listPrivateBetaUserEmails({ server })
 
-      const response = await addPrivateBetaUser({ server, overrides })
+      const response = await sendAddRequest({
+        server,
+        payload: validAddPayload(overrides)
+      })
 
       expect(response.statusCode).toBe(400)
       expect(await listPrivateBetaUserEmails({ server })).toEqual(before)
@@ -121,8 +113,8 @@ describe('Private beta users endpoints', () => {
   describe('GET', () => {
     it('lists the newest first', async () => {
       const server = getServer()
-      const first = await addUser()
-      const second = await addUser()
+      const first = await addPrivateBetaUser({ server })
+      const second = await addPrivateBetaUser({ server })
 
       const emails = await listPrivateBetaUserEmails({ server })
 
@@ -135,7 +127,7 @@ describe('Private beta users endpoints', () => {
   describe('DELETE', () => {
     it('removes the user and returns the removed row', async () => {
       const server = getServer()
-      const { id, email } = await addUser()
+      const { id, email } = await addPrivateBetaUser({ server })
 
       const response = await sendRemovePrivateBetaUserRequest({ server, id })
 
@@ -146,12 +138,12 @@ describe('Private beta users endpoints', () => {
 
     it('can add a user again after removing them', async () => {
       const server = getServer()
-      const { id, email } = await addUser()
+      const { id, email } = await addPrivateBetaUser({ server })
       await sendRemovePrivateBetaUserRequest({ server, id })
 
-      const response = await addPrivateBetaUser({
+      const response = await sendAddRequest({
         server,
-        overrides: { email }
+        payload: validAddPayload({ email })
       })
 
       expect(response.statusCode).toBe(201)
@@ -159,7 +151,7 @@ describe('Private beta users endpoints', () => {
 
     it('returns not found for an id that is not on the list', async () => {
       const server = getServer()
-      const { id } = await addUser()
+      const { id } = await addPrivateBetaUser({ server })
       await sendRemovePrivateBetaUserRequest({ server, id })
 
       const response = await sendRemovePrivateBetaUserRequest({ server, id })

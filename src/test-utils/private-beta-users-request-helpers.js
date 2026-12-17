@@ -26,14 +26,22 @@ export const sendRemovePrivateBetaUserRequest = ({ server, id }) =>
   server.inject({ method: 'DELETE', url: `${routePath}/${id}` })
 
 /**
- * Adds a valid user, with the given fields replaced.
+ * Adds a valid user, with the given fields replaced, and gives its id and
+ * email address back.
  *
  * @param {object} params
  * @param {import('@hapi/hapi').Server} params.server the test server
- * @param {import('./fixtures/privateBetaUsers.js').PrivateBetaUserOverrides} [params.overrides]
+ * @param {import('./fixtures/privateBetaUsers.js').PrivateBetaUserOverrides} [overrides]
+ * @returns {Promise<{ id: number, email: string }>}
  */
-export const addPrivateBetaUser = ({ server, overrides = {} }) =>
-  sendAddRequest({ server, payload: validAddPayload(overrides) })
+export const addPrivateBetaUser = async ({ server, overrides = {} }) => {
+  const response = await sendAddRequest({
+    server,
+    payload: validAddPayload(overrides)
+  })
+  const { id, email } = JSON.parse(response.payload)
+  return { id, email }
+}
 
 /**
  * @param {object} params
