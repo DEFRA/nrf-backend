@@ -1,6 +1,6 @@
 import Boom from '@hapi/boom'
 import { dbDeletePrivateBetaUser } from '../../services/db/private-beta-users/delete-private-beta-user.js'
-import { idParamSchema } from './validation/schemas.js'
+import { idParamSchema } from '../validation/id-param-schema.js'
 
 /**
  * @openapi

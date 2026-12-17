@@ -2,8 +2,6 @@ import { INVALID_EMAIL } from '../../test-utils/fixtures/emails.js'
 import {
   INVALID_IDS,
   ONLY_ANGLE_BRACKETS,
-  ONLY_SPACES,
-  textOfLength,
   UNEXPECTED_FIELD
 } from '../../test-utils/fixtures/invalid-inputs.js'
 import { adminUser } from '../../test-utils/fixtures/internalStaffAccess.js'
@@ -24,7 +22,7 @@ describe('Private beta users endpoints', () => {
 
   /**
    * Adds a valid user and gives its id and email address back.
-   * @param {Parameters<typeof addPrivateBetaUser>[0]['overrides']} [user] Replaces the defaults
+   * @param {import('../../test-utils/fixtures/privateBetaUsers.js').PrivateBetaUserOverrides} [user] Replaces the defaults
    */
   const addUser = async (user) => {
     const response = await addPrivateBetaUser({
@@ -59,7 +57,8 @@ describe('Private beta users endpoints', () => {
       expect(newestUser).toMatchObject({
         email,
         ...requestDetails,
-        ...adminUser
+        ...adminUser,
+        createdAt: expect.any(String)
       })
     })
 
@@ -94,23 +93,19 @@ describe('Private beta users endpoints', () => {
       ).toEqual([201, 409, 409, 409])
     })
 
+    // One failing value per shared field schema: its own test covers its rules
     it.each([
       ['no email address', { email: undefined }],
-      ['an invalid email address', { email: INVALID_EMAIL }],
-      ['an email address with no @', { email: 'jane.smith' }],
       ['no requestor', { requestor: undefined }],
+      ['no Jira ticket', { jiraTicket: undefined }],
+      ['no adding admin email', { createdByEmail: undefined }],
+      ['no adding admin name', { createdByName: undefined }],
+      ['an invalid email address', { email: INVALID_EMAIL }],
       [
         'a requestor of only angle brackets',
         { requestor: ONLY_ANGLE_BRACKETS }
       ],
-      ['a requestor over 255 characters', { requestor: textOfLength(256) }],
-      ['no Jira ticket', { jiraTicket: undefined }],
-      ['a Jira ticket with no project key', { jiraTicket: '1234' }],
-      ['a lower-case Jira ticket', { jiraTicket: 'nrf2-1234' }],
-      ['a Jira ticket over 15 characters', { jiraTicket: 'NRF2-12345678901' }],
-      ['no adding admin email', { createdByEmail: undefined }],
-      ['no adding admin name', { createdByName: undefined }],
-      ['an adding admin name of only spaces', { createdByName: ONLY_SPACES }],
+      ['a Jira ticket in the wrong format', { jiraTicket: 'nrf2-1234' }],
       ['an unexpected field', UNEXPECTED_FIELD]
     ])('rejects %s and saves nothing', async (_title, overrides) => {
       const server = getServer()

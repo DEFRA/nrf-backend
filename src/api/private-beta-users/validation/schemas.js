@@ -2,8 +2,7 @@ import joi from 'joi'
 import {
   developerFullNameSchema,
   emailSchema,
-  jiraTicketSchema,
-  maxInteger
+  jiraTicketSchema
 } from '@defra/nrf-library'
 
 export const addPayloadSchema = joi.object({
@@ -12,8 +11,4 @@ export const addPayloadSchema = joi.object({
   jiraTicket: jiraTicketSchema,
   createdByEmail: emailSchema,
   createdByName: developerFullNameSchema
-})
-
-export const idParamSchema = joi.object({
-  id: joi.number().integer().min(1).max(maxInteger).required()
 })

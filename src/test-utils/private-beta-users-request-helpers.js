@@ -30,7 +30,7 @@ export const sendRemovePrivateBetaUserRequest = ({ server, id }) =>
  *
  * @param {object} params
  * @param {import('@hapi/hapi').Server} params.server the test server
- * @param {Partial<import('../services/db/private-beta-users/columns.js').NewPrivateBetaUser>} [params.overrides]
+ * @param {import('./fixtures/privateBetaUsers.js').PrivateBetaUserOverrides} [params.overrides]
  */
 export const addPrivateBetaUser = ({ server, overrides = {} }) =>
   sendAddRequest({ server, payload: validAddPayload(overrides) })

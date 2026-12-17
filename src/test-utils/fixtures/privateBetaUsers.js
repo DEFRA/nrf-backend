@@ -15,8 +15,11 @@ export const uniqueDeveloperEmail = () =>
   `developer.${randomUUID()}@example.com`
 
 /**
- * @param {Partial<import('../../services/db/private-beta-users/columns.js').NewPrivateBetaUser>} [overrides] Replace the defaults
+ * The fields of a new user that a test may leave out or replace.
+ * @typedef {Partial<import('../../services/db/private-beta-users/columns.js').NewPrivateBetaUser>} PrivateBetaUserOverrides
  */
+
+/** @param {PrivateBetaUserOverrides} [overrides] Replace the defaults */
 export const validAddPayload = (overrides = {}) => ({
   email: uniqueDeveloperEmail(),
   ...requestDetails,
