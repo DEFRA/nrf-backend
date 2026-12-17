@@ -20,6 +20,11 @@ export const addPayloadSchema = joi.object({
   createdByName: developerFullNameSchema
 })
 
+export const checkPayloadSchema = joi.object({
+  accessType,
+  email: emailSchema
+})
+
 export const idParamSchema = joi.object({
   id: joi.number().integer().min(1).max(maxInteger).required()
 })

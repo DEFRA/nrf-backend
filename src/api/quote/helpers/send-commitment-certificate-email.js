@@ -2,7 +2,6 @@ import { config } from '../../../config.js'
 import { EMAIL_TYPE_COMMITMENT_CERTIFICATE_LINK } from '../../../common/constants/email-type.js'
 import { createLogger } from '../../../common/helpers/logging/logger.js'
 import { sendEmail } from '../../../services/send-email/send-email-client.js'
-import { dbGetQuote } from '../../../services/db/quotes/get-quote.js'
 import { buildCommitmentCertificateEmailContent } from './build-commitment-certificate-email-content.js'
 import { buildCommitmentCertificateLink } from './build-commitment-certificate-link.js'
 import { buildStartPageLink } from './build-start-page-link.js'
@@ -23,8 +22,32 @@ const logger = createLogger()
  */
 
 /**
- * @typedef {{ notificationId: string, sentDateTime: string }} SentEmail - a send Notify accepted
+ * @typedef {import('../../../services/send-email/send-email-client.js').SentEmail} SentEmail - a send Notify accepted
  */
+
+/**
+ * Returned in place of a send when nothing about the quote lets the email be
+ * sent. The first send records a failed notification, as for any send that
+ * failed. A re-send hands it to the retry worker, which stops trying: no
+ * later tick can send the email either.
+ */
+export const CANNOT_SEND = { cannotSend: true }
+
+/**
+ * Logs, the ECS way, why the email cannot be sent for a stored quote.
+ * @param {object} params
+ * @param {MappedQuote} params.quote
+ * @param {'no-levy-calculation' | 'no-request-to-use-user'} params.reason
+ * @param {string} params.cause - what the quote has none of, as the message reads it
+ * @returns {typeof CANNOT_SEND}
+ */
+const cannotSend = ({ quote, reason, cause }) => {
+  logger.warn(
+    { event: { action: 'commitment-certificate-email-not-sent', reason } },
+    `Quote ${quote.reference} (id ${quote.id}) ${cause}; its commitment certificate email cannot be sent`
+  )
+  return CANNOT_SEND
+}
 
 /**
  * @param {object} params
@@ -45,25 +68,40 @@ const emailContent = ({ reference, edps, levy }) =>
   })
 
 /**
- * Builds and sends the email for a stored quote. A send that throws is treated
- * like one Notify rejected, so no failure escapes to the caller.
+ * Builds and sends the email for a stored quote. It goes to the email address
+ * of the Defra ID account that completed request to use: the one Check your
+ * answers showed, and the only account that can open the certificate. A send
+ * that throws is treated like one Notify rejected, so no failure escapes to
+ * the caller.
  *
  * @param {object} params
  * @param {MappedQuote} params.quote
  * @param {CertificateEmailLevy} params.levy
  * @param {string} [params.emailReference=quote.reference] - the Notify client reference; a re-send passes one that names the attempt
- * @returns {Promise<SentEmail | null>} null when Notify rejected the send
+ * @returns {Promise<SentEmail | typeof CANNOT_SEND | null>} null when Notify rejected the send
  */
 const sendCertificateEmail = async ({
   quote,
   levy,
   emailReference = quote.reference
 }) => {
-  const { reference, email, edps } = quote
+  const { reference, user, edps } = quote
+
+  // A quote committed before request to use details were recorded has no
+  // request to use user, so no account can open its certificate. The first
+  // send cannot meet it, since its request saved the user in the same
+  // transaction; a re-send can
+  if (!user) {
+    return cannotSend({
+      quote,
+      reason: 'no-request-to-use-user',
+      cause: 'has no request to use user'
+    })
+  }
 
   try {
     return await sendEmail({
-      recipientEmailAddress: email.address,
+      recipientEmailAddress: user.email,
       emailReference,
       emailBodyVariables: emailContent({ reference, edps, levy }),
       templateId: config.get('notify.templateIds.commitmentCertificate')
@@ -123,23 +161,24 @@ export const committedLevy = ({ edps }) => {
 
 /**
  * Sends the email again after Notify failed to deliver it, rebuilt from the
- * quote as it is stored. Never throws: a send that fails counts as one Notify
- * rejected, so the attempt is still recorded against the email's row.
+ * quote as it is stored, to the request to use user's email address as it is
+ * stored now. Never throws: a send that fails counts as one Notify rejected,
+ * so the attempt is still recorded against the email's row.
  *
  * @param {object} params
  * @param {MappedQuote} params.quote
  * @param {number} params.retryNo - retry number, which makes the Notify reference unique to the attempt
- * @returns {Promise<SentEmail | null>} null when nothing was sent
+ * @returns {Promise<SentEmail | typeof CANNOT_SEND | null>} null when Notify rejected the send
  */
 export const resendCommitmentCertificateEmail = async ({ quote, retryNo }) => {
   const levy = committedLevy(quote)
 
   if (!levy) {
-    logger.warn(
-      { quoteId: quote.id },
-      `Quote ${quote.reference} has no levy calculation; its commitment certificate email cannot be re-sent`
-    )
-    return null
+    return cannotSend({
+      quote,
+      reason: 'no-levy-calculation',
+      cause: 'has no levy calculation'
+    })
   }
 
   return sendCertificateEmail({
@@ -151,34 +190,28 @@ export const resendCommitmentCertificateEmail = async ({ quote, retryNo }) => {
 
 /**
  * Sends the request to use confirmation email, with the link to the quote's
- * commitment certificate, and records the notification.
+ * commitment certificate, to the Defra ID account that completed request to
+ * use, and records the notification.
  *
- * Called once the request to use is saved. A repeat request is rejected, so
- * nothing here may fail the request: reading the quote back, sending the
- * email and recording the notification are all guarded, and a failure is
- * logged instead. A delivery Notify reports as failed is retried later by
+ * Called once the request to use is saved, which records that user on the
+ * quote. A repeat request is rejected, so nothing here may fail the request:
+ * sending the email and recording the notification are guarded, and a failure
+ * is logged instead. A delivery Notify reports as failed is retried later by
  * the failed-email retry worker.
  *
  * @param {object} params
  * @param {import('../../../common/helpers/postgres.js').Db} params.db
- * @param {string} params.reference
+ * @param {MappedQuote} params.quote - as read back once the request to use is saved
  * @param {AcceptedLevy} params.levy - the levy calculation the user accepted
  * @returns {Promise<void>}
  */
-export const sendCommitmentCertificateEmail = async ({
-  db,
-  reference,
-  levy
-}) => {
+export const sendCommitmentCertificateEmail = async ({ db, quote, levy }) => {
   try {
-    const quote = await dbGetQuote({ db, reference })
-    if (quote) {
-      await sendAndRecord({ db, quote, levy })
-    }
+    await sendAndRecord({ db, quote, levy })
   } catch (error) {
     logger.error(
       error,
-      `Request to use confirmation email failed for ${reference}; the request to use is saved`
+      `Request to use confirmation email failed for ${quote.reference}; the request to use is saved`
     )
   }
 }

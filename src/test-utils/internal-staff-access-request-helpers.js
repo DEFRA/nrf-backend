@@ -20,3 +20,6 @@ export const sendListRequest = ({ server, accessType }) =>
 
 export const sendDeleteRequest = ({ server, id }) =>
   server.inject({ method: 'DELETE', url: `${routePath}/${id}` })
+
+export const sendCheckRequest = ({ server, payload }) =>
+  server.inject({ method: 'POST', url: `${routePath}/check`, payload })

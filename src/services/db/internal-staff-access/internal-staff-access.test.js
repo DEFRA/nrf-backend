@@ -1,5 +1,6 @@
 import { dbAddInternalStaffAccess } from './add-internal-staff-access.js'
 import { dbDeleteInternalStaffAccess } from './delete-internal-staff-access.js'
+import { dbHasInternalStaffAccess } from './has-internal-staff-access.js'
 import { dbListInternalStaffAccess } from './list-internal-staff-access.js'
 import {
   adminUser,
@@ -21,6 +22,43 @@ describe('internal staff access queries', () => {
     expect(db.query).toHaveBeenCalledWith(
       expect.stringContaining('WHERE access_type = $1'),
       [COMMITMENT_CERTIFICATE_ACCESS]
+    )
+  })
+
+  it.each([
+    [[{}], true],
+    [[], false]
+  ])(
+    'checks access with the values as parameters (rows %j)',
+    async (rows, expected) => {
+      const db = { query: vi.fn().mockResolvedValue({ rows }) }
+
+      const hasAccess = await dbHasInternalStaffAccess({
+        db,
+        accessType: COMMITMENT_CERTIFICATE_ACCESS,
+        email: STAFF_EMAIL
+      })
+
+      expect(hasAccess).toBe(expected)
+      expect(db.query).toHaveBeenCalledWith(
+        expect.stringContaining('staff_defra_id_email = $2'),
+        [COMMITMENT_CERTIFICATE_ACCESS, STAFF_EMAIL]
+      )
+    }
+  )
+
+  it('checks access only against rows for the given access type', async () => {
+    const db = { query: vi.fn().mockResolvedValue({ rows: [] }) }
+
+    await dbHasInternalStaffAccess({
+      db,
+      accessType: COMMITMENT_CERTIFICATE_ACCESS,
+      email: STAFF_EMAIL
+    })
+
+    expect(db.query).toHaveBeenCalledWith(
+      expect.stringMatching(/WHERE access_type = \$1 AND/),
+      [COMMITMENT_CERTIFICATE_ACCESS, STAFF_EMAIL]
     )
   })
 

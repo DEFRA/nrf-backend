@@ -1,5 +1,6 @@
 import {
   commitmentLevy,
+  commitmentUser,
   validEdpsPayload,
   validQuotePayload
 } from './quotePayloads.js'
@@ -24,6 +25,8 @@ export const RETRIEVE_QUOTE_EMAIL_SUBJECT_WORDING =
   'Nature restoration levy retrieve quote'
 export const COMMITMENT_CERTIFICATE_EMAIL_SUBJECT_WORDING =
   'Nature restoration levy commitment certificate'
+export const NE_OPERATIONS_CERTIFICATE_EMAIL_SUBJECT_WORDING =
+  'Commitment certificate created'
 export const SERVICE_URL = 'http://localhost:3000'
 
 /**
@@ -142,13 +145,17 @@ Monday to Friday, 10am to 4pm, except bank holidays
 
 /**
  * The quote a completed request to use leaves behind, as the database returns
- * it to the sender of the confirmation email: only the columns the email uses.
- * The email address is the quote journey's, not the Defra ID account's.
+ * it to the senders of the certificate emails: only the columns the emails use.
+ * `email_address` is the quote journey's; `user_email` is the Defra ID
+ * account's of the user who requested to use the levy.
  */
 export const commitmentCertificateEmailQuoteRow = {
   id: 7,
   reference: NRL_REFERENCE,
   email_address: validQuotePayload.email,
+  user_id: 'a3c1e2f4-5b6d-4e7f-8a9b-0c1d2e3f4a5b',
+  user_defra_id: commitmentUser.defraId,
+  user_email: commitmentUser.email,
   edp_id: validEdpsPayload.edps[0].edpId,
   edp_name: validEdpsPayload.edps[0].edpName
 }
@@ -269,4 +276,38 @@ Monday to Friday, 10am to 4pm, except bank holidays
 [Find out about call charges](https://www.gov.uk/call-charges)
 
 [What do you think of this service?](https://defragroup.eu.qualtrics.com/jfe/form/SV_9yRhrdtbb3vmw86?Journey=RequestToUse) (takes 30 seconds)`
+}
+
+export const NE_OPERATIONS_CERTIFICATE_EMAIL_TYPE = 'ne_operations_certificate'
+
+/**
+ * Where the Natural England operations email goes outside production.
+ */
+export const NE_OPERATIONS_TEST_EMAIL_ADDRESS = 'nrfjourneytests@gmail.com'
+
+export const PLACEHOLDER_LPA_NAMES = [
+  'Placeholder LPA one',
+  'Placeholder LPA two'
+]
+
+export const validNeOperationsCertificateEmailInput = {
+  nrfQuoteReference: NRL_REFERENCE,
+  developerEmailAddress: commitmentUser.email,
+  lpaNames: PLACEHOLDER_LPA_NAMES,
+  certificateUrl: validCommitmentCertificateEmailInput.certificateUrl
+}
+
+/**
+ * The whole Natural England operations email for
+ * `validNeOperationsCertificateEmailInput`, as the team receives it. Change it
+ * only together with a deliberate change to that copy.
+ */
+export const expectedNeOperationsCertificateEmail = {
+  subject: `${NRL_REFERENCE} – ${NE_OPERATIONS_CERTIFICATE_EMAIL_SUBJECT_WORDING}`,
+  content: `# A commitment certificate has been created
+
+NRL reference: NRL-000042
+Developer email address: ${commitmentUser.email}
+Local planning authorities: Placeholder LPA one, Placeholder LPA two
+Commitment certificate: ${SERVICE_URL}/request-to-use/commitment-certificate/NRL-000042`
 }
