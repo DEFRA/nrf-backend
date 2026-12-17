@@ -115,6 +115,15 @@ erDiagram
         varchar created_by_name "Entra ID name of the admin who added the row"
         timestamptz created_at "default now()"
     }
+    private_beta_users {
+        integer id PK "identity"
+        citext email UK "the invited developer's email address, unique regardless of case"
+        varchar requestor "name of the person who asked for the invitation"
+        varchar jira_ticket "the request's Jira ticket, NRF2- followed by 1 to 10 digits"
+        varchar created_by_email "Entra ID email of the admin who added the row"
+        varchar created_by_name "Entra ID name of the admin who added the row"
+        timestamptz created_at "default now()"
+    }
 ```
 
 ## Tables
@@ -129,6 +138,7 @@ erDiagram
 | `quote_edp_results`         | The levy calculation history for a quote: one row per calculation per EDP, each a complete snapshot (impact, catchments and every levy calculation field). The last row created for a `quote_id` + `edp_id` is the current calculation; `journey` says whether it was made in the quote or the request to use journey.                                                                                                                                                                                                                                                                                                                                                     |
 | `quote_email_notifications` | One row per quote email lifecycle, keyed by `email_type`: `quote_results` (impact assessor delivers levy results), `resend_quote_link` (applicant requests a new access link) or `retrieve_quote_link` (applicant asks for a magic link to retrieve a saved quote) or `commitment_certificate_link` (a completed request to use emails the developer a link to the commitment certificate) or `ne_operations_certificate` (a completed request to use tells the Natural England operations team about the new certificate). Holds the current Notify id and polled delivery status; retries update the row in place and bump `retry_count` rather than inserting new rows. |
 | `internal_staff_access`     | Internal staff (by Defra ID email) given an extra kind of access, such as opening any commitment certificate. Standalone: no foreign keys. Managed from the admin frontend; a row is deleted when access is withdrawn, and the audit trail records who removed it.                                                                                                                                                                                                                                                                                                                                                                                                         |
+| `private_beta_users`        | Developers invited to the private beta, identified by email address, with who asked for each invitation and its Jira ticket. Standalone: no foreign keys. Managed from the admin frontend; a row is deleted when a user is removed, and the audit trail records who removed them and at whose request.                                                                                                                                                                                                                                                                                                                                                                     |
 
 ## Notes
 
@@ -147,4 +157,5 @@ erDiagram
 - `quote_email_notifications.notify_send_status` is deliberately free-text: it mirrors a GOV.UK Notify delivery status, whose vocabulary Notify owns, so pinning it to a CHECK would break us the day Notify adds a new value. It is null until the Notify status poller first fetches it. See [GOV.UK Notify email status descriptions](https://docs.notifications.service.gov.uk/node.html#email-status-descriptions) for the values Notify currently returns.
 - `quote_edp_results` levy columns (`levy_provisional_amount`, `levy_inflation_adjusted`) are `NUMERIC(12,2)`; `levy_model_version` is `INTEGER`. All are `NOT NULL`, as are the other levy calculation columns and `edp_start_date`.
 - `quote_edp_results.catchments` is a jsonb array of `{ label: string, catchmentId: string | null, catchmentOverlapPercentage: number 0-100 }`, recorded as-is from the impact assessor callback. The `ck_quote_edp_results_catchments` CHECK constraint enforces that shape (NULL passes — the column is optional while the assessor rolls out) but permits extra keys, so the assessor can add fields without a migration.
+- `private_beta_users.email` is `CITEXT`, so an address is on the list at most once whatever its case. `jira_ticket` is constrained by a CHECK to `NRF2-` followed by 1 to 10 digits, the same shape the API validates with the shared `jiraTicketPattern`.
 - This is the backend quote database, not the impact-assessor DB (`nrf_impact`, schema `public`).
