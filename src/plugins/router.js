@@ -7,6 +7,7 @@ import {
 } from '../routes/boundary.js'
 import { quote } from '../routes/quote.js'
 import { internalStaffAccess } from '../routes/internal-staff-access.js'
+import { privateBetaUsers } from '../routes/private-beta-users.js'
 
 const router = {
   plugin: {
@@ -20,7 +21,7 @@ const router = {
           uploadStatus,
           checkBoundaryRoute,
           checkBoundaryGeometryRoute
-        ].concat(quote, internalStaffAccess)
+        ].concat(quote, internalStaffAccess, privateBetaUsers)
       )
     }
   }
