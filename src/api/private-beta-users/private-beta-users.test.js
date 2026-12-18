@@ -15,6 +15,7 @@ import {
   addPrivateBetaUser,
   listPrivateBetaUserEmails,
   sendAddRequest,
+  sendCheckRequest,
   sendListRequest,
   sendRemovePrivateBetaUserRequest
 } from '../../test-utils/private-beta-users-request-helpers.js'
@@ -107,6 +108,55 @@ describe('Private beta users endpoints', () => {
 
       expect(response.statusCode).toBe(400)
       expect(await listPrivateBetaUserEmails({ server })).toEqual(before)
+    })
+  })
+
+  describe('POST /check', () => {
+    it('says an invited email address has access, whatever its case', async () => {
+      const { email } = await addPrivateBetaUser({ server: getServer() })
+
+      const exact = await sendCheckRequest({
+        server: getServer(),
+        payload: { email }
+      })
+      const upper = await sendCheckRequest({
+        server: getServer(),
+        payload: { email: email.toUpperCase() }
+      })
+
+      expect(exact.statusCode).toBe(200)
+      expect(JSON.parse(exact.payload)).toEqual({ hasAccess: true })
+      expect(JSON.parse(upper.payload)).toEqual({ hasAccess: true })
+    })
+
+    it('says an email address that is not invited has no access', async () => {
+      const response = await sendCheckRequest({
+        server: getServer(),
+        payload: { email: uniqueDeveloperEmail() }
+      })
+
+      expect(response.statusCode).toBe(200)
+      expect(JSON.parse(response.payload)).toEqual({ hasAccess: false })
+    })
+
+    it('says an email address has no access once the user is removed', async () => {
+      const server = getServer()
+      const { id, email } = await addPrivateBetaUser({ server })
+      await sendRemovePrivateBetaUserRequest({ server, id })
+
+      const response = await sendCheckRequest({ server, payload: { email } })
+
+      expect(JSON.parse(response.payload)).toEqual({ hasAccess: false })
+    })
+
+    it.each([
+      ['no email address', {}],
+      ['an invalid email address', { email: INVALID_EMAIL }],
+      ['an unexpected field', UNEXPECTED_FIELD]
+    ])('rejects %s', async (_title, payload) => {
+      const response = await sendCheckRequest({ server: getServer(), payload })
+
+      expect(response.statusCode).toBe(400)
     })
   })
 

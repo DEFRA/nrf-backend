@@ -1,5 +1,6 @@
 import { dbAddPrivateBetaUser } from './add-private-beta-user.js'
 import { dbDeletePrivateBetaUser } from './delete-private-beta-user.js'
+import { dbHasPrivateBetaUser } from './has-private-beta-user.js'
 import { dbListPrivateBetaUsers } from './list-private-beta-users.js'
 import { adminUser } from '../../../test-utils/fixtures/internalStaffAccess.js'
 import {
@@ -20,6 +21,24 @@ describe('private beta user queries', () => {
       )
     )
   })
+
+  it.each([
+    ['is on the list', [{}], true],
+    ['is not on the list', [], false]
+  ])(
+    'says whether an email address %s, with the address as a parameter',
+    async (_title, rows, expected) => {
+      const db = { query: vi.fn().mockResolvedValue({ rows }) }
+
+      const hasAccess = await dbHasPrivateBetaUser({ db, email: row.email })
+
+      expect(hasAccess).toBe(expected)
+      expect(db.query).toHaveBeenCalledWith(
+        expect.stringContaining('WHERE email = $1'),
+        [row.email]
+      )
+    }
+  )
 
   it('adds a row with the values as parameters', async () => {
     const db = { query: vi.fn().mockResolvedValue({ rows: [row] }) }
