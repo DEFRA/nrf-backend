@@ -32,12 +32,15 @@ import {
   EMAIL_TYPE_RETRIEVE_QUOTE_LINK
 } from '../../common/constants/email-type.js'
 import { RETRYABLE_DELIVERY_STATUSES } from '../../common/constants/notify-status.js'
+import { levyEndpointHandler } from '../../test-utils/levy-endpoint.js'
+import { setupMswServer } from '../../test-utils/setup-msw-server.js'
 
 vi.mock('./notify-client.js')
 vi.mock('../sns/publish-event.js')
 
 const OWNER_EMAIL = 'developer@housebuilder.com'
 
+setupMswServer(levyEndpointHandler())
 const getServer = setupTestServer()
 
 // Integration files run in parallel against one database. Retryable-failure
@@ -59,6 +62,8 @@ describe('retrieve quote link retry lifecycle with a real database', () => {
   it('retries a failed retrieve quote link with a fresh usable token', async () => {
     const server = getServer()
     const { reference } = JSON.parse((await createQuote(server)).payload)
+    // Creating the quote sends the quote results email
+    notifySendEmail.mockClear()
     await sendEmailQuoteLinkRequest({ server, reference, email: OWNER_EMAIL })
 
     const client = await server.pg.connect()

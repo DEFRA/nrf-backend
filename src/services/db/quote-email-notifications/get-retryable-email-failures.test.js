@@ -15,10 +15,14 @@ import {
   minutesAgo
 } from '../../../test-utils/quote-request-helpers.js'
 import { publishEvent } from '../../sns/publish-event.js'
+import { levyEndpointHandler } from '../../../test-utils/levy-endpoint.js'
+import { setupMswServer } from '../../../test-utils/setup-msw-server.js'
 
 vi.mock('../../sns/publish-event.js')
 
 describe('dbGetRetryableEmailFailures', () => {
+  setupMswServer(levyEndpointHandler())
+
   const getServer = setupTestServer()
   const createdQuoteIds = []
 
@@ -26,6 +30,12 @@ describe('dbGetRetryableEmailFailures', () => {
     const response = await createQuote(getServer())
     const { reference } = JSON.parse(response.payload)
     const quoteId = await getQuoteId({ server: getServer(), reference })
+    // Each test seeds its own emails, so the quote results email sent on
+    // creating the quote is removed
+    await getServer().pg.query(
+      'DELETE FROM quote_email_notifications WHERE quote_id = $1',
+      [quoteId]
+    )
     createdQuoteIds.push(quoteId)
     return quoteId
   }

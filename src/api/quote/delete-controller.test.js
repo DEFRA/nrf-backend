@@ -19,12 +19,16 @@ import {
   uniqueCommitmentUser
 } from '../../test-utils/quote-request-helpers.js'
 import { routePath } from '../../routes/quote.js'
+import { levyEndpointHandler } from '../../test-utils/levy-endpoint.js'
+import { setupMswServer } from '../../test-utils/setup-msw-server.js'
 
 vi.mock('@defra/cdp-auditing')
 vi.mock('../../services/send-email/notify-client.js')
 vi.mock('../../services/sns/publish-event.js')
 
 describe('Delete quote endpoint', () => {
+  setupMswServer(levyEndpointHandler())
+
   const getServer = setupTestServer()
 
   beforeEach(() => {
@@ -37,6 +41,7 @@ describe('Delete quote endpoint', () => {
     const { reference } = JSON.parse(postResponse.payload)
     const quoteId = await getQuoteId({ server, reference })
 
+    await sendPatchRequest({ server, reference, payload: validEdpsPayload })
     await issueAccessToken({ server, reference })
     await insertEmailNotification({
       server,
@@ -48,9 +53,12 @@ describe('Delete quote endpoint', () => {
 
     expect(response.statusCode).toBe(statusCodes.noContent)
 
-    const [quotes, edps, tokens, notifications] = await Promise.all([
+    const [quotes, levies, impacts, tokens, notifications] = await Promise.all([
       server.pg.query('SELECT 1 FROM quotes WHERE id = $1', [quoteId]),
-      server.pg.query('SELECT 1 FROM quote_edp_results WHERE quote_id = $1', [
+      server.pg.query('SELECT 1 FROM quote_levy_history WHERE quote_id = $1', [
+        quoteId
+      ]),
+      server.pg.query('SELECT 1 FROM quote_edp_impacts WHERE quote_id = $1', [
         quoteId
       ]),
       server.pg.query('SELECT 1 FROM quote_access_tokens WHERE quote_id = $1', [
@@ -63,7 +71,8 @@ describe('Delete quote endpoint', () => {
     ])
 
     expect(quotes.rowCount).toBe(0)
-    expect(edps.rowCount).toBe(0)
+    expect(levies.rowCount).toBe(0)
+    expect(impacts.rowCount).toBe(0)
     expect(tokens.rowCount).toBe(0)
     expect(notifications.rowCount).toBe(0)
   })

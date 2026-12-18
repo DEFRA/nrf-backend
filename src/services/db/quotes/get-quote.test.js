@@ -28,7 +28,7 @@ describe('dbGetQuote', () => {
     const result = await dbGetQuote({ db, reference: 'NRL-000001' })
 
     expect(db.query).toHaveBeenCalledWith(
-      expect.stringContaining('FROM quote_edp_results'),
+      expect.stringContaining('FROM quote_levy_history'),
       ['NRL-000001']
     )
     expect(result).toMatchObject({

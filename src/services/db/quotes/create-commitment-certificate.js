@@ -1,4 +1,5 @@
-import { dbSaveLevyCalculation } from '../quote_edp_results/queries.js'
+import { dbSaveLevyCalculation } from '../quote_levy_history/queries.js'
+import { withTransaction } from '../with-transaction.js'
 import { JOURNEY_REQUEST_TO_USE } from '../../../common/constants/journey.js'
 import {
   dbSaveOrganisation,
@@ -10,14 +11,16 @@ import {
 } from '../users/save-request-to-use-user.js'
 import { dbSaveRequestToUseAnswers } from './save-request-to-use-answers.js'
 import { dbSaveRequestToUseUserOnQuote } from './save-request-to-use-user-on-quote.js'
+import { dbRecordImpactRequest } from './impact-assessment.js'
+import { dbSaveRequestToUseBoundary } from './request-to-use-boundary.js'
 
 export const COMMITMENT_CERTIFICATE_CREATED = 'created'
 export const COMMITMENT_CERTIFICATE_UNAVAILABLE = 'unavailable'
-export const COMMITMENT_CERTIFICATE_NO_RESULTS = 'no_results'
 
 /**
  * @typedef {import('../users/save-request-to-use-user.js').RequestToUseUser} RequestToUseUser
  * @typedef {import('../organisations/save-organisation.js').RequestToUseOrganisation} RequestToUseOrganisation
+ * @typedef {{ boundary?: import('./request-to-use-boundary.js').RequestToUseBoundary }} ReassessImpact
  */
 
 /**
@@ -46,81 +49,105 @@ const saveRequestToUseUser = async ({ db, quoteId, user, organisation }) => {
 }
 
 /**
- * Atomically records that the commitment certificate has been created, the
- * levy calculation the user committed to as a new row in the quote's history,
- * the request to use answers and the levy's housing units on the quote, and
- * the user, organisation and relationship request to use was completed under.
- * The commitment_certificate_created_at IS NULL guard means only the first of
- * any concurrent calls succeeds, and the original timestamp is never
- * overwritten. Everything is written together or not at all.
+ * Saves a boundary the user saved in request to use and records that the
+ * quote's impact must be assessed again.
  *
  * @param {object} params
- * @param {{ connect: Function }} params.db the connection pool
+ * @param {import('../../../common/helpers/postgres.js').Db} params.db a client inside the caller's transaction
+ * @param {number} params.quoteId
+ * @param {ReassessImpact} params.reassessImpact
+ * @returns {Promise<Date>} the new impact_requested_at
+ */
+const requestReassessment = async ({ db, quoteId, reassessImpact }) => {
+  if (reassessImpact.boundary) {
+    await dbSaveRequestToUseBoundary({
+      db,
+      quoteId,
+      boundary: reassessImpact.boundary
+    })
+  }
+  return dbRecordImpactRequest({ db, quoteId })
+}
+
+/**
+ * Sets commitment_certificate_created_at, unless the quote is unknown or
+ * already has a certificate.
+ *
+ * @param {object} params
+ * @param {import('../../../common/helpers/postgres.js').Db} params.db
  * @param {string} params.reference
- * @param {Parameters<typeof dbSaveLevyCalculation>[0]['levy']} params.levy the levy calculation the user accepted
+ * @returns {Promise<number | undefined>} the quote's id, or undefined when unavailable
+ */
+const claimCertificate = async ({ db, reference }) => {
+  const { rows } = await db.query(
+    `UPDATE quotes
+     SET commitment_certificate_created_at = now()
+     WHERE reference = $1
+       AND commitment_certificate_created_at IS NULL
+     RETURNING id`,
+    [reference]
+  )
+  return rows[0]?.id
+}
+
+/**
+ * Atomically records that the commitment certificate has been created, the
+ * levy calculation the user committed to as a new row in the quote's levy
+ * history, the request to use answers and the levy's housing units on the
+ * quote, the user, organisation and relationship request to use was completed
+ * under, and, when the user changed the boundary or housing units, the new
+ * boundary and the request for a new impact assessment. The
+ * commitment_certificate_created_at IS NULL guard means only the first of any
+ * concurrent calls succeeds, and the original timestamp is never overwritten.
+ * Everything is written together or not at all.
+ *
+ * @param {object} params
+ * @param {import('../../../common/helpers/postgres.js').Pool} params.db the connection pool
+ * @param {string} params.reference
+ * @param {import('../quote_levy_history/queries.js').LevyCalculation} params.levy the levy calculation the user accepted
  * @param {RequestToUseUser} params.user
  * @param {RequestToUseOrganisation} [params.organisation] absent for an individual
  * @param {import('./save-request-to-use-answers.js').RequestToUseAnswers} params.answers
- * @returns {Promise<'created' | 'unavailable' | 'no_results'>} `unavailable` when the quote is unknown or already has a certificate; `no_results` when the quote has no levy results to snapshot
+ * @param {ReassessImpact} [params.reassessImpact] present when the impact must be assessed again
+ * @returns {Promise<{ outcome: 'created' | 'unavailable', impactRequestedAt?: Date }>} `unavailable` when the quote is unknown or already has a certificate; impactRequestedAt when a re-assessment was requested
  */
-export const dbCreateCommitmentCertificate = async ({
+export const dbCreateCommitmentCertificate = ({
   db,
   reference,
   levy,
   user,
   organisation,
-  answers
-}) => {
-  const client = await db.connect()
-  try {
-    await client.query('BEGIN')
-    await dbLockRequestToUseUser({ db: client, defraId: user.defraId })
-    const { rows } = await client.query(
-      `UPDATE quotes
-       SET commitment_certificate_created_at = now()
-       WHERE reference = $1
-         AND commitment_certificate_created_at IS NULL
-       RETURNING id`,
-      [reference]
-    )
-    if (rows.length === 0) {
-      await client.query('ROLLBACK')
-      return COMMITMENT_CERTIFICATE_UNAVAILABLE
+  answers,
+  reassessImpact
+}) =>
+  withTransaction({
+    db,
+    work: async (client) => {
+      await dbLockRequestToUseUser({ db: client, defraId: user.defraId })
+      const quoteId = await claimCertificate({ db: client, reference })
+      if (quoteId === undefined) {
+        return { outcome: COMMITMENT_CERTIFICATE_UNAVAILABLE }
+      }
+
+      await dbSaveLevyCalculation({
+        db: client,
+        quoteId,
+        journey: JOURNEY_REQUEST_TO_USE,
+        levy
+      })
+      // The user is locked before the quote row is updated again: a second
+      // update re-runs the quote's foreign key checks, which share-lock the
+      // creator's users row, and two requests for that user would deadlock.
+      await saveRequestToUseUser({ db: client, quoteId, user, organisation })
+      await dbSaveRequestToUseAnswers({
+        db: client,
+        quoteId,
+        answers,
+        housingUnits: levy.units
+      })
+      const impactRequestedAt = reassessImpact
+        ? await requestReassessment({ db: client, quoteId, reassessImpact })
+        : undefined
+      return { outcome: COMMITMENT_CERTIFICATE_CREATED, impactRequestedAt }
     }
-
-    const inserted = await dbSaveLevyCalculation({
-      db: client,
-      quoteId: rows[0].id,
-      journey: JOURNEY_REQUEST_TO_USE,
-      levy
-    })
-    if (inserted === 0) {
-      await client.query('ROLLBACK')
-      return COMMITMENT_CERTIFICATE_NO_RESULTS
-    }
-
-    // The user is locked before the quote row is updated again: a second
-    // update re-runs the quote's foreign key checks, which share-lock the
-    // creator's users row, and two requests for that user would deadlock.
-    await saveRequestToUseUser({
-      db: client,
-      quoteId: rows[0].id,
-      user,
-      organisation
-    })
-    await dbSaveRequestToUseAnswers({
-      db: client,
-      quoteId: rows[0].id,
-      answers,
-      housingUnits: levy.units
-    })
-
-    await client.query('COMMIT')
-    return COMMITMENT_CERTIFICATE_CREATED
-  } catch (error) {
-    await client.query('ROLLBACK')
-    throw error
-  } finally {
-    client.release()
-  }
-}
+  })

@@ -42,8 +42,8 @@ export const QUOTE_SELECT_SQL = `SELECT q.id, q.reference, q.user_id, q.planning
         )
         FROM quote_email_notifications qen
         WHERE qen.quote_id = q.id) AS email_notifications,
-        e.edp_id, e.edp_name, e.impact, e.catchments, e.levy_provisional_amount, e.levy_inflation_adjusted, e.levy_model_version,
-        e.levy_calculated_at, e.levy_base_charge_per_unit, e.levy_units, e.edp_start_date::text AS edp_start_date, e.levy_original_base_amount, e.levy_original_base_charge_per_unit, e.journey, e.created_at AS levy_created_at,
+        e.edp_id, COALESCE(i.edp_name, e.edp_name) AS edp_name, i.impact, i.catchments, e.levy_provisional_amount, e.levy_inflation_adjusted, e.levy_model_version,
+        e.levy_calculated_at, e.levy_base_charge_per_unit, e.levy_units, e.levy_original_base_amount, e.levy_original_base_charge_per_unit, e.journey, e.created_at AS levy_created_at,
         (SELECT COALESCE(
           json_agg(
             json_build_object(
@@ -62,7 +62,7 @@ export const QUOTE_SELECT_SQL = `SELECT q.id, q.reference, q.user_id, q.planning
           ),
           '[]'::json
         )
-        FROM quote_edp_results h
+        FROM quote_levy_history h
         WHERE h.quote_id = q.id AND h.edp_id = e.edp_id AND h.id <> e.id) AS levy_history
  FROM quotes q
  LEFT JOIN users u ON u.id = q.quote_creator_user_id
@@ -71,10 +71,11 @@ export const QUOTE_SELECT_SQL = `SELECT q.id, q.reference, q.user_id, q.planning
  LEFT JOIN user_organisations uo ON uo.user_id = q.user_id AND uo.organisation_defra_id = q.organisation_defra_id
  LEFT JOIN LATERAL (
    SELECT DISTINCT ON (edp_id) *
-     FROM quote_edp_results
+     FROM quote_levy_history
     WHERE quote_id = q.id
     ORDER BY edp_id, created_at DESC, id DESC
  ) e ON true
+ LEFT JOIN quote_edp_impacts i ON i.quote_id = q.id AND i.edp_id = e.edp_id
  LEFT JOIN LATERAL (
    SELECT notify_send_status, notification_id AS email_notification_id, created_at AS email_requested_at, email_type, retry_count
      FROM quote_email_notifications
@@ -114,12 +115,12 @@ export const QUOTE_SELECT_SQL = `SELECT q.id, q.reference, q.user_id, q.planning
  */
 
 /**
+ * One EDP the quote's levy is priced for, with its current impact assessment.
  * @typedef {object} MappedEdp
  * @property {number} edpId
- * @property {string} edpName
- * @property {string} edpStartDate
- * @property {import('../quote_edp_results/queries.js').EdpImpact} impact - from quote_edp_results.impact
- * @property {Array<{label: string, catchmentId: string|null, catchmentOverlapPercentage: number}>|null} catchments
+ * @property {string} edpName - the name the current impact assessment gives the EDP, or the levy's until there is one
+ * @property {import('../quote_edp_impacts/queries.js').EdpImpact|null} impact - null until the impact assessment arrives
+ * @property {import('../quote_edp_impacts/queries.js').EdpCatchment[]|null} catchments
  * @property {MappedEdpLevyGbp} levyGbp - the EDP's current (latest) calculation
  * @property {MappedPreviousLevyCalculation[]} previousLevyCalculations - the EDP's earlier calculations, newest first
  */
@@ -181,8 +182,9 @@ export const QUOTE_SELECT_SQL = `SELECT q.id, q.reference, q.user_id, q.planning
 
 /**
  * One row of QUOTE_SELECT_SQL: the quote with its users, organisation and
- * headline email, joined to one of its EDPs' current results (the EDP
- * columns are null when it has none).
+ * headline email, joined to one of its EDPs' current levy and impact (the EDP
+ * columns are null when it has no levy, and the impact columns until its
+ * impact assessment arrives).
  * @typedef {object} QuoteRow
  * @property {number} id
  * @property {string} reference
@@ -221,9 +223,8 @@ export const QUOTE_SELECT_SQL = `SELECT q.id, q.reference, q.user_id, q.planning
  * @property {Array<{ emailType: string, notifySendStatus: string | null, sendRetryCount: number | null, sendRequestAt: Date | null, notificationId?: string | null }>} email_notifications
  * @property {number | null} edp_id
  * @property {string | null} edp_name
- * @property {string | null} edp_start_date
- * @property {import('../quote_edp_results/queries.js').EdpImpact | null} impact
- * @property {import('../quote_edp_results/queries.js').EdpCatchment[] | null} catchments
+ * @property {import('../quote_edp_impacts/queries.js').EdpImpact | null} impact
+ * @property {import('../quote_edp_impacts/queries.js').EdpCatchment[] | null} catchments
  * @property {string | null} levy_provisional_amount
  * @property {string | null} levy_inflation_adjusted
  * @property {number | null} levy_model_version
@@ -376,8 +377,7 @@ export const mapQuoteRows = (rows) => {
     .map((r) => ({
       edpId: r.edp_id,
       edpName: r.edp_name,
-      edpStartDate: r.edp_start_date,
-      impact: r.impact,
+      impact: r.impact ?? null,
       catchments: r.catchments ?? null,
       levyGbp: {
         amountExcludingVat: r.levy_provisional_amount,

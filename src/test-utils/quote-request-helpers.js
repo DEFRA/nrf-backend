@@ -342,3 +342,71 @@ export const checkCapacity = async ({ server, payload }) => {
   })
   return { statusCode: response.statusCode, body: JSON.parse(response.payload) }
 }
+
+/**
+ * @param {object} params
+ * @param {import('@hapi/hapi').Server} params.server
+ * @param {string} params.reference
+ * @returns {Promise<Array<Record<string, unknown>>>} the quote's impact assessment rows, by EDP id
+ */
+export const getImpactRows = async ({ server, reference }) => {
+  const { rows } = await server.pg.query(
+    `SELECT i.edp_id, i.edp_name, i.impact, i.catchments, i.full_output, i.assessed_at
+       FROM quote_edp_impacts i
+       JOIN quotes q ON q.id = i.quote_id
+      WHERE q.reference = $1
+      ORDER BY i.edp_id`,
+    [reference]
+  )
+  return rows
+}
+
+/**
+ * @param {object} params
+ * @param {import('@hapi/hapi').Server} params.server
+ * @param {string} params.reference
+ * @returns {Promise<{ impact_requested_at: Date | null, impact_assessed_request_at: Date | null }>}
+ */
+export const getImpactRequestTimes = async ({ server, reference }) => {
+  const { rows } = await server.pg.query(
+    `SELECT impact_requested_at, impact_assessed_request_at
+       FROM quotes WHERE reference = $1`,
+    [reference]
+  )
+  return rows[0]
+}
+
+/**
+ * @param {object} params
+ * @param {import('@hapi/hapi').Server} params.server
+ * @param {string} params.reference
+ * @returns {Promise<Array<Record<string, unknown>>>} the quote's levy history rows, oldest first
+ */
+export const getLevyRows = async ({ server, reference }) => {
+  const { rows } = await server.pg.query(
+    `SELECT h.journey, h.levy_provisional_amount, h.levy_units
+       FROM quote_levy_history h
+       JOIN quotes q ON q.id = h.quote_id
+      WHERE q.reference = $1
+      ORDER BY h.id`,
+    [reference]
+  )
+  return rows
+}
+
+/**
+ * @param {object} params
+ * @param {import('@hapi/hapi').Server} params.server
+ * @param {string} params.email
+ * @returns {Promise<number>} how many quotes were created for the email
+ */
+export const countQuotesFor = async ({ server, email }) => {
+  const { rows } = await server.pg.query(
+    `SELECT count(*)::int AS n
+       FROM quotes q
+       JOIN users u ON u.id = q.quote_creator_user_id
+      WHERE u.email = $1`,
+    [email]
+  )
+  return rows[0].n
+}

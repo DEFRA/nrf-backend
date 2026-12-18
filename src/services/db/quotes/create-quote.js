@@ -1,4 +1,5 @@
 import { getCurrentISODateTime } from '../../../common/helpers/date-time.js'
+import { getBoundaryCrs } from './boundary-crs.js'
 
 /**
  * Creates the quote for the email entered in the quote journey, finding or
@@ -30,11 +31,8 @@ export const dbCreateQuote = async ({ db, quoteData }) => {
   const { id: userId, created: userCreated } = userRows[0]
 
   const createdAt = getCurrentISODateTime()
-  const crsWgs84 = 4326
   const { boundaryGeometryOriginal } = boundaryGeojson
-  const crsFromGeometry =
-    boundaryGeometryOriginal.crs?.properties?.name.split('::')?.[1]
-  const crs = crsFromGeometry ? Number.parseInt(crsFromGeometry, 10) : crsWgs84
+  const crs = getBoundaryCrs(boundaryGeometryOriginal)
   const { rows } = await db.query(
     `INSERT INTO quotes (quote_creator_user_id, planning_type, boundary_entry_type, boundary_geodata, boundary_filename, residential_building_count, disable_analytics_audit, created_at)
      VALUES ($1, $2, $3, ST_SetSRID(ST_GeomFromGeoJSON($4), $5), $6, $7, $8, $9)

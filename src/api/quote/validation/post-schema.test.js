@@ -1,13 +1,8 @@
 import { INVALID_EMAIL } from '../../../test-utils/fixtures/emails.js'
+import { validQuotePayload } from '../../../test-utils/fixtures/quotePayloads.js'
 import { quoteSchema } from './post-schema.js'
 
-const validPayload = {
-  planningType: 'full-planning-permission',
-  boundaryEntryType: 'draw',
-  boundaryGeojson: { type: 'Feature', geometry: {} },
-  housingUnits: 10,
-  email: 'developer@housebuilder.com'
-}
+const validPayload = validQuotePayload
 
 const validate = (payload) =>
   quoteSchema.validate(payload, { abortEarly: false })
@@ -61,6 +56,27 @@ describe('quoteSchema', () => {
     it('accepts a valid object', () => {
       const { error } = validate(validPayload)
       expect(error).toBeUndefined()
+    })
+
+    it.each([
+      ['no EDP', []],
+      [
+        'two EDPs',
+        [
+          validPayload.boundaryGeojson.intersectingEdps[0],
+          { ...validPayload.boundaryGeojson.intersectingEdps[0], edpId: 456 }
+        ]
+      ],
+      [
+        'an EDP without its id',
+        [{ label: validPayload.boundaryGeojson.intersectingEdps[0].label }]
+      ]
+    ])('rejects a boundary in %s', (_name, intersectingEdps) => {
+      const { error } = validate({
+        ...validPayload,
+        boundaryGeojson: { ...validPayload.boundaryGeojson, intersectingEdps }
+      })
+      expect(error).toBeDefined()
     })
   })
 

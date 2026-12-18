@@ -29,11 +29,13 @@ export const boundaryGeojson = {
       }
     }
   },
+  boundaryGeometryWgs84,
   intersectingEdps: [
     {
-      label: 'River Wensum SAC',
-      n2k_site_name: 'River Wensum SAC'
+      label: 'Norfolk Fens east',
+      edpId: 123
     }
   ],
-  intersectingExcludedAreas: []
+  intersectingExcludedAreas: [],
+  boundaryMetadata: {}
 }

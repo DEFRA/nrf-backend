@@ -1,5 +1,5 @@
 import { patchSchema } from './patch-schema.js'
-import { levyCalculationHistory } from '../../../test-utils/fixtures/quotePayloads.js'
+import { legacyEdpsPayload } from '../../../test-utils/fixtures/quotePayloads.js'
 
 const validImpactMeasurement = {
   amount: 1.5,
@@ -10,21 +10,9 @@ const validImpactMeasurement = {
 const validEdp = {
   edpId: 1,
   edpName: 'Norfolk Fens east',
-  edpStartDate: '2026-01-01',
   impact: {
     nitrogenTotal: validImpactMeasurement,
     phosphorusTotal: validImpactMeasurement
-  },
-  levyGbp: {
-    amountExcludingVat: 10.0,
-    amountInflationAdjusted: 10.0,
-    baseAmount: 10.0,
-    modelVersion: 1,
-    calculationDate: '2026-09-14T10:30:15Z',
-    originalBaseAmount: 10.0,
-    baseChargePerUnit: 1.0,
-    originalBaseChargePerUnit: 1.0,
-    units: 10
   }
 }
 
@@ -37,6 +25,47 @@ describe('patchSchema', () => {
   it('accepts a valid payload', () => {
     const { error } = validate(validPayload)
     expect(error).toBeUndefined()
+  })
+
+  it('accepts a callback that still sends the levy and the EDP start date', () => {
+    expect(validate(legacyEdpsPayload).error).toBeUndefined()
+  })
+
+  describe('impactRequestedAt', () => {
+    it('accepts an ISO date-time and converts it to a Date', () => {
+      const { error, value } = validate({
+        ...validPayload,
+        impactRequestedAt: '2026-12-18T10:30:15.123Z'
+      })
+      expect(error).toBeUndefined()
+      expect(value.impactRequestedAt).toEqual(
+        new Date('2026-12-18T10:30:15.123Z')
+      )
+    })
+
+    it('is optional', () => {
+      expect(validate(validPayload).error).toBeUndefined()
+    })
+
+    it('rejects a value that is not a date', () => {
+      expect(
+        validate({ ...validPayload, impactRequestedAt: 'yesterday' }).error
+      ).toBeDefined()
+    })
+  })
+
+  describe('fullOutput', () => {
+    it('accepts any object', () => {
+      const { error } = validate({
+        edps: [{ ...validEdp, fullOutput: { anything: { nested: [1] } } }]
+      })
+      expect(error).toBeUndefined()
+    })
+
+    it('rejects a value that is not an object', () => {
+      const { error } = validate({ edps: [{ ...validEdp, fullOutput: 'x' }] })
+      expect(error).toBeDefined()
+    })
   })
 
   describe('edps', () => {
@@ -68,20 +97,6 @@ describe('patchSchema', () => {
     it('is required', () => {
       const { edpName: _, ...rest } = validEdp
       const { error } = validate({ edps: [rest] })
-      expect(error).toBeDefined()
-    })
-  })
-
-  describe('edpStartDate', () => {
-    it('is required', () => {
-      const { edpStartDate: _, ...rest } = validEdp
-      expect(validate({ edps: [rest] }).error).toBeDefined()
-    })
-
-    it('must be a plain date', () => {
-      const { error } = validate({
-        edps: [{ ...validEdp, edpStartDate: '2026-01-01T00:00:00Z' }]
-      })
       expect(error).toBeDefined()
     })
   })
@@ -242,120 +257,9 @@ describe('patchSchema', () => {
     })
   })
 
-  describe('levyGbp', () => {
-    it('is required', () => {
-      const { levyGbp: _, ...rest } = validEdp
-      const { error } = validate({ edps: [rest] })
-      expect(error).toBeDefined()
-    })
-
-    it.each([
-      'amountExcludingVat',
-      'amountInflationAdjusted',
-      'baseAmount',
-      'modelVersion'
-    ])('requires %s', (field) => {
-      const { [field]: _, ...rest } = validEdp.levyGbp
-      const { error } = validate({
-        edps: [{ ...validEdp, levyGbp: rest }]
-      })
-      expect(error).toBeDefined()
-    })
-
-    it('accepts decimal values to 2 places', () => {
-      const { error } = validate({
-        edps: [
-          {
-            ...validEdp,
-            levyGbp: { ...validEdp.levyGbp, amountExcludingVat: 10.55 }
-          }
-        ]
-      })
-      expect(error).toBeUndefined()
-    })
-
-    it('rejects negative values', () => {
-      const { error } = validate({
-        edps: [
-          {
-            ...validEdp,
-            levyGbp: { ...validEdp.levyGbp, amountExcludingVat: -1 }
-          }
-        ]
-      })
-      expect(error).toBeDefined()
-    })
-
-    it.each([1.5, 0, -1])('rejects a modelVersion of %s', (modelVersion) => {
-      const { error } = validate({
-        edps: [{ ...validEdp, levyGbp: { ...validEdp.levyGbp, modelVersion } }]
-      })
-      expect(error).toBeDefined()
-    })
-  })
-
-  describe('levyGbp calculation history fields', () => {
-    const validateWith = (fields) =>
-      validate({
-        edps: [{ ...validEdp, levyGbp: { ...validEdp.levyGbp, ...fields } }]
-      })
-
-    it('accepts every field', () => {
-      expect(validateWith(levyCalculationHistory).error).toBeUndefined()
-    })
-
-    it('accepts fields the backend no longer records', () => {
-      const { error } = validateWith({
-        ...levyCalculationHistory,
-        edpStartYearIndexFactor: 1.0512
-      })
-
-      expect(error).toBeUndefined()
-    })
-
-    it.each([
-      'calculationDate',
-      'originalBaseAmount',
-      'baseChargePerUnit',
-      'originalBaseChargePerUnit',
-      'units'
-    ])('requires %s', (field) => {
-      const { [field]: _, ...rest } = validEdp.levyGbp
-      const { error } = validate({
-        edps: [{ ...validEdp, levyGbp: rest }]
-      })
-
-      expect(error).toBeDefined()
-    })
-
-    it.each([
-      ['calculationDate', 'yesterday'],
-      ['baseChargePerUnit', 0],
-      ['units', 0],
-      ['units', 2147483648],
-      ['originalBaseAmount', -1],
-      ['originalBaseChargePerUnit', 0]
-    ])('rejects %s of %s', (field, value) => {
-      expect(
-        validateWith({ ...levyCalculationHistory, [field]: value }).error
-      ).toBeDefined()
-    })
-  })
-
   describe('edp field limits', () => {
     const validateEdp = (fields) =>
       validate({ edps: [{ ...validEdp, ...fields }] })
-
-    it.each(['2026-99-99', '2026-02-30', '2026-13-01', '26-01-01'])(
-      'rejects an edpStartDate of %s',
-      (edpStartDate) => {
-        expect(validateEdp({ edpStartDate }).error).toBeDefined()
-      }
-    )
-
-    it('accepts a leap day', () => {
-      expect(validateEdp({ edpStartDate: '2028-02-29' }).error).toBeUndefined()
-    })
 
     it('rejects an edpName over 255 characters', () => {
       expect(validateEdp({ edpName: 'a'.repeat(256) }).error).toBeDefined()

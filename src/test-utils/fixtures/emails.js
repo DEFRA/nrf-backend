@@ -1,7 +1,8 @@
 import {
   commitmentLevy,
   commitmentUser,
-  validEdpsPayload,
+  quoteLevy,
+  testEdp,
   validQuotePayload
 } from './quotePayloads.js'
 
@@ -40,7 +41,13 @@ export const edpWithLevy = ({ edpName, ...levyGbp }) => ({
 export const validQuoteEmailInput = {
   nrfQuoteReference: NRL_REFERENCE,
   nrfServiceUrl: SERVICE_URL,
-  edps: validEdpsPayload.edps,
+  edps: [
+    edpWithLevy({
+      edpName: quoteLevy.edpName,
+      baseAmount: quoteLevy.provisionalAmount,
+      amountInflationAdjusted: quoteLevy.inflationAdjustedAmount
+    })
+  ],
   housingUnits: 10,
   planningType: 'full-planning-permission',
   requestToUseLink: `${SERVICE_URL}/request-to-use/enter-nrl-reference?nrlReference=${NRL_REFERENCE}`
@@ -76,11 +83,11 @@ You told us the relevant development\u00A0is planned to have:
 
 Your relevant development is planned in Norfolk Fens east.
 
-### Provisional nature restoration levy amount: £1,000 (plus VAT)
+### Provisional nature restoration levy amount: £26,750 (plus VAT)
 
 The amount is calculated from the charging schedule in the relevant EDP.
 
-### Inflation-adjusted nature restoration levy amount: £1,122 (plus VAT)
+### Inflation-adjusted nature restoration levy amount: £27,500 (plus VAT)
 
 This shows the indicative levy amount for the year the quote was issued. The amount includes annual inflation in line with the Royal Institute of Chartered Surveyors (RICS) Community Infrastructure Levy (CIL) Index, published on 1 November and applied on 1 January for the following calendar year. This quote is indicative and subject to annual inflation. It shows the amount you may need to pay if you request to use the nature restoration levy.
 
@@ -156,8 +163,8 @@ export const commitmentCertificateEmailQuoteRow = {
   user_id: 'a3c1e2f4-5b6d-4e7f-8a9b-0c1d2e3f4a5b',
   user_defra_id: commitmentUser.defraId,
   user_email: commitmentUser.email,
-  edp_id: validEdpsPayload.edps[0].edpId,
-  edp_name: validEdpsPayload.edps[0].edpName
+  edp_id: testEdp.edpId,
+  edp_name: testEdp.edpName
 }
 
 /**
@@ -184,7 +191,7 @@ export const validCommitmentCertificateEmailInput = {
   nrfQuoteReference: NRL_REFERENCE,
   startPageUrl: START_PAGE_URL,
   certificateUrl: `${SERVICE_URL}${COMMITMENT_CERTIFICATE_PAGE_PATH}/${NRL_REFERENCE}`,
-  edpNames: validEdpsPayload.edps.map(({ edpName }) => edpName),
+  edpNames: [testEdp.edpName],
   housingUnits: commitmentLevy.units,
   levyAmount: commitmentLevy.provisionalAmount,
   levyAmountInflationAdjusted: commitmentLevy.inflationAdjustedAmount

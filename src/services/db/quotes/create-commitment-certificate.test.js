@@ -1,9 +1,9 @@
 import {
   dbCreateCommitmentCertificate,
   COMMITMENT_CERTIFICATE_CREATED,
-  COMMITMENT_CERTIFICATE_UNAVAILABLE,
-  COMMITMENT_CERTIFICATE_NO_RESULTS
+  COMMITMENT_CERTIFICATE_UNAVAILABLE
 } from './create-commitment-certificate.js'
+import { boundaryGeojson } from '../../../test-utils/fixtures/boundaryGeojson.js'
 import {
   commitmentLevy,
   commitmentOrganisation,
@@ -18,19 +18,16 @@ describe('dbCreateCommitmentCertificate', () => {
   const reference = 'NRL-000001'
   const userLock = 'pg_advisory_xact_lock'
 
-  const setup = ({
-    stampRows,
-    insertedRows,
-    usersByEmail = [],
-    usersByDefraId = []
-  }) => {
+  const impactRequestedAt = new Date('2026-12-18T10:30:15.123Z')
+
+  const setup = ({ stampRows, usersByEmail = [], usersByDefraId = [] }) => {
     const client = {
       query: vi.fn().mockImplementation(async (sql) => {
         if (sql.includes('SET commitment_certificate_created_at')) {
           return { rows: stampRows }
         }
-        if (sql.includes('INSERT INTO quote_edp_results')) {
-          return { rowCount: insertedRows }
+        if (sql.includes('SET impact_requested_at')) {
+          return { rows: [{ impact_requested_at: impactRequestedAt }] }
         }
         if (sql.includes('FROM users WHERE defra_id')) {
           return { rows: usersByDefraId }
@@ -62,7 +59,7 @@ describe('dbCreateCommitmentCertificate', () => {
     })
 
   it('only stamps a quote that has no commitment certificate time yet', async () => {
-    const { client, db } = setup({ stampRows: [{ id: 7 }], insertedRows: 1 })
+    const { client, db } = setup({ stampRows: [{ id: 7 }] })
 
     await commit(db)
 
@@ -81,7 +78,7 @@ describe('dbCreateCommitmentCertificate', () => {
   })
 
   it('locks the Defra ID user before it stamps the quote', async () => {
-    const { client, db } = setup({ stampRows: [{ id: 7 }], insertedRows: 1 })
+    const { client, db } = setup({ stampRows: [{ id: 7 }] })
 
     await commit(db)
 
@@ -93,16 +90,19 @@ describe('dbCreateCommitmentCertificate', () => {
   })
 
   it('stamps the quote, adds the history row and saves the answers and user in one committed transaction', async () => {
-    const { client, db } = setup({ stampRows: [{ id: 7 }], insertedRows: 1 })
+    const { client, db } = setup({ stampRows: [{ id: 7 }] })
 
     const result = await commit(db)
 
-    expect(result).toBe(COMMITMENT_CERTIFICATE_CREATED)
+    expect(result).toEqual({
+      outcome: COMMITMENT_CERTIFICATE_CREATED,
+      impactRequestedAt: undefined
+    })
     expect(statements(client)).toEqual([
       'BEGIN',
       expect.stringContaining(userLock),
       expect.stringContaining('SET commitment_certificate_created_at'),
-      expect.stringContaining('INSERT INTO quote_edp_results'),
+      expect.stringContaining('INSERT INTO quote_levy_history'),
       expect.stringContaining('FROM users WHERE defra_id'),
       expect.stringContaining('FROM users WHERE email'),
       expect.stringContaining('INSERT INTO users'),
@@ -114,7 +114,7 @@ describe('dbCreateCommitmentCertificate', () => {
   })
 
   it('sets the saved user on the stamped quote', async () => {
-    const { client, db } = setup({ stampRows: [{ id: 7 }], insertedRows: 1 })
+    const { client, db } = setup({ stampRows: [{ id: 7 }] })
 
     await commit(db)
 
@@ -123,7 +123,7 @@ describe('dbCreateCommitmentCertificate', () => {
   })
 
   it('saves the organisation and the relationship when the user has one', async () => {
-    const { client, db } = setup({ stampRows: [{ id: 7 }], insertedRows: 1 })
+    const { client, db } = setup({ stampRows: [{ id: 7 }] })
     const organisation = commitmentOrganisation
 
     await commit(db, { organisation })
@@ -141,42 +141,99 @@ describe('dbCreateCommitmentCertificate', () => {
   })
 
   it('saves no organisation for an individual', async () => {
-    const { client, db } = setup({ stampRows: [{ id: 7 }], insertedRows: 1 })
+    const { client, db } = setup({ stampRows: [{ id: 7 }] })
 
     await commit(db)
 
     expect(statements(client).join(' ')).not.toContain('organisations')
   })
 
-  it('rolls back and writes no history when no quote was stamped', async () => {
-    const { client, db } = setup({ stampRows: [], insertedRows: 1 })
+  it('writes nothing when no quote was stamped', async () => {
+    const { client, db } = setup({ stampRows: [] })
 
     const result = await commit(db)
 
-    expect(result).toBe(COMMITMENT_CERTIFICATE_UNAVAILABLE)
+    expect(result).toEqual({ outcome: COMMITMENT_CERTIFICATE_UNAVAILABLE })
     expect(statements(client)).toEqual([
       'BEGIN',
       expect.stringContaining(userLock),
       expect.stringContaining('UPDATE quotes'),
-      'ROLLBACK'
+      'COMMIT'
     ])
   })
 
-  it('rolls back the stamp and saves no answers or user when the quote has no results to copy', async () => {
-    const { client, db } = setup({ stampRows: [{ id: 7 }], insertedRows: 0 })
+  it('saves the relayed levy as a request to use row', async () => {
+    const { client, db } = setup({ stampRows: [{ id: 7 }] })
 
-    const result = await commit(db)
+    await commit(db)
 
-    expect(result).toBe(COMMITMENT_CERTIFICATE_NO_RESULTS)
-    expect(statements(client).at(-1)).toBe('ROLLBACK')
-    expect(statements(client).join(' ')).not.toContain('developer_full_name')
-    expect(statements(client).join(' ')).not.toContain('users')
+    const [, params] = client.query.mock.calls.find(([sql]) =>
+      sql.includes('INSERT INTO quote_levy_history')
+    )
+    expect(params.slice(0, 4)).toEqual([
+      7,
+      'request_to_use',
+      commitmentLevy.edpId,
+      commitmentLevy.edpName
+    ])
+  })
+
+  it('requests no impact assessment when the boundary and units are unchanged', async () => {
+    const { client, db } = setup({ stampRows: [{ id: 7 }] })
+
+    await commit(db)
+
+    expect(statements(client).join(' ')).not.toContain('impact_requested_at')
+    expect(statements(client).join(' ')).not.toContain('boundary_geodata')
+  })
+
+  it('records an impact assessment request, after the answers, and leaves the boundary when only the units changed', async () => {
+    const { client, db } = setup({ stampRows: [{ id: 7 }] })
+
+    const result = await commit(db, { reassessImpact: {} })
+
+    expect(result).toEqual({
+      outcome: COMMITMENT_CERTIFICATE_CREATED,
+      impactRequestedAt
+    })
+    expect(statements(client).slice(-3)).toEqual([
+      expect.stringContaining('SET developer_full_name'),
+      expect.stringContaining('SET impact_requested_at'),
+      'COMMIT'
+    ])
+    expect(statements(client).join(' ')).not.toContain('boundary_geodata')
+  })
+
+  it('saves the new boundary before recording the impact assessment request when the boundary changed', async () => {
+    const { client, db } = setup({ stampRows: [{ id: 7 }] })
+    const boundary = {
+      boundaryEntryType: 'upload',
+      boundaryFilename: 'site.geojson',
+      boundaryGeojson
+    }
+
+    await commit(db, { reassessImpact: { boundary } })
+
+    expect(statements(client).slice(-3)).toEqual([
+      expect.stringContaining('SET boundary_entry_type'),
+      expect.stringContaining('SET impact_requested_at'),
+      'COMMIT'
+    ])
+    const [, params] = client.query.mock.calls.find(([sql]) =>
+      sql.includes('SET boundary_entry_type')
+    )
+    expect(params).toEqual([
+      7,
+      'upload',
+      JSON.stringify(boundaryGeojson.boundaryGeometryOriginal),
+      expect.any(Number),
+      'site.geojson'
+    ])
   })
 
   it('rolls back everything when the new email of a known Defra ID user belongs to a different Defra ID', async () => {
     const { client, db } = setup({
       stampRows: [{ id: 7 }],
-      insertedRows: 1,
       usersByDefraId: [
         {
           id: savedUserId,
@@ -207,7 +264,7 @@ describe('dbCreateCommitmentCertificate', () => {
   })
 
   it('rolls back and rethrows when a statement fails', async () => {
-    const { client, db } = setup({ stampRows: [{ id: 7 }], insertedRows: 1 })
+    const { client, db } = setup({ stampRows: [{ id: 7 }] })
     client.query.mockImplementation(async (sql) => {
       if (sql.includes('UPDATE quotes')) {
         throw new Error('database is down')
@@ -220,8 +277,9 @@ describe('dbCreateCommitmentCertificate', () => {
     expect(statements(client).at(-1)).toBe('ROLLBACK')
     expect(client.release).toHaveBeenCalled()
   })
+
   it('rolls back the stamp, the history row and the user when saving the answers fails', async () => {
-    const { client, db } = setup({ stampRows: [{ id: 7 }], insertedRows: 1 })
+    const { client, db } = setup({ stampRows: [{ id: 7 }] })
     const runQuery = client.query.getMockImplementation()
     client.query.mockImplementation(async (sql) => {
       if (sql.includes('SET developer_full_name')) {
@@ -236,7 +294,7 @@ describe('dbCreateCommitmentCertificate', () => {
       'BEGIN',
       expect.stringContaining(userLock),
       expect.stringContaining('SET commitment_certificate_created_at'),
-      expect.stringContaining('INSERT INTO quote_edp_results'),
+      expect.stringContaining('INSERT INTO quote_levy_history'),
       expect.stringContaining('FROM users WHERE defra_id'),
       expect.stringContaining('FROM users WHERE email'),
       expect.stringContaining('INSERT INTO users'),

@@ -18,6 +18,8 @@ import {
   getEmailNotificationRowsForReference,
   tokenFromLastEmail
 } from '../../test-utils/quote-request-helpers.js'
+import { levyEndpointHandler } from '../../test-utils/levy-endpoint.js'
+import { setupMswServer } from '../../test-utils/setup-msw-server.js'
 
 vi.mock('../../services/send-email/notify-client.js')
 vi.mock('../../services/sns/publish-event.js')
@@ -28,6 +30,8 @@ const RETRIEVE_EMAIL_TYPE = 'retrieve_quote_link'
 const MATCHED_NOT_COMMITTED = { matched: true, committed: false }
 
 describe('Email quote link endpoint', () => {
+  setupMswServer(levyEndpointHandler())
+
   const getServer = setupTestServer()
   let notifySendEmail
 
@@ -37,6 +41,8 @@ describe('Email quote link endpoint', () => {
 
   const createQuoteReference = async () => {
     const postResponse = await createQuote(getServer())
+    // Creating the quote sends the quote results email
+    notifySendEmail.mockClear()
     return JSON.parse(postResponse.payload).reference
   }
 
@@ -145,7 +151,9 @@ describe('Email quote link endpoint', () => {
         server: getServer(),
         reference
       })
-      expect(notifications).toEqual([
+      expect(
+        notifications.filter((n) => n.email_type === RETRIEVE_EMAIL_TYPE)
+      ).toEqual([
         expect.objectContaining({
           email_type: RETRIEVE_EMAIL_TYPE,
           notification_id: null

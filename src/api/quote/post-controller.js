@@ -1,10 +1,41 @@
 import { audit } from '@defra/cdp-auditing'
 import { auditEvents } from '../../common/constants/audit-events.js'
 import { statusCodes } from '../../common/constants/status-codes.js'
-import { dbCreateQuote } from '../../services/db/quotes/create-quote.js'
+import { dbCreatePricedQuote } from '../../services/db/quotes/create-priced-quote.js'
+import { recalculateLevy } from '../../services/impact-assessor/impact-assessor.js'
 import { quoteSchema } from './validation/post-schema.js'
 import { publishQuoteMessage } from './helpers/publish-quote-message.js'
+import { sendQuoteResultsEmail } from './helpers/send-quote-results-email.js'
 import { getTraceId } from '@defra/hapi-tracing'
+
+/**
+ * Records the quote's creation, and its creator's when new, in the audit trail.
+ * @param {object} params
+ * @param {{ email: string, disableAnalyticsAudit?: boolean }} params.quoteData
+ * @param {Awaited<ReturnType<typeof dbCreatePricedQuote>>} params.quote
+ */
+const auditQuoteCreated = ({ quoteData, quote }) => {
+  if (quoteData.disableAnalyticsAudit) {
+    return
+  }
+  if (quote.userCreated) {
+    audit({
+      event: {
+        category: auditEvents.user.category,
+        action: auditEvents.user.createUser
+      },
+      context: { user: { id: quote.userId, email: quoteData.email } }
+    })
+  }
+  audit({
+    event: {
+      category: auditEvents.quote.category,
+      action: auditEvents.quote.createQuote,
+      actor: { type: 'user', id: quote.userId }
+    },
+    context: { quote }
+  })
+}
 
 /**
  * @openapi
@@ -13,6 +44,12 @@ import { getTraceId } from '@defra/hapi-tracing'
  *     tags:
  *       - Quote
  *     summary: Create a quote and send confirmation email
+ *     description: >
+ *       Prices the levy through the impact assessor's levy endpoint, saves the
+ *       quote with that levy, sends the quote results email, then requests the
+ *       impact assessment. A failure to request the impact assessment is
+ *       logged and does not fail the request. The boundary must fall in
+ *       exactly one EDP.
  *     requestBody:
  *       required: true
  *       content:
@@ -61,6 +98,8 @@ import { getTraceId } from '@defra/hapi-tracing'
  *                   example: NRL-000001
  *       400:
  *         description: Validation error
+ *       502:
+ *         description: The levy could not be priced; no quote is saved
  */
 export const postController = {
   options: {
@@ -73,42 +112,30 @@ export const postController = {
     }
   },
   async handler(request, h) {
-    const { email } = request.payload
-    const quote = await dbCreateQuote({
-      db: request.pg,
-      quoteData: request.payload
+    const quoteData = request.payload
+    const levy = await recalculateLevy({
+      edpId: quoteData.boundaryGeojson.intersectingEdps[0].edpId,
+      units: quoteData.housingUnits,
+      requestDate: new Date()
     })
+    const quote = await dbCreatePricedQuote({ db: request.pg, quoteData, levy })
 
-    if (!request.payload.disableAnalyticsAudit) {
-      if (quote.userCreated) {
-        audit({
-          event: {
-            category: auditEvents.user.category,
-            action: auditEvents.user.createUser
-          },
-          context: { user: { id: quote.userId, email } }
-        })
-      }
-
-      audit({
-        event: {
-          category: auditEvents.quote.category,
-          action: auditEvents.quote.createQuote,
-          actor: { type: 'user', id: quote.userId }
+    auditQuoteCreated({ quoteData, quote })
+    await sendQuoteResultsEmail({ db: request.pg, quote, quoteData, levy })
+    try {
+      await publishQuoteMessage({
+        quoteData: {
+          ...quoteData,
+          reference: quote.reference,
+          impactRequestedAt: quote.impactRequestedAt
         },
-        context: { quote }
+        logger: request.logger,
+        traceId: getTraceId()
       })
+    } catch {
+      // Already logged. The quote, its levy and its email are saved, so a
+      // failure to request the impact assessment does not fail the request.
     }
-
-    const traceId = getTraceId()
-    await publishQuoteMessage({
-      quoteData: {
-        ...request.payload,
-        reference: quote.reference
-      },
-      logger: request.logger,
-      traceId
-    })
     return h
       .response({ reference: quote.reference })
       .header('Location', `/quotes/${quote.reference}`)

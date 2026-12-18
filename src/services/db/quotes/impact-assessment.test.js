@@ -1,0 +1,79 @@
+import {
+  dbApplyImpactAssessment,
+  dbRecordImpactRequest
+} from './impact-assessment.js'
+import { validEdpsPayload } from '../../../test-utils/fixtures/quotePayloads.js'
+
+const requestedAt = new Date('2026-12-18T11:55:00.123Z')
+
+describe('dbRecordImpactRequest', () => {
+  it('should set the request time to the millisecond and return it', async () => {
+    const db = {
+      query: vi
+        .fn()
+        .mockResolvedValue({ rows: [{ impact_requested_at: requestedAt }] })
+    }
+
+    expect(await dbRecordImpactRequest({ db, quoteId: 7 })).toBe(requestedAt)
+    const [sql, params] = db.query.mock.calls[0]
+    expect(sql).toContain("date_trunc('milliseconds', now())")
+    expect(params).toEqual([7])
+  })
+})
+
+describe('dbApplyImpactAssessment', () => {
+  /**
+   * @param {boolean | null} stale what the staleness check returns
+   * @returns {{ query: import('vitest').Mock }}
+   */
+  const dbReturningStale = (stale) => ({
+    query: vi
+      .fn()
+      .mockResolvedValueOnce({ rows: [{ stale }] })
+      .mockResolvedValue({ rowCount: 1 })
+  })
+
+  it('should change nothing when a later request has overtaken the callback', async () => {
+    const db = dbReturningStale(true)
+
+    const applied = await dbApplyImpactAssessment({
+      db,
+      quoteId: 7,
+      edps: validEdpsPayload.edps,
+      impactRequestedAt: requestedAt
+    })
+
+    expect(applied).toBe(false)
+    expect(db.query).toHaveBeenCalledTimes(1)
+  })
+
+  it('should replace the impact and record the request it answers', async () => {
+    const db = dbReturningStale(false)
+
+    const applied = await dbApplyImpactAssessment({
+      db,
+      quoteId: 7,
+      edps: validEdpsPayload.edps,
+      impactRequestedAt: requestedAt
+    })
+
+    expect(applied).toBe(true)
+    const [sql, params] = db.query.mock.calls.at(-1)
+    expect(sql).toContain('impact_assessed_request_at')
+    expect(params).toEqual([7, requestedAt])
+  })
+
+  it('should apply a callback with no echoed time as answering the latest request', async () => {
+    const db = dbReturningStale(null)
+
+    const applied = await dbApplyImpactAssessment({
+      db,
+      quoteId: 7,
+      edps: validEdpsPayload.edps
+    })
+
+    expect(applied).toBe(true)
+    expect(db.query.mock.calls[0][1]).toEqual([7, null])
+    expect(db.query.mock.calls.at(-1)[1]).toEqual([7, null])
+  })
+})

@@ -25,7 +25,7 @@ export const dbGetCapacityHeld = async ({ db, edpId }) => {
              AND original.id <> q.id
              AND EXISTS (SELECT 1 FROM quote_edp_results r WHERE r.quote_id = original.id AND r.edp_id = $1)
       WHERE q.commitment_certificate_created_at IS NOT NULL
-        AND EXISTS (SELECT 1 FROM quote_edp_results r WHERE r.quote_id = q.id AND r.edp_id = $1)`,
+        AND EXISTS (SELECT 1 FROM quote_levy_history r WHERE r.quote_id = q.id AND r.edp_id = $1)`,
     [edpId]
   )
   return rows[0].capacity_held

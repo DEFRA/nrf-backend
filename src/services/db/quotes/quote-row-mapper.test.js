@@ -142,8 +142,7 @@ describe('mapQuoteRows', () => {
         levy_original_base_amount: '26750.00',
         levy_base_charge_per_unit: '2675.00',
         levy_original_base_charge_per_unit: '2675.00',
-        levy_units: 10,
-        edp_start_date: '2026-01-01'
+        levy_units: 10
       }
     ]
 
@@ -182,7 +181,6 @@ describe('mapQuoteRows', () => {
         {
           edpId: 'EDP-001',
           edpName: 'Test EDP',
-          edpStartDate: '2026-01-01',
           impact: { score: 1 },
           catchments: null,
           levyGbp: {
@@ -427,7 +425,6 @@ describe('mapQuoteRows levy calculation history', () => {
         levy_calculated_at: new Date('2026-11-17T11:59:00Z'),
         levy_base_charge_per_unit: '2675.00',
         levy_units: 10,
-        edp_start_date: '2026-01-01',
         levy_history: [earlier]
       }
     ])

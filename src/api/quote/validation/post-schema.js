@@ -1,31 +1,24 @@
 import joi from 'joi'
 import {
   boundaryEntryTypeSchema,
+  boundaryGeojsonSchema,
   emailSchema,
+  maxBoundaryFilenameLength,
   planningTypeSchema
 } from '@defra/nrf-library'
 
-import { validateSafeFilename } from '../../../common/helpers/safe-filename.js'
+import { safeBoundaryFilename } from './safe-boundary-filename.js'
 
 const MAX_RESIDENTIAL_UNITS = 999999
-const MAX_BOUNDARY_FILENAME_LENGTH = 255
-
-// Re-run the shared safe-filename rule as a joi custom validator so that
-// POST /quotes enforces *exactly* the same allowlist as the upload path.
-// This closes the gap where a client could POST directly to this endpoint
-// with a hostile filename that never went through zip/upload validation.
-const safeBoundaryFilename = (value, helpers) => {
-  const result = validateSafeFilename(value)
-  if (!result.ok) {
-    return helpers.error('any.invalid')
-  }
-  return result.filename
-}
 
 export const quoteSchema = joi.object({
   planningType: planningTypeSchema,
   boundaryEntryType: boundaryEntryTypeSchema,
-  boundaryGeojson: joi.object().required(),
+  // The boundary check result. The levy is priced for one EDP, and the
+  // impact assessor assesses a boundary in one EDP only.
+  boundaryGeojson: boundaryGeojsonSchema.fork('intersectingEdps', (edps) =>
+    edps.length(1)
+  ),
   // Required for 'upload' entries (the inner .shp for zips, or the uploaded
   // filename for standalone geojson/kml); absent or null for 'draw' entries.
   // Every character is re-validated against the shared safe-filename allowlist
@@ -34,7 +27,7 @@ export const quoteSchema = joi.object({
   boundaryFilename: joi
     .string()
     .trim()
-    .max(MAX_BOUNDARY_FILENAME_LENGTH)
+    .max(maxBoundaryFilenameLength)
     .custom(safeBoundaryFilename, 'safe boundary filename')
     .when('boundaryEntryType', {
       is: 'upload',
