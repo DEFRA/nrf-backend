@@ -1,11 +1,15 @@
+import Boom from '@hapi/boom'
+import Joi from 'joi'
 import {
   BOUNDARY_ERRORS,
   boundaryCheckResponseSchema,
   buildServiceHeaders,
+  positiveIntegerSchema,
   serviceBaseUrl
 } from '@defra/nrf-library'
 
 import { config } from '../../config.js'
+import { statusCodes } from '../../common/constants/status-codes.js'
 import { createLogger } from '../../common/helpers/logging/logger.js'
 
 const logger = createLogger()
@@ -28,7 +32,7 @@ const COMPARE_BOUNDARIES_PATH = '/compare-boundaries'
  * @typedef {object} BoundaryCheck
  * @property {GeoJson} boundaryGeometryOriginal
  * @property {GeoJson} boundaryGeometryWgs84
- * @property {Array<{ label: string, overlapAreaHa: number, catchments?: Array<{ label: string, catchmentOverlapPercentage: number }> }>} intersectingEdps
+ * @property {Array<{ label: string, edpId: number, overlapAreaHa: number, catchments?: Array<{ label: string, catchmentOverlapPercentage: number }> }>} intersectingEdps
  * @property {string[]} intersectingExcludedAreas
  * @property {{ area: { hectares: number, acres: number }, perimeter: { kilometres: number, miles: number }, centre: number[], bounds: Record<'topLeft' | 'topRight' | 'bottomRight' | 'bottomLeft', number[]> }} boundaryMetadata
  */
@@ -240,6 +244,51 @@ export async function compareBoundaries({ boundaryOriginal, boundaryNew }) {
     logger.error(error, `Error calling impact assessor - url: ${url}`)
     return { error: BOUNDARY_ERRORS.SERVICE.IMPACT_ASSESSOR_UNREACHABLE }
   }
+}
+
+const edpResponseSchema = Joi.object({
+  capacity: positiveIntegerSchema.required()
+}).unknown()
+
+/**
+ * @param {string} url
+ * @returns {Promise<Response>}
+ * @throws {import('@hapi/boom').Boom} 502 when the impact assessor cannot be reached
+ */
+async function fetchEdp(url) {
+  try {
+    return await fetch(url, { headers: impactAssessorHeaders() })
+  } catch (error) {
+    logger.error(error, `Error calling impact assessor - url: ${url}`)
+    throw Boom.badGateway(`Impact assessor unreachable - url: ${url}`)
+  }
+}
+
+/**
+ * The housing units an EDP can commit to.
+ * @param {{ edpId: number }} params
+ * @returns {Promise<number>}
+ * @throws {import('@hapi/boom').Boom} 404 when the impact assessor has no such EDP, 502 when it fails, cannot be reached or returns no valid capacity
+ */
+export async function getEdpCapacity({ edpId }) {
+  const url = `${getImpactAssessorUrl()}/edps/${edpId}`
+  const response = await fetchEdp(url)
+  if (response.status === statusCodes.notFound) {
+    throw Boom.notFound(`No EDP with id ${edpId}`)
+  }
+  if (!response.ok) {
+    const lookupError = Boom.badGateway(
+      `EDP lookup failed - url: ${url}, statusCode: ${response.status}`
+    )
+    logger.error(lookupError, lookupError.message)
+    throw lookupError
+  }
+  const { error, value } = edpResponseSchema.validate(await response.json())
+  if (error) {
+    logger.error(error, `EDP lookup returned no valid capacity - url: ${url}`)
+    throw Boom.badGateway(`EDP lookup returned no valid capacity - url: ${url}`)
+  }
+  return value.capacity
 }
 
 function isBoundaryCheckResponse(value) {

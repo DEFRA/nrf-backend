@@ -5,7 +5,8 @@ import { setupTestServer } from '../../test-utils/setup-test-server.js'
 import {
   validEdpsPayload,
   levyCalculationHistory,
-  underMinimumLevyEdpsPayload
+  underMinimumLevyEdpsPayload,
+  unknownReference
 } from '../../test-utils/fixtures/quotePayloads.js'
 import {
   createQuote,
@@ -203,7 +204,7 @@ describe('Patch quote endpoint', () => {
   it('should return 404 when the quote reference does not exist', async () => {
     const response = await sendPatchRequest({
       server: getServer(),
-      reference: 'NRL-999999',
+      reference: unknownReference,
       payload: validEdpsPayload
     })
 
