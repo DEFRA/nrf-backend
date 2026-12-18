@@ -1,4 +1,9 @@
 import { INVALID_EMAIL } from '../../test-utils/fixtures/emails.js'
+import {
+  INVALID_IDS,
+  ONLY_ANGLE_BRACKETS,
+  UNEXPECTED_FIELD
+} from '../../test-utils/fixtures/invalid-inputs.js'
 import { setupTestServer } from '../../test-utils/setup-test-server.js'
 import {
   sendAddRequest,
@@ -77,8 +82,11 @@ describe('Internal staff access endpoints', () => {
       ['an unknown access type', { accessType: 'admin' }],
       ['no access type', { accessType: undefined }],
       ['no adding admin email', { createdByEmail: undefined }],
-      ['an adding admin name of only angle brackets', { createdByName: '<>' }],
-      ['an unexpected field', { extra: 'x' }],
+      [
+        'an adding admin name of only angle brackets',
+        { createdByName: ONLY_ANGLE_BRACKETS }
+      ],
+      ['an unexpected field', UNEXPECTED_FIELD],
       [
         'an email over 254 characters',
         { email: `${'a'.repeat(250)}@defra.gov.uk` }
@@ -170,9 +178,9 @@ describe('Internal staff access endpoints', () => {
 
     it.each([
       ['no email', { email: undefined }],
-      ['an invalid email', { email: 'not-an-email' }],
+      ['an invalid email', { email: INVALID_EMAIL }],
       ['an unknown access type', { accessType: 'admin' }],
-      ['an unexpected field', { extra: 'x' }]
+      ['an unexpected field', UNEXPECTED_FIELD]
     ])('rejects %s', async (_title, overrides) => {
       const { response } = await check({
         accessType: COMMITMENT_CERTIFICATE_ACCESS,
@@ -215,14 +223,11 @@ describe('Internal staff access endpoints', () => {
       expect(response.statusCode).toBe(404)
     })
 
-    it.each(['abc', '0', '-1', '99999999999'])(
-      'rejects the id %s',
-      async (id) => {
-        const response = await sendDeleteRequest({ server: getServer(), id })
+    it.each(INVALID_IDS)('rejects the id %s', async (id) => {
+      const response = await sendDeleteRequest({ server: getServer(), id })
 
-        expect(response.statusCode).toBe(400)
-      }
-    )
+      expect(response.statusCode).toBe(400)
+    })
   })
 
   it('rejects calls without the API key', async () => {

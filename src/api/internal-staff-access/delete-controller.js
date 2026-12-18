@@ -1,6 +1,6 @@
 import Boom from '@hapi/boom'
 import { dbDeleteInternalStaffAccess } from '../../services/db/internal-staff-access/delete-internal-staff-access.js'
-import { idParamSchema } from './validation/schemas.js'
+import { idParamSchema } from '../validation/id-param-schema.js'
 
 /**
  * @openapi

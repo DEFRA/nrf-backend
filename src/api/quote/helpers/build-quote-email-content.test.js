@@ -150,7 +150,7 @@ describe('buildQuoteEmailContent', () => {
     const { content } = buildQuoteEmailContent(validQuoteEmailInput)
 
     expect(content).toMatch(
-      /\[What do you think of this service\? \(opens in new tab\)\]\(https:\/\/\S+\) \(takes 30 seconds\)$/
+      /\[What do you think of this service\?\]\(https:\/\/\S+\) \(takes 30 seconds\)$/
     )
   })
 
