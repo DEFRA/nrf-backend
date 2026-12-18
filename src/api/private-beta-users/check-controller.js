@@ -11,8 +11,8 @@ import { checkPayloadSchema } from './validation/schemas.js'
  *     description: >
  *       The email address is matched regardless of case. It travels in the
  *       body, not the URL, so it stays out of access logs. Called on every
- *       request the frontend serves, so a removed user is refused on their
- *       next request.
+ *       page request the frontend serves, so a removed user is refused on
+ *       their next page.
  *     requestBody:
  *       required: true
  *       content:
