@@ -113,14 +113,12 @@ describe('Private beta users endpoints', () => {
 
   describe('POST /check', () => {
     it('says an invited email address has access, whatever its case', async () => {
-      const { email } = await addPrivateBetaUser({ server: getServer() })
+      const server = getServer()
+      const { email } = await addPrivateBetaUser({ server })
 
-      const exact = await sendCheckRequest({
-        server: getServer(),
-        payload: { email }
-      })
+      const exact = await sendCheckRequest({ server, payload: { email } })
       const upper = await sendCheckRequest({
-        server: getServer(),
+        server,
         payload: { email: email.toUpperCase() }
       })
 
@@ -219,11 +217,13 @@ describe('Private beta users endpoints', () => {
     })
   })
 
-  it('rejects calls without the API key', async () => {
-    const response = await getServer().injectWithoutApiKey({
-      method: 'GET',
-      url: '/private-beta-users'
-    })
+  it.each([
+    ['GET', '/private-beta-users'],
+    ['POST', '/private-beta-users'],
+    ['POST', '/private-beta-users/check'],
+    ['DELETE', '/private-beta-users/1']
+  ])('rejects %s %s without the API key', async (method, url) => {
+    const response = await getServer().injectWithoutApiKey({ method, url })
 
     expect(response.statusCode).toBe(401)
   })
