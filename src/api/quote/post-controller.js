@@ -4,6 +4,7 @@ import { statusCodes } from '../../common/constants/status-codes.js'
 import { dbCreateQuote } from '../../services/db/quotes/create-quote.js'
 import { quoteSchema } from './validation/post-schema.js'
 import { publishQuoteMessage } from './helpers/publish-quote-message.js'
+import { findQuoteLpaNames } from './helpers/find-quote-lpa-names.js'
 import { getTraceId } from '@defra/hapi-tracing'
 
 /**
@@ -13,6 +14,12 @@ import { getTraceId } from '@defra/hapi-tracing'
  *     tags:
  *       - Quote
  *     summary: Create a quote and send confirmation email
+ *     description: >
+ *       Looks up the local planning authorities (LPAs) the boundary overlaps
+ *       from the impact assessor, and saves their names with the quote. Any
+ *       LPA names in the request are rejected. When the lookup fails, times
+ *       out or finds none, the quote is saved without them; they are looked up
+ *       again when request to use is completed.
  *     requestBody:
  *       required: true
  *       content:
@@ -73,10 +80,13 @@ export const postController = {
     }
   },
   async handler(request, h) {
-    const { email } = request.payload
+    const { email, boundaryGeojson } = request.payload
+    const lpaNames = await findQuoteLpaNames({
+      boundary: boundaryGeojson.boundaryGeometryOriginal
+    })
     const quote = await dbCreateQuote({
       db: request.pg,
-      quoteData: request.payload
+      quoteData: { ...request.payload, lpaNames }
     })
 
     if (!request.payload.disableAnalyticsAudit) {

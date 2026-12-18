@@ -1,0 +1,43 @@
+<?xml version="1.1" encoding="UTF-8" standalone="no"?>
+<databaseChangeLog
+  xmlns="http://www.liquibase.org/xml/ns/dbchangelog"
+  xmlns:ext="http://www.liquibase.org/xml/ns/dbchangelog-ext"
+  xmlns:pro="http://www.liquibase.org/xml/ns/pro"
+  xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+  xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog-ext
+                      http://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-ext.xsd
+                      http://www.liquibase.org/xml/ns/pro http://www.liquibase.org/xml/ns/pro/liquibase-pro-3.9.xsd
+                      http://www.liquibase.org/xml/ns/dbchangelog http://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-3.9.xsd">
+
+  <!-- Names of the local planning authorities (LPAs) the quote's boundary
+       overlaps, distinct and sorted, as the impact assessor returns them.
+       NULL means not recorded: the lookup failed or found none, and it is
+       tried again before the Natural England operations email. An empty
+       array is never stored. -->
+  <changeSet id="48" author="engin.gem">
+    <addColumn tableName="quotes">
+      <column name="lpas" type="JSONB"/>
+    </addColumn>
+    <sql>
+      <![CDATA[
+      ALTER TABLE quotes
+        ADD CONSTRAINT ck_quotes_lpas CHECK (
+          lpas IS NULL
+          OR (
+            jsonb_typeof(lpas) = 'array'
+            AND jsonb_array_length(lpas) > 0
+            AND NOT jsonb_path_exists(lpas, 'strict $[*] ? (@.type() <> "string" || @ == "")')
+          )
+        );
+      ]]>
+    </sql>
+    <rollback>
+      <!-- Dropping the column discards every quote's saved LPA names; they can
+           be looked up again from the boundary -->
+      <dropColumn tableName="quotes">
+        <column name="lpas" type="JSONB"/>
+      </dropColumn>
+    </rollback>
+  </changeSet>
+
+</databaseChangeLog>

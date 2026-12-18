@@ -18,6 +18,7 @@ import {
   getEmailNotificationRowsForReference,
   tokenFromLastEmail
 } from '../../test-utils/quote-request-helpers.js'
+import { setupImpactAssessorMswServer } from '../../test-utils/impact-assessor-handlers.js'
 
 vi.mock('../../services/send-email/notify-client.js')
 vi.mock('../../services/sns/publish-event.js')
@@ -26,6 +27,8 @@ const OWNER_EMAIL = 'developer@housebuilder.com'
 const OTHER_EMAIL = 'someone.else@example.com'
 const RETRIEVE_EMAIL_TYPE = 'retrieve_quote_link'
 const MATCHED_NOT_COMMITTED = { matched: true, committed: false }
+
+setupImpactAssessorMswServer()
 
 describe('Email quote link endpoint', () => {
   const getServer = setupTestServer()

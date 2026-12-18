@@ -8,7 +8,7 @@ import {
   NE_OPERATIONS_CERTIFICATE_EMAIL_SUBJECT_WORDING,
   NE_OPERATIONS_CERTIFICATE_EMAIL_TYPE,
   NE_OPERATIONS_TEST_EMAIL_ADDRESS,
-  PLACEHOLDER_LPA_NAMES,
+  lpasEmailLine,
   SERVICE_URL
 } from '../../test-utils/fixtures/emails.js'
 import {
@@ -33,10 +33,14 @@ import {
   uniqueCommitmentUser,
   uniqueEmail
 } from '../../test-utils/quote-request-helpers.js'
+import { setupImpactAssessorMswServer } from '../../test-utils/impact-assessor-handlers.js'
+import { QUOTE_LPA_NAMES } from '../../test-utils/fixtures/lpas.js'
 
 vi.mock('@defra/cdp-auditing')
 vi.mock('../../services/send-email/notify-client.js')
 vi.mock('../../services/sns/publish-event.js')
+
+setupImpactAssessorMswServer()
 
 describe('Commitment certificate endpoint', () => {
   const getServer = setupTestServer()
@@ -269,7 +273,7 @@ describe('Commitment certificate endpoint', () => {
         `Developer email address: ${commitmentUser.email}\n`
       )
       expect(options.personalisation.content).toContain(
-        `Local planning authorities: ${PLACEHOLDER_LPA_NAMES.join(', ')}\n`
+        lpasEmailLine(QUOTE_LPA_NAMES)
       )
       expect(options.personalisation.content).toContain(
         `Commitment certificate: ${SERVICE_URL}${COMMITMENT_CERTIFICATE_PAGE_PATH}/${reference}`

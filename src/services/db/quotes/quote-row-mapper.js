@@ -14,7 +14,7 @@ const quoteEmailTypeLiterals = QUOTE_EMAIL_TYPES.map(
 // it's not a recognised one — since ST_SetSRID (used on insert) never
 // validates the SRID it's given, a single row with a bad/legacy SRID would
 // otherwise fail this query for every quote, not just that row.
-export const QUOTE_SELECT_SQL = `SELECT q.id, q.reference, q.user_id, q.planning_type, q.boundary_entry_type, q.boundary_filename, q.residential_building_count, q.disable_analytics_audit, q.created_at, q.commitment_certificate_created_at,
+export const QUOTE_SELECT_SQL = `SELECT q.id, q.reference, q.user_id, q.planning_type, q.boundary_entry_type, q.boundary_filename, q.residential_building_count, q.disable_analytics_audit, q.created_at, q.commitment_certificate_created_at, q.lpas,
         q.developer_full_name, q.address_line1, q.address_line2, q.town_or_city, q.county, q.postcode,
         q.is_amendment, q.is_original_nrl, q.original_nrl_reference,
         q.quote_creator_user_id, q.organisation_defra_id,
@@ -192,6 +192,7 @@ export const QUOTE_SELECT_SQL = `SELECT q.id, q.reference, q.user_id, q.planning
  * @property {string} boundary_entry_type
  * @property {string | null} boundary_filename
  * @property {number | null} residential_building_count
+ * @property {string[] | null} lpas
  * @property {boolean | null} disable_analytics_audit
  * @property {Date} created_at
  * @property {Date | null} commitment_certificate_created_at
@@ -247,6 +248,7 @@ export const QUOTE_SELECT_SQL = `SELECT q.id, q.reference, q.user_id, q.planning
  * @property {Date|null} commitmentCertificateCreatedAt
  * @property {string|null} planningType
  * @property {number|null} housingUnits - maps quotes.residential_building_count
+ * @property {string[]} lpaNames - the LPAs the boundary overlaps, distinct and sorted; empty when not recorded
  * @property {{ geoJsonWgs84: string|null, userInputType: string, filename: string|null }} boundary
  * @property {MappedRequestToUseUser|null} user - who completed request to use; null until then
  * @property {MappedOrganisation|null} organisation - the organisation request to use was completed for; null for an individual or before then
@@ -405,6 +407,7 @@ export const mapQuoteRows = (rows) => {
       row.commitment_certificate_created_at ?? null,
     planningType: row.planning_type,
     housingUnits: row.residential_building_count,
+    lpaNames: row.lpas ?? [],
     boundary: {
       geoJsonWgs84: row.boundary_geodata,
       userInputType: row.boundary_entry_type,
