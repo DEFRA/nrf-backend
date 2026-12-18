@@ -11,7 +11,7 @@ export const dbGetCommittedQuoteUnits = async ({ db, reference, edpId }) => {
        FROM quotes q
       WHERE q.reference = $1
         AND q.commitment_certificate_created_at IS NOT NULL
-        AND EXISTS (SELECT 1 FROM quote_edp_results r WHERE r.quote_id = q.id AND r.edp_id = $2)`,
+        AND EXISTS (SELECT 1 FROM quote_levy_history r WHERE r.quote_id = q.id AND r.edp_id = $2)`,
     [reference, edpId]
   )
   return rows[0]?.housing_units ?? null
