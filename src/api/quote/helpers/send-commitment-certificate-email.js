@@ -10,7 +10,7 @@ import { recordEmailNotification } from './record-email-notification.js'
 const logger = createLogger()
 
 /**
- * @typedef {Parameters<typeof import('../../../services/db/quote_edp_results/queries.js').dbSaveLevyCalculation>[0]['levy']} AcceptedLevy
+ * @typedef {import('../../../services/db/quote_levy_history/queries.js').LevyCalculation} AcceptedLevy
  */
 
 /**

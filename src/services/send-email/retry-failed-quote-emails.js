@@ -172,7 +172,7 @@ const retryEmail = async ({
  * lock spans every query. The lock is session-scoped (tied to this connection)
  * and released in `finally` with the same dead-client handling as the poller.
  *
- * @param {{ connect: Function }} pool - the `pg` pool (server.pg)
+ * @param {import('../../common/helpers/postgres.js').Pool} pool - the `pg` pool (server.pg)
  */
 export const retryFailedQuoteEmails = async ({ pool }) => {
   const { batchSize, maxRetryAttempts, maxAgeDays } = config.get(

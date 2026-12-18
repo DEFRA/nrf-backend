@@ -1,30 +1,10 @@
 import joi from 'joi'
-import {
-  currencySchema,
-  levyCalculationFields,
-  modelVersionSchema
-} from '@defra/nrf-library'
+import { maxEdpNameLength, positiveIntegerSchema } from '@defra/nrf-library'
 
 const bandSchema = joi.number().integer().min(1).max(4).required()
 
-const MAX_NAME_LENGTH = 255
-
-const ISO_DATE_PATTERN = /^\d{4}-\d{2}-\d{2}$/
-
-// Shape alone lets 2026-99-99 through to fail the DATE insert as a 500, so
-// the value must also round-trip through Date unchanged.
-const dateSchema = joi
-  .string()
-  .pattern(ISO_DATE_PATTERN)
-  .custom((value, helpers) => {
-    const date = new Date(`${value}T00:00:00Z`)
-    const isRealDate =
-      !Number.isNaN(date.getTime()) && date.toISOString().slice(0, 10) === value
-    return isRealDate ? value : helpers.error('any.invalid')
-  })
-
 const catchmentSchema = joi.object({
-  label: joi.string().max(MAX_NAME_LENGTH).required(),
+  label: joi.string().max(maxEdpNameLength).required(),
   catchmentId: joi.string().required().allow(null),
   catchmentOverlapPercentage: joi.number().min(0).max(100).required()
 })
@@ -44,9 +24,8 @@ export const patchSchema = joi.object({
     .items(
       joi
         .object({
-          edpId: joi.number().integer().required(),
-          edpName: joi.string().max(MAX_NAME_LENGTH).required(),
-          edpStartDate: dateSchema.required(),
+          edpId: positiveIntegerSchema.required(),
+          edpName: joi.string().max(maxEdpNameLength).required(),
           impact: joi
             .object({
               nitrogenTotal: impactMeasurementSchema.required(),
@@ -56,21 +35,15 @@ export const patchSchema = joi.object({
           // Optional while the impact assessor rolls out catchments; make it
           // required once every callback sends them.
           catchments: joi.array().items(catchmentSchema),
-          levyGbp: joi
-            .object({
-              amountExcludingVat: currencySchema,
-              amountInflationAdjusted: currencySchema,
-              baseAmount: currencySchema,
-              modelVersion: modelVersionSchema,
-              // Fields the impact assessor still sends but this
-              // backend no longer records (edpType, the inflation index fields)
-              // are accepted and ignored.
-              ...levyCalculationFields
-            })
-            .unknown()
-            .required()
+          // Optional until the impact assessor sends it with every callback
+          fullOutput: joi.object().unknown()
         })
+        // An impact assessor that predates the levy endpoint still sends the
+        // levy and the EDP start date; both are accepted and ignored.
         .unknown()
     )
-    .required()
+    .required(),
+  // Echoed from the SNS message, so a callback a later request has overtaken
+  // is ignored. Optional until every impact assessor echoes it.
+  impactRequestedAt: joi.date().iso()
 })

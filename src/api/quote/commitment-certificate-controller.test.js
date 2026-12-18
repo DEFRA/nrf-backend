@@ -1,4 +1,6 @@
 import { mockNotifyClient } from '../../test-utils/mock-notify-client.js'
+import { publishEvent } from '../../services/sns/publish-event.js'
+import { boundaryGeojson } from '../../test-utils/fixtures/boundaryGeojson.js'
 import { setupTestServer } from '../../test-utils/setup-test-server.js'
 import { config } from '../../config.js'
 import {
@@ -16,6 +18,7 @@ import {
   commitmentLevy,
   commitmentOriginalNrlAmendment,
   commitmentUser,
+  quoteLevyStoredAmounts,
   unknownReference,
   validEdpsPayload,
   validQuotePayload
@@ -33,12 +36,16 @@ import {
   uniqueCommitmentUser,
   uniqueEmail
 } from '../../test-utils/quote-request-helpers.js'
+import { levyEndpointHandler } from '../../test-utils/levy-endpoint.js'
+import { setupMswServer } from '../../test-utils/setup-msw-server.js'
 
 vi.mock('@defra/cdp-auditing')
 vi.mock('../../services/send-email/notify-client.js')
 vi.mock('../../services/sns/publish-event.js')
 
 describe('Commitment certificate endpoint', () => {
+  setupMswServer(levyEndpointHandler())
+
   const getServer = setupTestServer()
 
   beforeEach(() => {
@@ -307,10 +314,6 @@ describe('Commitment certificate endpoint', () => {
       [
         'the quote does not exist',
         async () => ({ reference: unknownReference, statusCode: 404 })
-      ],
-      [
-        'the quote has no levy results',
-        async () => ({ reference: await createReference(), statusCode: 409 })
       ]
     ])('should send no email when %s', async (_description, arrange) => {
       const { reference, statusCode } = await arrange()
@@ -366,12 +369,12 @@ describe('Commitment certificate endpoint', () => {
       expect(edps[0].previousLevyCalculations).toEqual([
         expect.objectContaining({
           journey: 'quote',
-          provisionalAmount: '1000.00'
+          provisionalAmount: quoteLevyStoredAmounts.provisionalAmount
         })
       ])
     })
 
-    it('should copy the impact and catchments from the quote results', async () => {
+    it("should keep the quote's impact assessment", async () => {
       const reference = await createQuoteWithResults()
 
       await sendCommitmentCertificateRequest({ server: getServer(), reference })
@@ -407,7 +410,7 @@ describe('Commitment certificate endpoint', () => {
       expect(edps[0].previousLevyCalculations).toHaveLength(1)
     })
 
-    it('should return 409 and record nothing when the quote has no levy results', async () => {
+    it('should create the certificate for a quote whose impact assessment has not arrived', async () => {
       const reference = await createReference()
 
       const response = await sendCommitmentCertificateRequest({
@@ -416,8 +419,12 @@ describe('Commitment certificate endpoint', () => {
       })
 
       const quote = await getQuote({ server: getServer(), reference })
-      expect(response.statusCode).toBe(409)
-      expect(quote.commitmentCertificateCreatedAt).toBeNull()
+      expect(response.statusCode).toBe(200)
+      expect(quote.commitmentCertificateCreatedAt).not.toBeNull()
+      expect(quote.edps[0]).toMatchObject({
+        impact: null,
+        levyGbp: { journey: 'request_to_use' }
+      })
     })
 
     it('should return 400 and record nothing when the levy is missing', async () => {
@@ -992,6 +999,169 @@ describe('Commitment certificate endpoint', () => {
       expect(quote.user.defraId).toBe(defraId)
       expect(takenQuote.userId).toBe(quote.userId)
       expect(takenQuote.user.defraId).toBe(defraId)
+    })
+  })
+
+  describe('impact re-assessment', () => {
+    const newBoundaryGeometry = {
+      type: 'Polygon',
+      coordinates: [
+        [
+          [582900, 328300],
+          [582900, 328400],
+          [583000, 328400],
+          [582900, 328300]
+        ]
+      ],
+      crs: boundaryGeojson.boundaryGeometryOriginal.crs
+    }
+    const newBoundary = {
+      boundaryEntryType: 'upload',
+      boundaryFilename: 'new-site.geojson',
+      boundaryGeojson: {
+        ...boundaryGeojson,
+        boundaryGeometryOriginal: newBoundaryGeometry
+      }
+    }
+
+    const getQuoteRow = async (reference) => {
+      const { rows } = await getServer().pg.query(
+        `SELECT boundary_entry_type, boundary_filename, impact_requested_at,
+                ST_AsGeoJSON(ST_Transform(boundary_geodata, 27700))::json AS geometry
+           FROM quotes WHERE reference = $1`,
+        [reference]
+      )
+      return rows[0]
+    }
+
+    const complete = ({ reference, reassessImpact, levy = commitmentLevy }) =>
+      sendCommitmentCertificateRequest({
+        server: getServer(),
+        reference,
+        payload: buildCommitmentCertificatePayload({
+          levy,
+          user: uniqueCommitmentUser(),
+          reassessImpact
+        })
+      })
+
+    const publishedMessage = () => vi.mocked(publishEvent).mock.calls[0][0].data
+
+    beforeEach(() => {
+      vi.mocked(publishEvent).mockResolvedValue(true)
+    })
+
+    it('should save the new boundary, its entry type and file name on the quote', async () => {
+      const reference = await createReference()
+
+      await complete({ reference, reassessImpact: { boundary: newBoundary } })
+
+      const row = await getQuoteRow(reference)
+      expect(row).toMatchObject({
+        boundary_entry_type: 'upload',
+        boundary_filename: 'new-site.geojson'
+      })
+      expect(row.geometry.coordinates).toEqual(newBoundaryGeometry.coordinates)
+    })
+
+    it('should request the impact assessment for the new boundary and the accepted units after the commit', async () => {
+      const reference = await createReference()
+      vi.mocked(publishEvent).mockClear()
+
+      await complete({ reference, reassessImpact: { boundary: newBoundary } })
+
+      const { impact_requested_at: impactRequestedAt } =
+        await getQuoteRow(reference)
+      expect(publishEvent).toHaveBeenCalledTimes(1)
+      expect(publishedMessage()).toEqual({
+        reference,
+        boundaryGeojson: newBoundary.boundaryGeojson,
+        housingUnits: commitmentLevy.units,
+        impactRequestedAt: impactRequestedAt.toISOString(),
+        traceId: undefined
+      })
+    })
+
+    it('should request the impact assessment for the saved boundary and the new units, leaving the boundary unchanged, when only the units changed', async () => {
+      const reference = await createReference()
+      const before = await getQuoteRow(reference)
+      vi.mocked(publishEvent).mockClear()
+
+      await complete({
+        reference,
+        reassessImpact: {},
+        levy: { ...commitmentLevy, units: 25 }
+      })
+
+      const after = await getQuoteRow(reference)
+      expect(after.geometry).toEqual(before.geometry)
+      expect(after.impact_requested_at.getTime()).toBeGreaterThan(
+        before.impact_requested_at.getTime()
+      )
+      const message = publishedMessage()
+      expect(message.housingUnits).toBe(25)
+      expect(message.impactRequestedAt).toBe(
+        after.impact_requested_at.toISOString()
+      )
+      expect(message.boundaryGeojson.intersectingEdps).toEqual([
+        { label: commitmentLevy.edpName, edpId: commitmentLevy.edpId }
+      ])
+      expect(
+        message.boundaryGeojson.boundaryGeometryOriginal.coordinates[0]
+      ).toHaveLength(
+        boundaryGeojson.boundaryGeometryOriginal.coordinates[0].length
+      )
+    })
+
+    it('should request no impact assessment and leave the request time unchanged when nothing changed', async () => {
+      const reference = await createReference()
+      const before = await getQuoteRow(reference)
+      vi.mocked(publishEvent).mockClear()
+
+      await complete({ reference })
+
+      expect(publishEvent).not.toHaveBeenCalled()
+      expect((await getQuoteRow(reference)).impact_requested_at).toEqual(
+        before.impact_requested_at
+      )
+    })
+
+    it('should still create the certificate when the impact assessment cannot be requested', async () => {
+      const reference = await createReference()
+      vi.mocked(publishEvent).mockRejectedValue(new Error('SNS is down'))
+
+      const response = await complete({ reference, reassessImpact: {} })
+
+      const quote = await getQuote({ server: getServer(), reference })
+      expect(response.statusCode).toBe(200)
+      expect(quote.commitmentCertificateCreatedAt).not.toBeNull()
+    })
+
+    it('should return 400 and save nothing when an uploaded boundary has no file name', async () => {
+      const reference = await createReference()
+      const { boundaryFilename: _, ...noFilename } = newBoundary
+
+      const response = await complete({
+        reference,
+        reassessImpact: { boundary: noFilename }
+      })
+
+      const quote = await getQuote({ server: getServer(), reference })
+      expect(response.statusCode).toBe(400)
+      expect(quote.commitmentCertificateCreatedAt).toBeNull()
+    })
+
+    it('should return 400 when the boundary file name has unsafe characters', async () => {
+      const reference = await createReference()
+
+      const response = await complete({
+        reference,
+        reassessImpact: {
+          boundary: { ...newBoundary, boundaryFilename: 'site<script>.geojson' }
+        }
+      })
+
+      expect(response.statusCode).toBe(400)
     })
   })
 })

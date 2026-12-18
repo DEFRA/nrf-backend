@@ -18,6 +18,7 @@ import {
   leaveRemainingCapacity,
   mockEdpLookup
 } from '../../test-utils/capacity-test-helpers.js'
+import { levyEndpointHandler } from '../../test-utils/levy-endpoint.js'
 
 vi.mock('@defra/cdp-auditing')
 vi.mock('../../services/send-email/notify-client.js')
@@ -28,7 +29,7 @@ const { edpId } = validEdpsPayload.edps[0]
 
 describe('Capacity check endpoint', () => {
   const getServer = setupTestServer()
-  const mswServer = setupMswServer()
+  const mswServer = setupMswServer(levyEndpointHandler())
 
   /**
    * @param {number} remaining

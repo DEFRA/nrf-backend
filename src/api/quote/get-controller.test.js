@@ -5,11 +5,19 @@ import {
   createQuoteWithEdps,
   sendGetRequest
 } from '../../test-utils/quote-request-helpers.js'
-import { unknownReference } from '../../test-utils/fixtures/quotePayloads.js'
+import {
+  quoteLevy,
+  unknownReference
+} from '../../test-utils/fixtures/quotePayloads.js'
+import { levyEndpointHandler } from '../../test-utils/levy-endpoint.js'
+import { setupMswServer } from '../../test-utils/setup-msw-server.js'
 
+vi.mock('../../services/send-email/notify-client.js')
 vi.mock('../../services/sns/publish-event.js')
 
 describe('Get quote endpoint', () => {
+  setupMswServer(levyEndpointHandler())
+
   const getServer = setupTestServer()
 
   it('should return the quote without needing an access token', async () => {
@@ -30,8 +38,8 @@ describe('Get quote endpoint', () => {
     const quote = JSON.parse(response.payload)
     expect(quote.edps).toHaveLength(1)
     expect(quote.levyGbp).toEqual({
-      levyAmountExcludingVat: 1000,
-      levyAmountInflationAdjusted: 1122
+      levyAmountExcludingVat: quoteLevy.provisionalAmount,
+      levyAmountInflationAdjusted: quoteLevy.inflationAdjustedAmount
     })
   })
 

@@ -11,7 +11,7 @@ const EDP_URL = 'http://localhost:8085/edps/:edpId'
  * @property {boolean} [isAmendment]
  * @property {boolean} [isOriginalNrl]
  * @property {string} [originalNrlReference]
- * @property {number} [edpId] the EDP the quote's levy results are for, 1 when not given
+ * @property {number} [edpId] the EDP the quote's levy is for, 1 when not given
  */
 
 /**
@@ -59,12 +59,12 @@ export const insertQuoteRow = async ({
                            commitment_certificate_created_at, is_amendment, is_original_nrl, original_nrl_reference, created_at)
        VALUES ('draw', ST_GeomFromText('POINT(0 0)'), $1, CASE WHEN $2 THEN now() END, $3, $4, $5, now())
        RETURNING id, reference
-     ), results AS (
-       INSERT INTO quote_edp_results (quote_id, edp_id, edp_name, edp_start_date, impact,
-                                      levy_provisional_amount, levy_inflation_adjusted, levy_original_base_amount,
-                                      levy_base_charge_per_unit, levy_original_base_charge_per_unit, levy_units,
-                                      levy_model_version, levy_calculated_at)
-       SELECT id, $6, 'Test EDP', DATE '2026-01-01', '{}', 0, 0, 0, 1, 1, 1, 1, now() FROM quote
+     ), levy AS (
+       INSERT INTO quote_levy_history (quote_id, edp_id, edp_name,
+                                       levy_provisional_amount, levy_inflation_adjusted, levy_original_base_amount,
+                                       levy_base_charge_per_unit, levy_original_base_charge_per_unit, levy_units,
+                                       levy_model_version, levy_calculated_at)
+       SELECT id, $6, 'Test EDP', 0, 0, 0, 1, 1, 1, 1, now() FROM quote
      )
      SELECT reference FROM quote`,
     [

@@ -17,6 +17,8 @@ import {
   unknownReference,
   validQuotePayload
 } from '../../test-utils/fixtures/quotePayloads.js'
+import { levyEndpointHandler } from '../../test-utils/levy-endpoint.js'
+import { setupMswServer } from '../../test-utils/setup-msw-server.js'
 
 vi.mock('../../services/send-email/notify-client.js')
 vi.mock('../../services/sns/publish-event.js')
@@ -24,6 +26,8 @@ vi.mock('../../services/sns/publish-event.js')
 const OWNER_EMAIL = validQuotePayload.email
 
 describe('Resend quote link endpoint', () => {
+  setupMswServer(levyEndpointHandler())
+
   const getServer = setupTestServer()
   let notifySendEmail
 
@@ -39,6 +43,8 @@ describe('Resend quote link endpoint', () => {
       const { reference, token } = await createSpentToken({
         server: getServer()
       })
+      // Creating the quote sends the quote results email
+      notifySendEmail.mockClear()
 
       const { statusCode, body } = await resendLink({
         server: getServer(),
@@ -142,6 +148,8 @@ describe('Resend quote link endpoint', () => {
       const { reference, token } = await createQuoteWithToken({
         server: getServer()
       })
+      // Creating the quote sends the quote results email
+      notifySendEmail.mockClear()
 
       const { statusCode, body } = await resendLink({
         server: getServer(),
@@ -156,6 +164,8 @@ describe('Resend quote link endpoint', () => {
 
     it('gives the same response and sends nothing for a token that was never issued', async () => {
       const { reference } = await createUsedToken({ server: getServer() })
+      // Creating the quote sends the quote results email
+      notifySendEmail.mockClear()
 
       const { statusCode, body } = await resendLink({
         server: getServer(),
@@ -171,6 +181,8 @@ describe('Resend quote link endpoint', () => {
     it('gives the same response and sends nothing for another quote’s spent token', async () => {
       const { reference } = await createQuoteWithToken({ server: getServer() })
       const { token } = await createUsedToken({ server: getServer() })
+      // Creating the quote sends the quote results email
+      notifySendEmail.mockClear()
 
       const { body } = await resendLink({
         server: getServer(),
@@ -184,6 +196,8 @@ describe('Resend quote link endpoint', () => {
 
     it('gives the same response and sends nothing for an unknown reference', async () => {
       const { token } = await createUsedToken({ server: getServer() })
+      // Creating the quote sends the quote results email
+      notifySendEmail.mockClear()
 
       const { statusCode, body } = await resendLink({
         server: getServer(),

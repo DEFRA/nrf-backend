@@ -8,7 +8,8 @@ const logger = { info: vi.fn(), error: vi.fn() }
 const quoteData = {
   reference: 'NRL-123456',
   boundaryGeojson: { type: 'Polygon', coordinates: [] },
-  housingUnits: 10
+  housingUnits: 10,
+  impactRequestedAt: new Date('2026-12-18T11:55:00.123Z')
 }
 
 describe('publishQuoteMessage', () => {
@@ -20,6 +21,7 @@ describe('publishQuoteMessage', () => {
         topicArn: expect.any(String),
         data: expect.objectContaining({
           reference: quoteData.reference,
+          impactRequestedAt: '2026-12-18T11:55:00.123Z',
           traceId: 'trace-abc-123'
         })
       }),
