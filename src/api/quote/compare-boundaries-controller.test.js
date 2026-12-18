@@ -1,6 +1,9 @@
 import { http, HttpResponse } from 'msw'
 import { mockNotifyClient } from '../../test-utils/mock-notify-client.js'
-import { validEdpsPayload } from '../../test-utils/fixtures/quotePayloads.js'
+import {
+  unknownReference,
+  validEdpsPayload
+} from '../../test-utils/fixtures/quotePayloads.js'
 import { setupImpactAssessorMswServer } from '../../test-utils/impact-assessor-handlers.js'
 import { setupTestServer } from '../../test-utils/setup-test-server.js'
 import { boundaryGeometryWgs84 } from '../../test-utils/fixtures/boundaryGeojson.js'
@@ -15,7 +18,6 @@ vi.mock('../../services/send-email/notify-client.js')
 vi.mock('../../services/sns/publish-event.js')
 
 const COMPARE_URL = 'http://localhost:8085/compare-boundaries'
-const UNKNOWN_REFERENCE = 'NRL-999999'
 const currentBoundaryGeoJson = boundaryGeometryWgs84
 
 describe('Compare boundaries endpoint', () => {
@@ -90,7 +92,7 @@ describe('Compare boundaries endpoint', () => {
 
   it('should return 404 when the original quote is unknown', async () => {
     const response = await compare({
-      originalReference: UNKNOWN_REFERENCE,
+      originalReference: unknownReference,
       currentBoundaryGeoJson
     })
 

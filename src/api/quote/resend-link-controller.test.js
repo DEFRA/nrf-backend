@@ -13,14 +13,16 @@ import {
   sendResendLinkRequest,
   tokenFromLastEmail
 } from '../../test-utils/quote-request-helpers.js'
-import { validQuotePayload } from '../../test-utils/fixtures/quotePayloads.js'
+import {
+  unknownReference,
+  validQuotePayload
+} from '../../test-utils/fixtures/quotePayloads.js'
 import { setupImpactAssessorMswServer } from '../../test-utils/impact-assessor-handlers.js'
 
 vi.mock('../../services/send-email/notify-client.js')
 vi.mock('../../services/sns/publish-event.js')
 
 const OWNER_EMAIL = validQuotePayload.email
-const UNKNOWN_REFERENCE = 'NRL-999999'
 
 setupImpactAssessorMswServer()
 
@@ -188,7 +190,7 @@ describe('Resend quote link endpoint', () => {
 
       const { statusCode, body } = await resendLink({
         server: getServer(),
-        reference: UNKNOWN_REFERENCE,
+        reference: unknownReference,
         token
       })
 
@@ -200,7 +202,7 @@ describe('Resend quote link endpoint', () => {
 
   it.each([
     ['the reference format is invalid', 'INVALID', 'some-token'],
-    ['the token is missing', UNKNOWN_REFERENCE, undefined]
+    ['the token is missing', unknownReference, undefined]
   ])('returns 400 when %s', async (_name, reference, token) => {
     const response = await sendResendLinkRequest({
       server: getServer(),

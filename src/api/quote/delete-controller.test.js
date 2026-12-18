@@ -2,7 +2,10 @@ import { audit } from '@defra/cdp-auditing'
 import { statusCodes } from '../../common/constants/status-codes.js'
 import { mockNotifyClient } from '../../test-utils/mock-notify-client.js'
 import { setupTestServer } from '../../test-utils/setup-test-server.js'
-import { validEdpsPayload } from '../../test-utils/fixtures/quotePayloads.js'
+import {
+  unknownReference,
+  validEdpsPayload
+} from '../../test-utils/fixtures/quotePayloads.js'
 import {
   buildCommitmentCertificatePayload,
   createQuote,
@@ -125,7 +128,7 @@ describe('Delete quote endpoint', () => {
   it('returns 404 when the quote does not exist', async () => {
     const response = await sendDeleteRequest({
       server: getServer(),
-      reference: 'NRL-999999'
+      reference: unknownReference
     })
 
     expect(response.statusCode).toBe(statusCodes.notFound)

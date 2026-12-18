@@ -5,6 +5,7 @@ import {
   createQuoteWithEdps,
   sendGetRequest
 } from '../../test-utils/quote-request-helpers.js'
+import { unknownReference } from '../../test-utils/fixtures/quotePayloads.js'
 import { setupImpactAssessorMswServer } from '../../test-utils/impact-assessor-handlers.js'
 
 vi.mock('../../services/sns/publish-event.js')
@@ -40,7 +41,7 @@ describe('Get quote endpoint', () => {
   it('should return 404 for an unknown reference', async () => {
     const response = await sendGetRequest({
       server: getServer(),
-      reference: 'NRL-999999'
+      reference: unknownReference
     })
 
     expect(response.statusCode).toBe(statusCodes.notFound)

@@ -3,7 +3,10 @@ import { mockNotifyClient } from '../../test-utils/mock-notify-client.js'
 import { statusCodes } from '../../common/constants/status-codes.js'
 import { config } from '../../config.js'
 import { setupTestServer } from '../../test-utils/setup-test-server.js'
-import { validEdpsPayload } from '../../test-utils/fixtures/quotePayloads.js'
+import {
+  unknownReference,
+  validEdpsPayload
+} from '../../test-utils/fixtures/quotePayloads.js'
 import {
   createQuote,
   issueAccessToken,
@@ -21,7 +24,6 @@ vi.mock('../../services/send-email/notify-client.js')
 vi.mock('../../services/sns/publish-event.js')
 
 const OWNER_EMAIL = 'developer@housebuilder.com'
-const UNKNOWN_REFERENCE = 'NRL-999999'
 const OTHER_EMAIL = 'someone.else@example.com'
 const RETRIEVE_EMAIL_TYPE = 'retrieve_quote_link'
 const MATCHED_NOT_COMMITTED = { matched: true, committed: false }
@@ -208,7 +210,7 @@ describe('Email quote link endpoint', () => {
     ])('reports no match and sends nothing when %s', async (name, email) => {
       const reference =
         name === 'the reference does not exist'
-          ? UNKNOWN_REFERENCE
+          ? unknownReference
           : await createQuoteReference()
 
       const response = await emailQuoteLink({ reference, email })
@@ -219,7 +221,7 @@ describe('Email quote link endpoint', () => {
         committed: false
       })
       expect(notifySendEmail).not.toHaveBeenCalled()
-      if (reference !== UNKNOWN_REFERENCE) {
+      if (reference !== unknownReference) {
         const tokens = await getAccessTokenRowsForReference({
           server: getServer(),
           reference
@@ -231,8 +233,8 @@ describe('Email quote link endpoint', () => {
 
   it.each([
     ['the reference format is invalid', 'INVALID', OWNER_EMAIL],
-    ['the email format is invalid', UNKNOWN_REFERENCE, INVALID_EMAIL],
-    ['the email is missing', UNKNOWN_REFERENCE, undefined]
+    ['the email format is invalid', unknownReference, INVALID_EMAIL],
+    ['the email is missing', unknownReference, undefined]
   ])('returns 400 when %s', async (_name, reference, email) => {
     const response = await emailQuoteLink({ reference, email })
 

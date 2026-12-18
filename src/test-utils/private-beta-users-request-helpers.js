@@ -20,6 +20,14 @@ export const sendListRequest = ({ server }) =>
 /**
  * @param {object} params
  * @param {import('@hapi/hapi').Server} params.server the test server
+ * @param {{ email: string }} params.payload
+ */
+export const sendCheckRequest = ({ server, payload }) =>
+  server.inject({ method: 'POST', url: `${routePath}/check`, payload })
+
+/**
+ * @param {object} params
+ * @param {import('@hapi/hapi').Server} params.server the test server
  * @param {number} params.id
  */
 export const sendRemovePrivateBetaUserRequest = ({ server, id }) =>

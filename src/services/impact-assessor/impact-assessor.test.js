@@ -17,6 +17,8 @@ import {
   unnamedLpaBoundaryLpasHandler
 } from '../../test-utils/impact-assessor-handlers.js'
 import { createLogger } from '../../common/helpers/logging/logger.js'
+import { testEdpCapacity } from '../../test-utils/fixtures/capacity.js'
+import { mockEdpLookup } from '../../test-utils/capacity-test-helpers.js'
 
 const mswServer = setupMswServer()
 
@@ -25,7 +27,8 @@ const {
   checkBoundary,
   checkBoundaryGeometry,
   compareBoundaries,
-  getBoundaryLpaNames
+  getBoundaryLpaNames,
+  getEdpCapacity
 } = await import('./impact-assessor.js')
 
 const CHECK_BOUNDARY_URL = 'http://localhost:8085/check-boundary'
@@ -770,5 +773,55 @@ describe('getBoundaryLpaNames', () => {
       }),
       expect.any(String)
     )
+  })
+})
+
+describe('getEdpCapacity', () => {
+  const edpId = 1
+  const edpUrl = `http://localhost:8085/edps/${edpId}`
+
+  it('should return the capacity of the EDP', async () => {
+    const edpIdsLookedUp = mockEdpLookup({ mswServer })
+
+    expect(await getEdpCapacity({ edpId })).toBe(testEdpCapacity)
+    expect(edpIdsLookedUp).toEqual([String(edpId)])
+  })
+
+  it.each([
+    ['has no such EDP', statusCodes.notFound, statusCodes.notFound],
+    ['fails', statusCodes.internalServerError, statusCodes.badGateway]
+  ])(
+    'should throw when the impact assessor %s',
+    async (_, status, expectedStatusCode) => {
+      mockEdpLookup({ mswServer, status })
+
+      await expect(getEdpCapacity({ edpId })).rejects.toMatchObject({
+        output: { statusCode: expectedStatusCode }
+      })
+    }
+  )
+
+  it('should throw a bad gateway when the impact assessor returns a capacity of 0', async () => {
+    mockEdpLookup({ mswServer, capacity: 0 })
+
+    await expect(getEdpCapacity({ edpId })).rejects.toMatchObject({
+      output: { statusCode: statusCodes.badGateway }
+    })
+  })
+
+  it('should throw a bad gateway when the impact assessor returns no capacity', async () => {
+    mswServer.use(http.get(edpUrl, () => HttpResponse.json({ id: edpId })))
+
+    await expect(getEdpCapacity({ edpId })).rejects.toMatchObject({
+      output: { statusCode: statusCodes.badGateway }
+    })
+  })
+
+  it('should throw a bad gateway when the impact assessor cannot be reached', async () => {
+    mswServer.use(http.get(edpUrl, () => HttpResponse.error()))
+
+    await expect(getEdpCapacity({ edpId })).rejects.toMatchObject({
+      output: { statusCode: statusCodes.badGateway }
+    })
   })
 })

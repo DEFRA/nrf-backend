@@ -12,3 +12,7 @@ export const addPayloadSchema = joi.object({
   createdByEmail: emailSchema,
   createdByName: developerFullNameSchema
 })
+
+export const checkPayloadSchema = joi.object({
+  email: emailSchema
+})
