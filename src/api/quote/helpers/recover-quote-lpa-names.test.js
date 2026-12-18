@@ -15,15 +15,11 @@ import {
 } from '../../../test-utils/mock-notify-client.js'
 import { recoverQuoteLpaNames } from './recover-quote-lpa-names.js'
 import { dbConnectionError } from '../../../test-utils/fixtures/db-errors.js'
+import { mockLogger } from '../../../test-utils/mock-logger.js'
 
-const mockLogger = vi.hoisted(() => ({
-  info: vi.fn(),
-  warn: vi.fn(),
-  error: vi.fn()
-}))
-vi.mock('../../../common/helpers/logging/logger.js', () => ({
-  createLogger: vi.fn(() => mockLogger)
-}))
+vi.mock('../../../common/helpers/logging/logger.js', async () =>
+  (await import('../../../test-utils/mock-logger.js')).mockLoggerModule()
+)
 
 const { id, reference } = commitmentCertificateEmailQuoteRow
 const quoteWithoutLpas = { id, reference, lpaNames: [] }

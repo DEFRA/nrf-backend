@@ -28,17 +28,13 @@ import {
   sendNeOperationsCertificateEmail
 } from './send-ne-operations-certificate-email.js'
 import { dbConnectionError } from '../../../test-utils/fixtures/db-errors.js'
+import { mockLogger } from '../../../test-utils/mock-logger.js'
 
 vi.mock('../../../services/send-email/notify-client.js')
 
-const mockLogger = vi.hoisted(() => ({
-  info: vi.fn(),
-  warn: vi.fn(),
-  error: vi.fn()
-}))
-vi.mock('../../../common/helpers/logging/logger.js', () => ({
-  createLogger: vi.fn(() => mockLogger)
-}))
+vi.mock('../../../common/helpers/logging/logger.js', async () =>
+  (await import('../../../test-utils/mock-logger.js')).mockLoggerModule()
+)
 
 const { id: QUOTE_ID, reference: REFERENCE } =
   commitmentCertificateEmailQuoteRow

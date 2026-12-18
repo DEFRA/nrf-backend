@@ -1,5 +1,8 @@
+import { commitmentCertificateEmailQuoteRow } from '../../../test-utils/fixtures/emails.js'
 import { QUOTE_LPA_NAMES } from '../../../test-utils/fixtures/lpas.js'
 import { dbSaveQuoteLpas } from './save-quote-lpas.js'
+
+const { id: quoteId } = commitmentCertificateEmailQuoteRow
 
 describe('dbSaveQuoteLpas', () => {
   it('saves the names as JSON on a quote that has none, and reports them saved', async () => {
@@ -7,7 +10,7 @@ describe('dbSaveQuoteLpas', () => {
 
     const saved = await dbSaveQuoteLpas({
       db,
-      quoteId: 42,
+      quoteId,
       lpaNames: QUOTE_LPA_NAMES
     })
 
@@ -15,7 +18,7 @@ describe('dbSaveQuoteLpas', () => {
     expect(sql).toBe(
       'UPDATE quotes SET lpas = $2 WHERE id = $1 AND lpas IS NULL'
     )
-    expect(params).toEqual([42, JSON.stringify(QUOTE_LPA_NAMES)])
+    expect(params).toEqual([quoteId, JSON.stringify(QUOTE_LPA_NAMES)])
     expect(saved).toBe(true)
   })
 
@@ -24,7 +27,7 @@ describe('dbSaveQuoteLpas', () => {
 
     const saved = await dbSaveQuoteLpas({
       db,
-      quoteId: 42,
+      quoteId,
       lpaNames: QUOTE_LPA_NAMES
     })
 

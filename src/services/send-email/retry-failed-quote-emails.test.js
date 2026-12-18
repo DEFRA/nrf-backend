@@ -25,6 +25,7 @@ import {
   NE_OPERATIONS_TEST_EMAIL_ADDRESS
 } from '../../test-utils/fixtures/emails.js'
 import { dbConnectionError } from '../../test-utils/fixtures/db-errors.js'
+import { mockLogger } from '../../test-utils/mock-logger.js'
 
 vi.mock('./notify-client.js')
 vi.mock('../db/quote-email-notifications/get-retryable-email-failures.js')
@@ -36,15 +37,9 @@ vi.mock('../db/quotes/get-quote-by-id.js')
 vi.mock('../../api/quote/helpers/send-quote-email.js')
 vi.mock('../../api/quote/helpers/send-retrieve-quote-email-with-fresh-token.js')
 
-const mockLogger = vi.hoisted(() => ({
-  info: vi.fn(),
-  error: vi.fn(),
-  warn: vi.fn(),
-  debug: vi.fn()
-}))
-vi.mock('../../common/helpers/logging/logger.js', () => ({
-  createLogger: vi.fn(() => mockLogger)
-}))
+vi.mock('../../common/helpers/logging/logger.js', async () =>
+  (await import('../../test-utils/mock-logger.js')).mockLoggerModule()
+)
 
 // A pooled client whose every `query` resolves with the given lock outcome.
 // The worker only inspects the first query's result; the unlock query result is

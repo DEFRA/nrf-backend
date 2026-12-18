@@ -8,7 +8,6 @@ import {
 import { lpasEmailLine } from '../../test-utils/fixtures/emails.js'
 import {
   boundaryLpasHandler,
-  boundaryLpasUrl,
   failedBoundaryLpasHandler,
   recordingBoundaryLpasHandler,
   setupImpactAssessorMswServer
@@ -32,20 +31,9 @@ describe('LPAs on completing request to use', () => {
   const getServer = setupTestServer()
   const mswServer = setupImpactAssessorMswServer()
   let notifySendEmail
-  let lookups
-
-  const countLookups = () => {
-    lookups = 0
-    mswServer.events.on('request:start', ({ request }) => {
-      if (request.url === boundaryLpasUrl()) {
-        lookups += 1
-      }
-    })
-  }
 
   beforeEach(() => {
     notifySendEmail = mockNotifyClient()
-    mswServer.events.removeAllListeners()
   })
 
   /**
@@ -79,12 +67,13 @@ describe('LPAs on completing request to use', () => {
     const reference = await createQuoteWithResults({
       handler: boundaryLpasHandler()
     })
-    countLookups()
+    const { handler, requests } = recordingBoundaryLpasHandler()
+    mswServer.use(handler)
 
     await sendCommitmentCertificateRequest({ server: getServer(), reference })
 
     expect(operationsEmailContent()).toContain(lpasEmailLine(QUOTE_LPA_NAMES))
-    expect(lookups).toBe(0)
+    expect(requests).toEqual([])
     expect(updateQuoteEvents()).toEqual([])
   })
 
