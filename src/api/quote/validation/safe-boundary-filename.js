@@ -9,8 +9,5 @@ import { validateSafeFilename } from '../../../common/helpers/safe-filename.js'
  */
 export const safeBoundaryFilename = (value, helpers) => {
   const result = validateSafeFilename(value)
-  if (!result.ok) {
-    return helpers.error('any.invalid')
-  }
-  return result.filename
+  return result.ok ? result.filename : helpers.error('any.invalid')
 }
