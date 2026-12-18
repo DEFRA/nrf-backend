@@ -2,8 +2,7 @@ import joi from 'joi'
 import {
   developerFullNameSchema,
   emailSchema,
-  INTERNAL_STAFF_ACCESS_TYPES,
-  maxInteger
+  INTERNAL_STAFF_ACCESS_TYPES
 } from '@defra/nrf-library'
 
 const accessType = joi
@@ -20,6 +19,7 @@ export const addPayloadSchema = joi.object({
   createdByName: developerFullNameSchema
 })
 
-export const idParamSchema = joi.object({
-  id: joi.number().integer().min(1).max(maxInteger).required()
+export const checkPayloadSchema = joi.object({
+  accessType,
+  email: emailSchema
 })

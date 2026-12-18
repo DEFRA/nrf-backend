@@ -1,7 +1,13 @@
 import { INVALID_EMAIL } from '../../test-utils/fixtures/emails.js'
+import {
+  INVALID_IDS,
+  ONLY_ANGLE_BRACKETS,
+  UNEXPECTED_FIELD
+} from '../../test-utils/fixtures/invalid-inputs.js'
 import { setupTestServer } from '../../test-utils/setup-test-server.js'
 import {
   sendAddRequest,
+  sendCheckRequest,
   sendDeleteRequest,
   sendListRequest
 } from '../../test-utils/internal-staff-access-request-helpers.js'
@@ -76,8 +82,11 @@ describe('Internal staff access endpoints', () => {
       ['an unknown access type', { accessType: 'admin' }],
       ['no access type', { accessType: undefined }],
       ['no adding admin email', { createdByEmail: undefined }],
-      ['an adding admin name of only angle brackets', { createdByName: '<>' }],
-      ['an unexpected field', { extra: 'x' }],
+      [
+        'an adding admin name of only angle brackets',
+        { createdByName: ONLY_ANGLE_BRACKETS }
+      ],
+      ['an unexpected field', UNEXPECTED_FIELD],
       [
         'an email over 254 characters',
         { email: `${'a'.repeat(250)}@defra.gov.uk` }
@@ -121,6 +130,68 @@ describe('Internal staff access endpoints', () => {
     })
   })
 
+  describe('POST /check', () => {
+    const check = async (payload) => {
+      const response = await sendCheckRequest({ server: getServer(), payload })
+      return { response, body: JSON.parse(response.payload) }
+    }
+
+    it('says a listed email has access, whatever its case', async () => {
+      const email = uniqueStaffEmail()
+      await add({ email })
+
+      const exact = await check({
+        accessType: COMMITMENT_CERTIFICATE_ACCESS,
+        email
+      })
+      const upper = await check({
+        accessType: COMMITMENT_CERTIFICATE_ACCESS,
+        email: email.toUpperCase()
+      })
+
+      expect(exact.body).toEqual({ hasAccess: true })
+      expect(upper.body).toEqual({ hasAccess: true })
+    })
+
+    it('says an email that is not listed has no access', async () => {
+      const { response, body } = await check({
+        accessType: COMMITMENT_CERTIFICATE_ACCESS,
+        email: uniqueStaffEmail()
+      })
+
+      expect(response.statusCode).toBe(200)
+      expect(body).toEqual({ hasAccess: false })
+    })
+
+    it('says an email has no access once it is removed', async () => {
+      const email = uniqueStaffEmail()
+      const { id } = JSON.parse((await add({ email })).payload)
+      await sendDeleteRequest({ server: getServer(), id })
+
+      const { body } = await check({
+        accessType: COMMITMENT_CERTIFICATE_ACCESS,
+        email
+      })
+
+      expect(body).toEqual({ hasAccess: false })
+    })
+
+    it.each([
+      ['no email', { email: undefined }],
+      ['an invalid email', { email: INVALID_EMAIL }],
+      ['an unknown access type', { accessType: 'admin' }],
+      ['an unexpected field', UNEXPECTED_FIELD]
+    ])('rejects %s', async (_title, overrides) => {
+      const { response } = await check({
+        accessType: COMMITMENT_CERTIFICATE_ACCESS,
+        email: uniqueStaffEmail(),
+        ...overrides
+      })
+
+      expect(response.statusCode).toBe(400)
+    })
+  })
+
   describe('DELETE', () => {
     it('removes the person and returns the removed row', async () => {
       const email = uniqueStaffEmail()
@@ -152,14 +223,11 @@ describe('Internal staff access endpoints', () => {
       expect(response.statusCode).toBe(404)
     })
 
-    it.each(['abc', '0', '-1', '99999999999'])(
-      'rejects the id %s',
-      async (id) => {
-        const response = await sendDeleteRequest({ server: getServer(), id })
+    it.each(INVALID_IDS)('rejects the id %s', async (id) => {
+      const response = await sendDeleteRequest({ server: getServer(), id })
 
-        expect(response.statusCode).toBe(400)
-      }
-    )
+      expect(response.statusCode).toBe(400)
+    })
   })
 
   it('rejects calls without the API key', async () => {

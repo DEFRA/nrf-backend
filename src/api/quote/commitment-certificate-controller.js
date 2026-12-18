@@ -6,7 +6,7 @@ import {
   COMMITMENT_CERTIFICATE_NO_RESULTS
 } from '../../services/db/quotes/create-commitment-certificate.js'
 import { dbGetQuote } from '../../services/db/quotes/get-quote.js'
-import { sendCommitmentCertificateEmail } from './helpers/send-commitment-certificate-email.js'
+import { sendCertificateCreatedEmails } from './helpers/send-certificate-created-emails.js'
 import { statusCodes } from '../../common/constants/status-codes.js'
 import { referenceParamSchema } from './validation/reference-param-schema.js'
 
@@ -40,13 +40,16 @@ import { referenceParamSchema } from './validation/reference-param-schema.js'
  *       user and it is deleted.
  *
  *       Once everything is saved, the request to use confirmation email is
- *       sent to the quote's email address, with a link to the quote's
- *       commitment certificate, and its notification is recorded. The quote's
- *       email address is the one given in the quote journey, which can differ
- *       from the email of the Defra ID account that completed request to use.
+ *       sent to the email address of the Defra ID account that completed
+ *       request to use, with a link to the quote's commitment certificate, and
+ *       its notification is recorded. That is the only account that can open
+ *       the certificate. Its email address is the one Check your answers
+ *       showed, and can differ from the one given in the quote journey.
  *       Nothing about the email can fail the request, which cannot be
  *       repeated: a quote that cannot be read back, or an email that cannot
- *       be sent, is logged, and a failed send is recorded without an id. The
+ *       be sent, is logged, and a failed send is recorded without an id. A
+ *       send Notify refuses, such as one to an address its key cannot deliver
+ *       to, is not retried, so it does not hold up the response. The
  *       quote stays committed either way.
  *     parameters:
  *       - in: path
@@ -181,7 +184,7 @@ import { referenceParamSchema } from './validation/reference-param-schema.js'
  *                     enum: [full-planning-permission, outline-planning-permission, hybrid-planning-permission, other]
  *     responses:
  *       200:
- *         description: Commitment certificate creation recorded; the request to use confirmation email is then sent, and a failure to send it is logged rather than failing the request
+ *         description: Commitment certificate creation recorded; the request to use confirmation email and the email to the Natural England operations team are then sent, and a failure to send either is logged rather than failing the request
  *       400:
  *         description: Reference format or body is invalid
  *       404:
@@ -225,7 +228,7 @@ export const commitmentCertificateController = {
     })
 
     if (outcome === COMMITMENT_CERTIFICATE_CREATED) {
-      await sendCommitmentCertificateEmail({ db: request.pg, reference, levy })
+      await sendCertificateCreatedEmails({ db: request.pg, reference, levy })
       return h.response().code(statusCodes.ok)
     }
 

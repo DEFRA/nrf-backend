@@ -44,9 +44,7 @@ describe('buildRetrieveQuoteEmailContent', () => {
     )
 
     expect(content).toContain('## Get help with the nature restoration levy')
-    expect(content).toMatch(
-      /\[Find out about call charges \(opens in new tab\)\]\(https:\/\/\S+\)$/
-    )
+    expect(content).toMatch(/\[Find out about call charges\]\(https:\/\/\S+\)$/)
     expect(content).not.toContain('What do you think of this service')
   })
 
