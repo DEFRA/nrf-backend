@@ -9,6 +9,8 @@ import { originalUnits } from '../../../test-utils/fixtures/capacity.js'
 
 vi.mock('../../sns/publish-event.js')
 
+const edpId = 1
+
 describe('dbGetCommittedQuoteUnits', () => {
   const getServer = setupTestServer()
 
@@ -19,13 +21,18 @@ describe('dbGetCommittedQuoteUnits', () => {
       'a quote with no commitment certificate',
       { units: originalUnits, committed: false },
       null
+    ],
+    [
+      'a committed quote in another EDP',
+      { units: originalUnits, edpId: edpId + 1 },
+      null
     ]
   ])('should return the units of %s', async (_, answers, expected) => {
     const units = await inRolledBackSnapshot({
       pool: getServer().pg,
       callback: async (db) => {
         const reference = await insertQuoteRow({ db, answers })
-        return dbGetCommittedQuoteUnits({ db, reference })
+        return dbGetCommittedQuoteUnits({ db, reference, edpId })
       }
     })
 
@@ -36,7 +43,8 @@ describe('dbGetCommittedQuoteUnits', () => {
     expect(
       await dbGetCommittedQuoteUnits({
         db: getServer().pg,
-        reference: unknownReference
+        reference: unknownReference,
+        edpId
       })
     ).toBeNull()
   })

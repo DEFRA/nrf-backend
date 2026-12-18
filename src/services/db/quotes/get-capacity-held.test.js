@@ -92,6 +92,12 @@ describe('dbGetCapacityHeld', () => {
       amendedUnits
     ],
     [
+      'its original is in another EDP',
+      { units: originalUnits, edpId: edpId + 1 },
+      levyAmendment,
+      amendedUnits
+    ],
+    [
       'the original permission did not rely on the levy',
       { units: originalUnits },
       { isOriginalNrl: false },

@@ -112,6 +112,27 @@ describe('Capacity check endpoint', () => {
       })
     })
 
+    it('should compare all the units when the original certificate is in another EDP', async () => {
+      const otherEdpId = edpId + 1
+      await leaveRemainingCapacity({
+        server: getServer(),
+        mswServer,
+        edpId: otherEdpId,
+        remaining: 500
+      })
+
+      expect(
+        await check({
+          housingUnits: originalUnits,
+          originalNrlReference,
+          edpId: otherEdpId
+        })
+      ).toEqual({
+        statusCode: 200,
+        body: { outcome: capacityOutcome.notEnough }
+      })
+    })
+
     it.each([
       ['fewer', originalUnits - 200],
       ['the same', originalUnits]

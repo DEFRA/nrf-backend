@@ -8,11 +8,12 @@ import { assessCapacity } from './assess-capacity.js'
  * @param {object} params
  * @param {import('../../common/helpers/postgres.js').Db} params.db
  * @param {string} [params.originalNrlReference]
- * @returns {Promise<number | null>} the original certificate's units, or null when there is no committed original
+ * @param {number} params.edpId
+ * @returns {Promise<number | null>} the original certificate's units, or null when there is no committed original in the EDP
  */
-const getOriginalUnits = ({ db, originalNrlReference }) =>
+const getOriginalUnits = ({ db, originalNrlReference, edpId }) =>
   originalNrlReference
-    ? dbGetCommittedQuoteUnits({ db, reference: originalNrlReference })
+    ? dbGetCommittedQuoteUnits({ db, reference: originalNrlReference, edpId })
     : Promise.resolve(null)
 
 /**
@@ -28,8 +29,9 @@ const getOriginalUnits = ({ db, originalNrlReference }) =>
  *       in that EDP. For an amendment, send the original NRL reference: only
  *       the units added to the original certificate are compared, and when the
  *       original certificate covers all the units the outcome is
- *       original_covers_units. A reference with no commitment certificate is
- *       ignored and all the units are compared. The check holds no capacity.
+ *       original_covers_units. A reference with no commitment certificate, or
+ *       whose quote is in another EDP, is ignored and all the units are
+ *       compared. The check holds no capacity.
  *     requestBody:
  *       required: true
  *       content:
@@ -78,7 +80,7 @@ export const checkCapacityController = {
     const { housingUnits, originalNrlReference, edpId } = request.payload
     const db = request.pg
     const [originalUnits, capacityHeld, edpCapacity] = await Promise.all([
-      getOriginalUnits({ db, originalNrlReference }),
+      getOriginalUnits({ db, originalNrlReference, edpId }),
       dbGetCapacityHeld({ db, edpId }),
       getEdpCapacity({ edpId })
     ])
