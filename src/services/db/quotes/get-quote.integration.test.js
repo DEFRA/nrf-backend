@@ -10,8 +10,11 @@ import {
   EMAIL_TYPE_QUOTE_RESULTS,
   EMAIL_TYPE_RETRIEVE_QUOTE_LINK
 } from '../../../common/constants/email-type.js'
+import { setupImpactAssessorMswServer } from '../../../test-utils/impact-assessor-handlers.js'
 
 vi.mock('../../sns/publish-event.js')
+
+setupImpactAssessorMswServer()
 
 describe('dbGetQuote with a retrieve quote email', () => {
   const getServer = setupTestServer()

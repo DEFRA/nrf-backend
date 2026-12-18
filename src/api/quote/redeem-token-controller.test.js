@@ -5,8 +5,11 @@ import {
   redeemToken,
   sendRedeemTokenRequest
 } from '../../test-utils/quote-request-helpers.js'
+import { setupImpactAssessorMswServer } from '../../test-utils/impact-assessor-handlers.js'
 
 vi.mock('../../services/sns/publish-event.js')
+
+setupImpactAssessorMswServer()
 
 describe('Redeem quote token endpoint', () => {
   const getServer = setupTestServer()

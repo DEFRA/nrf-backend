@@ -2,8 +2,13 @@ import {
   expectedNeOperationsCertificateEmail,
   NE_OPERATIONS_CERTIFICATE_EMAIL_SUBJECT_WORDING,
   SECOND_NRL_REFERENCE,
+  lpasEmailLine,
   validNeOperationsCertificateEmailInput
 } from '../../../test-utils/fixtures/emails.js'
+import {
+  LPA_BROADLAND,
+  LPAS_NOT_RECORDED
+} from '../../../test-utils/fixtures/lpas.js'
 import { buildNeOperationsCertificateEmailContent } from './build-ne-operations-certificate-email-content.js'
 
 describe('buildNeOperationsCertificateEmailContent', () => {
@@ -26,14 +31,23 @@ describe('buildNeOperationsCertificateEmailContent', () => {
     )
   })
 
-  it('names a single LPA on its own', () => {
+  it.each([
+    {
+      case: 'names a single LPA on its own',
+      lpaNames: [LPA_BROADLAND],
+      shown: [LPA_BROADLAND]
+    },
+    {
+      case: 'says the LPAs were not recorded when there are none',
+      lpaNames: [],
+      shown: LPAS_NOT_RECORDED
+    }
+  ])('$case', ({ lpaNames, shown }) => {
     const { content } = buildNeOperationsCertificateEmailContent({
       ...validNeOperationsCertificateEmailInput,
-      lpaNames: ['Norwich City Council']
+      lpaNames
     })
 
-    expect(content).toContain(
-      'Local planning authorities: Norwich City Council\n'
-    )
+    expect(content).toContain(lpasEmailLine(shown))
   })
 })

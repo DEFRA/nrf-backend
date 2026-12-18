@@ -4,6 +4,8 @@ import {
   NE_OPERATIONS_CERTIFICATE_EMAIL_TEMPLATE
 } from './ne-operations-certificate-email-template.js'
 
+const LPAS_NOT_RECORDED = 'Not recorded'
+
 /**
  * Builds the email telling the Natural England operations team a commitment
  * certificate was created, by filling in its Notify-style template. It is sent
@@ -13,7 +15,7 @@ import {
  * @param {object} params
  * @param {string} params.nrfQuoteReference
  * @param {string} params.developerEmailAddress - the Defra ID email of the user who requested to use the levy
- * @param {string[]} params.lpaNames - the name of every LPA the quote's boundary overlaps
+ * @param {string[]} params.lpaNames - the name of every LPA the quote's boundary overlaps; empty when not recorded
  * @param {string} params.certificateUrl - link to the quote's commitment certificate
  * @returns {import('./build-quote-email-content.js').EmailContent}
  */
@@ -26,7 +28,7 @@ export const buildNeOperationsCertificateEmailContent = ({
   const values = {
     nrfQuoteReference,
     developerEmailAddress,
-    lpaNames: lpaNames.join(', '),
+    lpaNames: lpaNames.length ? lpaNames.join(', ') : LPAS_NOT_RECORDED,
     certificateUrl
   }
 

@@ -4,6 +4,7 @@ import {
   commitmentOrganisation,
   commitmentUser
 } from '../../../test-utils/fixtures/quotePayloads.js'
+import { QUOTE_LPA_NAMES } from '../../../test-utils/fixtures/lpas.js'
 
 vi.mock('../../../common/helpers/notify-status-url.js', () => ({
   buildNotifyStatusUrl: vi.fn()
@@ -20,6 +21,7 @@ const baseRow = {
   is_amendment: null,
   created_at: '2026-03-23T00:00:00.000Z',
   residential_building_count: 10,
+  lpas: QUOTE_LPA_NAMES,
   boundary_geodata: '{"type":"Polygon"}',
   boundary_entry_type: 'upload',
   boundary_filename: 'site-boundary.shp',
@@ -27,6 +29,12 @@ const baseRow = {
 }
 
 describe('mapQuoteRows', () => {
+  it('maps LPAs that were never recorded to an empty list', () => {
+    const result = mapQuoteRows([{ ...baseRow, edp_id: null, lpas: null }])
+
+    expect(result.lpaNames).toEqual([])
+  })
+
   it('maps the commitment certificate creation time', () => {
     const createdAt = new Date('2026-05-01T10:30:00.000Z')
 
@@ -163,6 +171,7 @@ describe('mapQuoteRows', () => {
       commitmentCertificateCreatedAt: null,
       planningType: undefined,
       housingUnits: 10,
+      lpaNames: QUOTE_LPA_NAMES,
       boundary: {
         geoJsonWgs84: '{"type":"Polygon"}',
         userInputType: 'upload',

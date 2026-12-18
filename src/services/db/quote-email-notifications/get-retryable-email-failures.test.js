@@ -15,8 +15,11 @@ import {
   minutesAgo
 } from '../../../test-utils/quote-request-helpers.js'
 import { publishEvent } from '../../sns/publish-event.js'
+import { setupImpactAssessorMswServer } from '../../../test-utils/impact-assessor-handlers.js'
 
 vi.mock('../../sns/publish-event.js')
+
+setupImpactAssessorMswServer()
 
 describe('dbGetRetryableEmailFailures', () => {
   const getServer = setupTestServer()

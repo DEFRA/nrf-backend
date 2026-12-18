@@ -4,7 +4,6 @@ import { createLogger } from '../../../common/helpers/logging/logger.js'
 import { sendEmail } from '../../../services/send-email/send-email-client.js'
 import { buildNeOperationsCertificateEmailContent } from './build-ne-operations-certificate-email-content.js'
 import { buildCommitmentCertificateLink } from './build-commitment-certificate-link.js'
-import { getQuoteLpaNames } from './get-quote-lpa-names.js'
 import { recordEmailNotification } from './record-email-notification.js'
 
 const logger = createLogger()
@@ -44,7 +43,7 @@ const sendOperationsEmail = async ({ quote, emailReference }) => {
       emailBodyVariables: buildNeOperationsCertificateEmailContent({
         nrfQuoteReference: reference,
         developerEmailAddress: signedInUserEmail(quote),
-        lpaNames: getQuoteLpaNames(quote),
+        lpaNames: quote.lpaNames,
         certificateUrl: buildCommitmentCertificateLink({ reference })
       }),
       templateId: config.get('notify.templateIds.commitmentCertificate')

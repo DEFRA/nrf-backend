@@ -307,6 +307,12 @@ const config = convict({
       default: 'http://localhost:8085',
       nullable: true,
       env: 'IMPACT_ASSESSOR_URL'
+    },
+    boundaryLpasTimeoutMs: {
+      doc: 'How long to wait for the impact assessor to look up the LPAs for a quote boundary. Saving a quote waits for it, and a quote whose lookup times out is saved without them.',
+      format: 'nat',
+      default: 5000,
+      env: 'IMPACT_ASSESSOR_BOUNDARY_LPAS_TIMEOUT_MS'
     }
   },
   s3: {

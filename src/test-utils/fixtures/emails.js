@@ -4,6 +4,7 @@ import {
   validEdpsPayload,
   validQuotePayload
 } from './quotePayloads.js'
+import { LPAS_NOT_RECORDED, QUOTE_LPA_NAMES } from './lpas.js'
 
 const NRL_REFERENCE = 'NRL-000042'
 
@@ -157,7 +158,8 @@ export const commitmentCertificateEmailQuoteRow = {
   user_defra_id: commitmentUser.defraId,
   user_email: commitmentUser.email,
   edp_id: validEdpsPayload.edps[0].edpId,
-  edp_name: validEdpsPayload.edps[0].edpName
+  edp_name: validEdpsPayload.edps[0].edpName,
+  lpas: QUOTE_LPA_NAMES
 }
 
 /**
@@ -285,17 +287,21 @@ export const NE_OPERATIONS_CERTIFICATE_EMAIL_TYPE = 'ne_operations_certificate'
  */
 export const NE_OPERATIONS_TEST_EMAIL_ADDRESS = 'nrfjourneytests@gmail.com'
 
-export const PLACEHOLDER_LPA_NAMES = [
-  'Placeholder LPA one',
-  'Placeholder LPA two'
-]
-
 export const validNeOperationsCertificateEmailInput = {
   nrfQuoteReference: NRL_REFERENCE,
   developerEmailAddress: commitmentUser.email,
-  lpaNames: PLACEHOLDER_LPA_NAMES,
+  lpaNames: QUOTE_LPA_NAMES,
   certificateUrl: validCommitmentCertificateEmailInput.certificateUrl
 }
+
+/**
+ * The line of the Natural England operations email that lists the LPAs.
+ * @param {readonly string[] | typeof LPAS_NOT_RECORDED} lpaNames - the names,
+ *   or `LPAS_NOT_RECORDED`
+ * @returns {string}
+ */
+export const lpasEmailLine = (lpaNames) =>
+  `Local planning authorities: ${lpaNames === LPAS_NOT_RECORDED ? lpaNames : lpaNames.join(', ')}\n`
 
 /**
  * The whole Natural England operations email for
@@ -308,6 +314,5 @@ export const expectedNeOperationsCertificateEmail = {
 
 NRL reference: NRL-000042
 Developer email address: ${commitmentUser.email}
-Local planning authorities: Placeholder LPA one, Placeholder LPA two
-Commitment certificate: ${SERVICE_URL}/request-to-use/commitment-certificate/NRL-000042`
+${lpasEmailLine(QUOTE_LPA_NAMES)}Commitment certificate: ${SERVICE_URL}/request-to-use/commitment-certificate/NRL-000042`
 }

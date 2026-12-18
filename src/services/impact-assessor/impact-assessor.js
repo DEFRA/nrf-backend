@@ -1,3 +1,4 @@
+import joi from 'joi'
 import {
   BOUNDARY_ERRORS,
   boundaryCheckResponseSchema,
@@ -11,6 +12,13 @@ import { createLogger } from '../../common/helpers/logging/logger.js'
 const logger = createLogger()
 
 const COMPARE_BOUNDARIES_PATH = '/compare-boundaries'
+const BOUNDARY_LPAS_PATH = '/boundary-lpas'
+
+const boundaryLpasResponseSchema = joi
+  .object({
+    lpaNames: joi.array().items(joi.string().min(1)).unique().required()
+  })
+  .unknown(true)
 
 /**
  * A GeoJSON geometry, feature or feature collection.
@@ -239,6 +247,50 @@ export async function compareBoundaries({ boundaryOriginal, boundaryNew }) {
   } catch (error) {
     logger.error(error, `Error calling impact assessor - url: ${url}`)
     return { error: BOUNDARY_ERRORS.SERVICE.IMPACT_ASSESSOR_UNREACHABLE }
+  }
+}
+
+/**
+ * Look up the names of the local planning authorities (LPAs) a boundary
+ * overlaps. Never throws: a lookup that fails, times out or returns something
+ * unexpected is logged and gives null, so the caller can carry on without the
+ * names.
+ *
+ * @param {GeoJson} boundary - a polygon in its original CRS, which a `crs`
+ *   member names unless it is WGS84
+ * @returns {Promise<string[] | null>} the names, distinct and sorted, which may
+ *   be empty when no LPA overlaps the boundary; null when the lookup failed
+ */
+export async function getBoundaryLpaNames(boundary) {
+  const url = `${getImpactAssessorUrl()}${BOUNDARY_LPAS_PATH}`
+
+  try {
+    const response = await fetch(url, {
+      method: 'POST',
+      headers: impactAssessorHeaders({ 'Content-Type': 'application/json' }),
+      body: JSON.stringify({ boundary }),
+      signal: AbortSignal.timeout(
+        config.get('impactAssessor.boundaryLpasTimeoutMs')
+      )
+    })
+
+    if (!response.ok) {
+      const { error: code } = await response.json().catch(() => ({}))
+      throw new Error(
+        `Impact assessor responded ${response.status} ${code ?? 'with no error code'}`
+      )
+    }
+
+    const { value, error } = boundaryLpasResponseSchema.validate(
+      await response.json()
+    )
+    if (error) {
+      throw error
+    }
+    return value.lpaNames
+  } catch (error) {
+    logger.error(error, `LPA lookup failed - url: ${url}`)
+    return null
   }
 }
 

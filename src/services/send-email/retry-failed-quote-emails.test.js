@@ -3,6 +3,7 @@ import { dbGetRetryableEmailFailures } from '../db/quote-email-notifications/get
 import { dbUpdateEmailNotificationForRetry } from '../db/quote-email-notifications/update-email-notification-for-retry.js'
 import { dbUpdateEmailNotificationStatus } from '../db/quote-email-notifications/update-email-notification-status.js'
 import { dbGetQuoteById } from '../db/quotes/get-quote-by-id.js'
+import { QUOTE_LPA_NAMES } from '../../test-utils/fixtures/lpas.js'
 import { sendQuoteEmail } from '../../api/quote/helpers/send-quote-email.js'
 import { sendRetrieveQuoteEmailWithFreshToken } from '../../api/quote/helpers/send-retrieve-quote-email-with-fresh-token.js'
 import {
@@ -19,7 +20,10 @@ import {
   mockNotifyClient,
   sentNotificationId
 } from '../../test-utils/mock-notify-client.js'
-import { NE_OPERATIONS_TEST_EMAIL_ADDRESS } from '../../test-utils/fixtures/emails.js'
+import {
+  lpasEmailLine,
+  NE_OPERATIONS_TEST_EMAIL_ADDRESS
+} from '../../test-utils/fixtures/emails.js'
 
 vi.mock('./notify-client.js')
 vi.mock('../db/quote-email-notifications/get-retryable-email-failures.js')
@@ -58,6 +62,7 @@ const makeQuote = (id) => ({
   reference: `NRF-00000${id}`,
   planningType: 'full-planning-permission',
   housingUnits: 5,
+  lpaNames: QUOTE_LPA_NAMES,
   email: { address: 'adeola@example.com' },
   // The account that completed request to use, whose email address differs
   // from the quote's: the certificate email goes to this one
@@ -520,6 +525,9 @@ describe('retryFailedQuoteEmails', () => {
     expect(options.reference).toBe('NRF-0000042-ne-operations-retry-2')
     expect(options.personalisation.content).toContain(
       `Developer email address: ${makeQuote(42).user.email}`
+    )
+    expect(options.personalisation.content).toContain(
+      lpasEmailLine(QUOTE_LPA_NAMES)
     )
     expect(dbUpdateEmailNotificationForRetry).toHaveBeenCalledWith({
       db: client,
