@@ -9,6 +9,7 @@ import {
   mockQuoteEmailDb
 } from '../../../test-utils/mock-notify-client.js'
 import { sendCertificateCreatedEmails } from './send-certificate-created-emails.js'
+import { dbConnectionError } from '../../../test-utils/fixtures/db-errors.js'
 
 vi.mock('../../../services/send-email/notify-client.js')
 
@@ -60,7 +61,7 @@ describe('sendCertificateCreatedEmails', () => {
   })
 
   it('logs and sends nothing when the saved quote cannot be read back', async () => {
-    db.query.mockRejectedValue(new Error('Connection terminated'))
+    db.query.mockRejectedValue(dbConnectionError())
 
     await expect(send()).resolves.toBeUndefined()
 

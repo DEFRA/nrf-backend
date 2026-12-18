@@ -2,14 +2,24 @@ import { config } from '../../../config.js'
 import {
   commitmentCertificateEmailQuoteRow,
   expectedNeOperationsCertificateEmail,
+  lpasEmailLine,
   NE_OPERATIONS_CERTIFICATE_EMAIL_TYPE,
   NE_OPERATIONS_TEST_EMAIL_ADDRESS
 } from '../../../test-utils/fixtures/emails.js'
+import {
+  LPAS_NOT_RECORDED,
+  QUOTE_LPA_NAMES
+} from '../../../test-utils/fixtures/lpas.js'
+import {
+  failedBoundaryLpasHandler,
+  setupImpactAssessorMswServer
+} from '../../../test-utils/impact-assessor-handlers.js'
 import {
   FAILED_NOTIFY_SENDS,
   INSERT_EMAIL_NOTIFICATION,
   mockNotifyClient,
   mockQuoteEmailDb,
+  SAVE_QUOTE_LPAS,
   sentNotificationId
 } from '../../../test-utils/mock-notify-client.js'
 import { mapQuoteRows } from '../../../services/db/quotes/quote-row-mapper.js'
@@ -17,6 +27,7 @@ import {
   resendNeOperationsCertificateEmail,
   sendNeOperationsCertificateEmail
 } from './send-ne-operations-certificate-email.js'
+import { dbConnectionError } from '../../../test-utils/fixtures/db-errors.js'
 
 vi.mock('../../../services/send-email/notify-client.js')
 
@@ -33,6 +44,13 @@ const { id: QUOTE_ID, reference: REFERENCE } =
   commitmentCertificateEmailQuoteRow
 
 const storedQuote = mapQuoteRows([commitmentCertificateEmailQuoteRow])
+// A quote whose LPAs were not found when it was saved, and whose names found
+// when request to use was completed could not be saved either
+const quoteWithoutLpas = mapQuoteRows([
+  { ...commitmentCertificateEmailQuoteRow, lpas: null }
+])
+
+const mswServer = setupImpactAssessorMswServer()
 
 describe('sendNeOperationsCertificateEmail', () => {
   let db
@@ -113,6 +131,7 @@ describe('resendNeOperationsCertificateEmail', () => {
 
   it('sends the same email again, with a Notify reference that names the retry', async () => {
     const sent = await resendNeOperationsCertificateEmail({
+      db: mockQuoteEmailDb(commitmentCertificateEmailQuoteRow),
       quote: storedQuote,
       retryNo: 2
     })
@@ -132,7 +151,11 @@ describe('resendNeOperationsCertificateEmail', () => {
       arrange(notifySendEmail)
 
       await expect(
-        resendNeOperationsCertificateEmail({ quote: storedQuote, retryNo: 1 })
+        resendNeOperationsCertificateEmail({
+          db: mockQuoteEmailDb(commitmentCertificateEmailQuoteRow),
+          quote: storedQuote,
+          retryNo: 1
+        })
       ).resolves.toBeNull()
 
       expect(mockLogger.error).toHaveBeenCalledWith(
@@ -141,4 +164,46 @@ describe('resendNeOperationsCertificateEmail', () => {
       )
     }
   )
+
+  describe('for a quote whose LPAs were never saved', () => {
+    const resend = (db) =>
+      resendNeOperationsCertificateEmail({
+        db,
+        quote: quoteWithoutLpas,
+        retryNo: 1
+      })
+
+    const sentContent = () =>
+      notifySendEmail.mock.calls[0][2].personalisation.content
+
+    it('looks the LPAs up again, saves them and sends them', async () => {
+      const db = mockQuoteEmailDb(commitmentCertificateEmailQuoteRow)
+
+      await resend(db)
+
+      expect(sentContent()).toContain(lpasEmailLine(QUOTE_LPA_NAMES))
+      expect(db.query).toHaveBeenCalledWith(
+        expect.stringContaining(SAVE_QUOTE_LPAS),
+        [QUOTE_ID, JSON.stringify(QUOTE_LPA_NAMES)]
+      )
+    })
+
+    it('still sends the names found when saving them fails again', async () => {
+      await resend(
+        mockQuoteEmailDb(commitmentCertificateEmailQuoteRow, {
+          saveLpasError: dbConnectionError()
+        })
+      )
+
+      expect(sentContent()).toContain(lpasEmailLine(QUOTE_LPA_NAMES))
+    })
+
+    it('sends the email saying the LPAs were not recorded when the lookup fails', async () => {
+      mswServer.use(failedBoundaryLpasHandler())
+
+      await resend(mockQuoteEmailDb(commitmentCertificateEmailQuoteRow))
+
+      expect(sentContent()).toContain(lpasEmailLine(LPAS_NOT_RECORDED))
+    })
+  })
 })

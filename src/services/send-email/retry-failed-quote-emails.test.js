@@ -24,6 +24,7 @@ import {
   lpasEmailLine,
   NE_OPERATIONS_TEST_EMAIL_ADDRESS
 } from '../../test-utils/fixtures/emails.js'
+import { dbConnectionError } from '../../test-utils/fixtures/db-errors.js'
 
 vi.mock('./notify-client.js')
 vi.mock('../db/quote-email-notifications/get-retryable-email-failures.js')
@@ -272,7 +273,7 @@ describe('retryFailedQuoteEmails', () => {
         email_type: EMAIL_TYPE_QUOTE_RESULTS
       }
     ])
-    dbGetQuoteById.mockRejectedValue(new Error('connection terminated'))
+    dbGetQuoteById.mockRejectedValue(dbConnectionError())
 
     await retryFailedQuoteEmails({ pool })
 
@@ -578,7 +579,7 @@ describe('retryFailedQuoteEmails', () => {
     const { pool, client } = makePool(true)
     client.query.mockImplementation(async (sql) => {
       if (sql.includes('pg_advisory_unlock')) {
-        throw new Error('connection terminated')
+        throw dbConnectionError()
       }
       return { rows: [{ locked: true }] }
     })

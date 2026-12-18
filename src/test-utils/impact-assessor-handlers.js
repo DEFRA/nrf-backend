@@ -4,13 +4,23 @@ import { getImpactAssessorUrl } from '../services/impact-assessor/impact-assesso
 import { QUOTE_LPA_NAMES } from './fixtures/lpas.js'
 import { setupMswServer } from './setup-msw-server.js'
 
+const UNNAMED_LPA = 'unnamed_lpa'
+
 /**
  * The impact assessor's answer to an LPA lookup that found an LPA with no
- * name.
+ * name, shaped as its POST /boundary-lpas returns it: FastAPI puts the error
+ * under `detail`.
  */
 export const UNNAMED_LPA_ERROR = Object.freeze({
   status: 500,
-  body: { error: 'unnamed_lpa', boundary: null }
+  code: UNNAMED_LPA,
+  body: {
+    detail: {
+      error: UNNAMED_LPA,
+      boundary: null,
+      message: 'An LPA the boundary overlaps has no name'
+    }
+  }
 })
 
 /**

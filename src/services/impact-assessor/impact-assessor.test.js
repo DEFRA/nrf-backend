@@ -766,7 +766,7 @@ describe('getBoundaryLpaNames', () => {
 
     expect(errorSpy).toHaveBeenCalledWith(
       expect.objectContaining({
-        message: expect.stringContaining(UNNAMED_LPA_ERROR.body.error)
+        message: expect.stringContaining(UNNAMED_LPA_ERROR.code)
       }),
       expect.any(String)
     )

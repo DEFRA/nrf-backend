@@ -275,7 +275,9 @@ export async function getBoundaryLpaNames(boundary) {
     })
 
     if (!response.ok) {
-      const { error: code } = await response.json().catch(() => ({}))
+      // FastAPI puts the error under `detail`
+      const body = await response.json().catch(() => ({}))
+      const code = body?.detail?.error
       throw new Error(
         `Impact assessor responded ${response.status} ${code ?? 'with no error code'}`
       )

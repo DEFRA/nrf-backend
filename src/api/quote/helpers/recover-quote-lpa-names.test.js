@@ -1,16 +1,20 @@
 import { audit } from '@defra/cdp-auditing'
 
-import { dbGetQuoteBoundary } from '../../../services/db/quotes/get-quote-boundary.js'
-import { dbSaveQuoteLpas } from '../../../services/db/quotes/save-quote-lpas.js'
 import { boundaryGeojson } from '../../../test-utils/fixtures/boundaryGeojson.js'
 import { commitmentCertificateEmailQuoteRow } from '../../../test-utils/fixtures/emails.js'
 import { QUOTE_LPA_NAMES } from '../../../test-utils/fixtures/lpas.js'
-import { findQuoteLpaNames } from './find-quote-lpa-names.js'
+import {
+  failedBoundaryLpasHandler,
+  recordingBoundaryLpasHandler,
+  setupImpactAssessorMswServer
+} from '../../../test-utils/impact-assessor-handlers.js'
+import {
+  mockQuoteEmailDb,
+  READ_QUOTE_BOUNDARY,
+  SAVE_QUOTE_LPAS
+} from '../../../test-utils/mock-notify-client.js'
 import { recoverQuoteLpaNames } from './recover-quote-lpa-names.js'
-
-vi.mock('../../../services/db/quotes/get-quote-boundary.js')
-vi.mock('../../../services/db/quotes/save-quote-lpas.js')
-vi.mock('./find-quote-lpa-names.js')
+import { dbConnectionError } from '../../../test-utils/fixtures/db-errors.js'
 
 const mockLogger = vi.hoisted(() => ({
   info: vi.fn(),
@@ -22,63 +26,95 @@ vi.mock('../../../common/helpers/logging/logger.js', () => ({
 }))
 
 const { id, reference } = commitmentCertificateEmailQuoteRow
-const { boundaryGeometryOriginal: boundary } = boundaryGeojson
 const quoteWithoutLpas = { id, reference, lpaNames: [] }
-const db = { query: vi.fn() }
 
 describe('recoverQuoteLpaNames', () => {
-  beforeEach(() => {
-    vi.mocked(dbGetQuoteBoundary).mockResolvedValue(boundary)
-    vi.mocked(findQuoteLpaNames).mockResolvedValue(QUOTE_LPA_NAMES)
-    vi.mocked(dbSaveQuoteLpas).mockResolvedValue(true)
-  })
+  const mswServer = setupImpactAssessorMswServer()
 
-  const recover = (quote = quoteWithoutLpas) =>
-    recoverQuoteLpaNames({ db, quote })
+  const quoteDb = (options) =>
+    mockQuoteEmailDb(commitmentCertificateEmailQuoteRow, options)
+
+  const savesOf = (db) =>
+    db.query.mock.calls.filter(([sql]) => sql.includes(SAVE_QUOTE_LPAS))
 
   it('returns the saved names without looking them up when the quote has some', async () => {
-    const lpaNames = await recover({
-      ...quoteWithoutLpas,
-      lpaNames: QUOTE_LPA_NAMES
+    const { handler, requests } = recordingBoundaryLpasHandler()
+    mswServer.use(handler)
+    const db = quoteDb()
+
+    const lpaNames = await recoverQuoteLpaNames({
+      db,
+      quote: { ...quoteWithoutLpas, lpaNames: QUOTE_LPA_NAMES }
     })
 
     expect(lpaNames).toEqual(QUOTE_LPA_NAMES)
-    expect(dbGetQuoteBoundary).not.toHaveBeenCalled()
+    expect(requests).toEqual([])
+    expect(db.query).not.toHaveBeenCalled()
   })
 
-  it('looks the names up from the saved boundary, saves them and returns them', async () => {
-    const lpaNames = await recover()
+  it('looks the names up from the saved boundary, saves them, audits them and returns them', async () => {
+    const { handler, requests } = recordingBoundaryLpasHandler()
+    mswServer.use(handler)
+    const db = quoteDb()
 
-    expect(dbGetQuoteBoundary).toHaveBeenCalledWith({ db, quoteId: id })
-    expect(findQuoteLpaNames).toHaveBeenCalledWith({ boundary, reference })
-    expect(dbSaveQuoteLpas).toHaveBeenCalledWith({
-      db,
-      quoteId: id,
-      lpaNames: QUOTE_LPA_NAMES
-    })
+    const lpaNames = await recoverQuoteLpaNames({ db, quote: quoteWithoutLpas })
+
+    expect(requests).toEqual([
+      { boundary: boundaryGeojson.boundaryGeometryOriginal }
+    ])
+    expect(savesOf(db)).toEqual([
+      [expect.any(String), [id, JSON.stringify(QUOTE_LPA_NAMES)]]
+    ])
+    expect(audit).toHaveBeenCalledWith(
+      expect.objectContaining({
+        context: { quote: { reference, lpaNames: QUOTE_LPA_NAMES } }
+      })
+    )
     expect(lpaNames).toEqual(QUOTE_LPA_NAMES)
   })
 
   it('does not audit names it did not save', async () => {
-    vi.mocked(dbSaveQuoteLpas).mockResolvedValue(false)
+    const db = quoteDb({ lpasAlreadySaved: true })
 
-    expect(await recover()).toEqual(QUOTE_LPA_NAMES)
+    expect(await recoverQuoteLpaNames({ db, quote: quoteWithoutLpas })).toEqual(
+      QUOTE_LPA_NAMES
+    )
     expect(audit).not.toHaveBeenCalled()
   })
 
-  it('returns no names when the quote is no longer there', async () => {
-    vi.mocked(dbGetQuoteBoundary).mockResolvedValue(null)
+  it('returns no names, and saves none, when the lookup fails', async () => {
+    mswServer.use(failedBoundaryLpasHandler())
+    const db = quoteDb()
 
-    expect(await recover()).toEqual([])
-    expect(findQuoteLpaNames).not.toHaveBeenCalled()
+    expect(await recoverQuoteLpaNames({ db, quote: quoteWithoutLpas })).toEqual(
+      []
+    )
+    expect(savesOf(db)).toEqual([])
+  })
+
+  it('returns no names when the quote is no longer there', async () => {
+    const { handler, requests } = recordingBoundaryLpasHandler()
+    mswServer.use(handler)
+    const db = { query: vi.fn().mockResolvedValue({ rows: [] }) }
+
+    expect(await recoverQuoteLpaNames({ db, quote: quoteWithoutLpas })).toEqual(
+      []
+    )
+    expect(db.query).toHaveBeenCalledWith(
+      expect.stringContaining(READ_QUOTE_BOUNDARY),
+      [id]
+    )
+    expect(requests).toEqual([])
   })
 
   it('logs and returns no names when the boundary cannot be read', async () => {
-    vi.mocked(dbGetQuoteBoundary).mockRejectedValue(
-      new Error('Connection terminated')
-    )
+    const db = {
+      query: vi.fn().mockRejectedValue(dbConnectionError())
+    }
 
-    expect(await recover()).toEqual([])
+    expect(await recoverQuoteLpaNames({ db, quote: quoteWithoutLpas })).toEqual(
+      []
+    )
     expect(mockLogger.error).toHaveBeenCalledWith(
       expect.any(Error),
       expect.stringContaining(reference)
@@ -86,11 +122,11 @@ describe('recoverQuoteLpaNames', () => {
   })
 
   it('logs and still returns the names when they cannot be saved', async () => {
-    vi.mocked(dbSaveQuoteLpas).mockRejectedValue(
-      new Error('Connection terminated')
-    )
+    const db = quoteDb({ saveLpasError: dbConnectionError() })
 
-    expect(await recover()).toEqual(QUOTE_LPA_NAMES)
+    expect(await recoverQuoteLpaNames({ db, quote: quoteWithoutLpas })).toEqual(
+      QUOTE_LPA_NAMES
+    )
     expect(audit).not.toHaveBeenCalled()
     expect(mockLogger.error).toHaveBeenCalledWith(
       expect.any(Error),

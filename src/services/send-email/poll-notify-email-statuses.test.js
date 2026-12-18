@@ -2,6 +2,7 @@ import { pollNotifyEmailStatuses } from './poll-notify-email-statuses.js'
 import { dbGetPendingEmailNotifications } from '../db/quote-email-notifications/get-pending-email-notifications.js'
 import { dbUpdateEmailNotificationStatus } from '../db/quote-email-notifications/update-email-notification-status.js'
 import { getNotificationStatus } from './get-notification-status.js'
+import { dbConnectionError } from '../../test-utils/fixtures/db-errors.js'
 
 vi.mock('../db/quote-email-notifications/get-pending-email-notifications.js')
 vi.mock('../db/quote-email-notifications/update-email-notification-status.js')
@@ -119,9 +120,7 @@ describe('pollNotifyEmailStatuses', () => {
       sentAt: null,
       completedAt: null
     })
-    dbUpdateEmailNotificationStatus.mockRejectedValueOnce(
-      new Error('connection terminated')
-    )
+    dbUpdateEmailNotificationStatus.mockRejectedValueOnce(dbConnectionError())
 
     await pollNotifyEmailStatuses({ pool })
 
@@ -135,7 +134,7 @@ describe('pollNotifyEmailStatuses', () => {
     const { pool, client } = makePool(true)
     client.query.mockImplementation(async (sql) => {
       if (sql.includes('pg_advisory_unlock')) {
-        throw new Error('connection terminated')
+        throw dbConnectionError()
       }
       return { rows: [{ locked: true }] }
     })

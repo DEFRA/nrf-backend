@@ -11,7 +11,8 @@ const logger = createLogger()
  * to use confirmation to the developer, then the email telling the Natural
  * England operations team. Both are built from one read of the saved quote.
  * A quote with no LPAs has them looked up again before the operations email,
- * after the developer's email so the lookup cannot hold that up.
+ * after the developer's email so the lookup cannot hold that up; a retry of
+ * the operations email looks again if they are still missing.
  *
  * The request to use is already saved and cannot be repeated, so nothing here
  * may fail the request: a quote that cannot be read back is logged, and each
