@@ -6,3 +6,11 @@ export const ONLY_ANGLE_BRACKETS = '<>'
 
 /** A field no endpoint accepts, to prove unknown fields are rejected */
 export const UNEXPECTED_FIELD = { extra: 'x' }
+
+/** File names carrying markup or injection payloads, which the safe-filename rule rejects */
+export const HOSTILE_FILENAMES = [
+  '<script>alert(1)</script>.shp',
+  'boundary"><img src=x onerror=alert(1)>.shp',
+  "boundary';DROP TABLE quotes;--.shp",
+  'boundary`whoami`.shp'
+]

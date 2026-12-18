@@ -1,4 +1,5 @@
 import { dbGetAllQuotes } from './get-all-quotes.js'
+import { boundaryFilename } from '../../../test-utils/fixtures/boundaryGeojson.js'
 
 const makeRow = (overrides = {}) => ({
   id: 1,
@@ -9,7 +10,7 @@ const makeRow = (overrides = {}) => ({
   people_count: null,
   boundary_geodata: '{"type":"Polygon"}',
   boundary_entry_type: 'upload',
-  boundary_filename: 'site-boundary.shp',
+  boundary_filename: boundaryFilename,
   email_address: 'developer@housebuilder.com',
   edp_id: null,
   edp_name: null,

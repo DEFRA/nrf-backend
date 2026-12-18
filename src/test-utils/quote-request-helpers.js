@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto'
 
+import { statusCodes } from '../common/constants/status-codes.js'
 import { routePath } from '../routes/quote.js'
 import { generateToken } from '../common/helpers/token/generate-token.js'
 import {
@@ -14,17 +15,26 @@ import {
 const MS_PER_MINUTE = 60_000
 
 /**
- * @param {object} params
- * @param {import('@hapi/hapi').Server} params.server - test server
- * @param {Partial<typeof validQuotePayload>} [params.overrides] - payload fields to override, e.g. an
+ * Creates a quote, throwing with the response when creation fails, so a test
+ * that relies on the quote reports why it wasn't created rather than failing
+ * later on a missing reference.
+ * @param {import('@hapi/hapi').Server} server - test server
+ * @param {Partial<typeof validQuotePayload>} [overrides] - payload fields to override, e.g. an
  *   approved internal email or `disableAnalyticsAudit: true`
  */
-export const createQuote = (server, overrides = {}) =>
-  server.inject({
+export const createQuote = async (server, overrides = {}) => {
+  const response = await server.inject({
     method: 'POST',
     url: routePath,
     payload: { ...validQuotePayload, ...overrides }
   })
+  if (response.statusCode !== statusCodes.created) {
+    throw new Error(
+      `POST ${routePath} failed with ${response.statusCode}: ${response.payload}`
+    )
+  }
+  return response
+}
 
 export const createQuoteWithEdps = async (server) => {
   const postResponse = await createQuote(server)

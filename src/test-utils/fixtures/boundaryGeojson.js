@@ -39,3 +39,6 @@ export const boundaryGeojson = {
   intersectingExcludedAreas: [],
   boundaryMetadata: {}
 }
+
+/** The file name of an uploaded boundary */
+export const boundaryFilename = 'site-boundary.shp'

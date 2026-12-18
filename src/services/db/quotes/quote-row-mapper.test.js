@@ -1,5 +1,6 @@
 import { mapQuoteRows } from './quote-row-mapper.js'
 import { buildNotifyStatusUrl } from '../../../common/helpers/notify-status-url.js'
+import { boundaryFilename } from '../../../test-utils/fixtures/boundaryGeojson.js'
 import {
   commitmentOrganisation,
   commitmentUser
@@ -22,7 +23,7 @@ const baseRow = {
   residential_building_count: 10,
   boundary_geodata: '{"type":"Polygon"}',
   boundary_entry_type: 'upload',
-  boundary_filename: 'site-boundary.shp',
+  boundary_filename: boundaryFilename,
   email_address: 'developer@housebuilder.com'
 }
 
@@ -165,7 +166,7 @@ describe('mapQuoteRows', () => {
       boundary: {
         geoJsonWgs84: '{"type":"Polygon"}',
         userInputType: 'upload',
-        filename: 'site-boundary.shp'
+        filename: boundaryFilename
       },
       email: {
         address: 'developer@housebuilder.com',

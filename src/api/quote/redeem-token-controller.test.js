@@ -9,6 +9,7 @@ import { unknownReference } from '../../test-utils/fixtures/quotePayloads.js'
 import { levyEndpointHandler } from '../../test-utils/levy-endpoint.js'
 import { setupMswServer } from '../../test-utils/setup-msw-server.js'
 
+vi.mock('../../services/send-email/notify-client.js')
 vi.mock('../../services/sns/publish-event.js')
 
 describe('Redeem quote token endpoint', () => {

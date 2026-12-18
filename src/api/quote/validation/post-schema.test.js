@@ -1,4 +1,9 @@
+import { boundaryFilename } from '../../../test-utils/fixtures/boundaryGeojson.js'
 import { INVALID_EMAIL } from '../../../test-utils/fixtures/emails.js'
+import {
+  HOSTILE_FILENAMES,
+  UNEXPECTED_FIELD
+} from '../../../test-utils/fixtures/invalid-inputs.js'
 import { validQuotePayload } from '../../../test-utils/fixtures/quotePayloads.js'
 import { quoteSchema } from './post-schema.js'
 
@@ -18,7 +23,7 @@ describe('quoteSchema', () => {
       const { error } = validate({
         ...validPayload,
         boundaryEntryType: 'upload',
-        boundaryFilename: 'site-boundary.shp'
+        boundaryFilename
       })
       expect(error).toBeUndefined()
     })
@@ -58,6 +63,30 @@ describe('quoteSchema', () => {
       expect(error).toBeUndefined()
     })
 
+    it('accepts an uploaded boundary that also carries its file name', () => {
+      const { error } = validate({
+        ...validPayload,
+        boundaryEntryType: 'upload',
+        boundaryFilename,
+        boundaryGeojson: {
+          ...validPayload.boundaryGeojson,
+          boundaryFilename
+        }
+      })
+      expect(error).toBeUndefined()
+    })
+
+    it.each([
+      ['a hostile file name', { boundaryFilename: HOSTILE_FILENAMES[0] }],
+      ['any other extra key', UNEXPECTED_FIELD]
+    ])('rejects a boundary with %s', (_name, extra) => {
+      const { error } = validate({
+        ...validPayload,
+        boundaryGeojson: { ...validPayload.boundaryGeojson, ...extra }
+      })
+      expect(error).toBeDefined()
+    })
+
     it.each([
       ['no EDP', []],
       [
@@ -90,7 +119,7 @@ describe('quoteSchema', () => {
       const { error } = validate({
         ...validPayload,
         boundaryEntryType: 'upload',
-        boundaryFilename: 'site-boundary.shp'
+        boundaryFilename
       })
       expect(error).toBeUndefined()
     })
@@ -128,20 +157,17 @@ describe('quoteSchema', () => {
       expect(error).toBeDefined()
     })
 
-    it.each([
-      '<script>alert(1)</script>.shp',
-      'boundary"><img src=x onerror=alert(1)>.shp',
-      "boundary';DROP TABLE quotes;--.shp",
-      'boundary`whoami`.shp',
-      'boundary\nINFO fake log.shp'
-    ])('rejects hostile filename %j', (hostile) => {
-      const { error } = validate({
-        ...validPayload,
-        boundaryEntryType: 'upload',
-        boundaryFilename: hostile
-      })
-      expect(error).toBeDefined()
-    })
+    it.each([...HOSTILE_FILENAMES, 'boundary\nINFO fake log.shp'])(
+      'rejects hostile filename %j',
+      (hostile) => {
+        const { error } = validate({
+          ...validPayload,
+          boundaryEntryType: 'upload',
+          boundaryFilename: hostile
+        })
+        expect(error).toBeDefined()
+      }
+    )
 
     it('strips a path-traversal payload down to its harmless basename', () => {
       const { error, value } = validate({

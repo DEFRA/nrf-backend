@@ -18,6 +18,7 @@ import { publishEvent } from '../../sns/publish-event.js'
 import { levyEndpointHandler } from '../../../test-utils/levy-endpoint.js'
 import { setupMswServer } from '../../../test-utils/setup-msw-server.js'
 
+vi.mock('../../send-email/notify-client.js')
 vi.mock('../../sns/publish-event.js')
 
 describe('dbGetRetryableEmailFailures', () => {
