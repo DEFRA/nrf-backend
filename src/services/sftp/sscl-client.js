@@ -115,24 +115,26 @@ const whatHappened = ({ status }) =>
  * Logs what happened to a file. An SFTP error that isn't about the file
  * itself (see isFileLevelError: no SFTP status code, or a timeout) means the
  * connection is lost, so the rest of the pull should stop.
- * @param {{ pulled: PulledFile, error?: Error, sftpError?: Error }} params
+ * @param {{ pulled: PulledFile, error?: Error, sftpError?: Error, detail?: string }} params
+ *   detail is added to the message of a file not received
  * @returns {PullOutcome}
  */
-const report = ({ pulled, error, sftpError }) => {
+const report = ({ pulled, error, sftpError, detail }) => {
   const problem = error ?? sftpError
   const file = `SSCL file ${pulled.filename} (${pulled.size} bytes)`
+  const notReceived = `${file} ${whatHappened(pulled)}${detail ? `, ${detail}` : ''}`
   const context = {
     sscl: pulled,
     event: { action: 'sscl-pull-file', reason: pulled.status }
   }
   if (problem) {
-    logger.error(problem, `${file} ${whatHappened(pulled)}`)
+    logger.error(problem, notReceived)
   } else if (pulled.status === 'received') {
     logger.info(context, `${file} received`)
   } else if (pulled.status === 'gone') {
     logger.info(context, `${file} gone before it could be pulled`)
   } else {
-    logger.warn(context, `${file} ${whatHappened(pulled)}`)
+    logger.warn(context, notReceived)
   }
   return {
     pulled,
@@ -142,9 +144,12 @@ const report = ({ pulled, error, sftpError }) => {
 
 /**
  * Removes a stored file from the pull folder, unless it has changed since it
- * was listed (SSCL may have replaced it with a file we haven't read).
- * A failed stat counts as not-deleted too: the file is stored but left in
- * place.
+ * was listed (SSCL may have replaced it with a file we haven't read), then
+ * checks it has gone: a delete that succeeds, or that the server answers with
+ * "no such file", does not prove it (test MOVEit accepts the delete and keeps
+ * the file). A failed stat counts as not-deleted too, before the delete or
+ * after it: the file is stored but may be left in place, so a later pull may
+ * hand it over again, which onFile allows.
  * @param {PullContext & { file: SftpFile, pulled: PulledFile }} params
  * @returns {Promise<PullOutcome>}
  */
@@ -158,6 +163,12 @@ const removeIfUnchanged = async ({ session, file, pulled }) => {
       return report({ pulled: { ...pulled, status: 'replaced' } })
     }
     await session.remove(file.name)
+    if (await session.stat(file.name)) {
+      return report({
+        pulled: { ...pulled, status: 'not-deleted' },
+        detail: 'the SFTP server accepted the delete but kept the file'
+      })
+    }
     return report({ pulled: { ...pulled, status: 'received' } })
   } catch (error) {
     return report({
