@@ -1,6 +1,6 @@
 import { mockNotifyClient } from '../../test-utils/mock-notify-client.js'
 import { setupTestServer } from '../../test-utils/setup-test-server.js'
-import { setupMswServer } from '../../test-utils/setup-msw-server.js'
+import { setupImpactAssessorMswServer } from '../../test-utils/impact-assessor-handlers.js'
 import {
   unknownReference,
   validEdpsPayload
@@ -28,7 +28,7 @@ const { edpId } = validEdpsPayload.edps[0]
 
 describe('Capacity check endpoint', () => {
   const getServer = setupTestServer()
-  const mswServer = setupMswServer()
+  const mswServer = setupImpactAssessorMswServer()
 
   /**
    * @param {number} remaining

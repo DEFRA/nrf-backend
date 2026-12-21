@@ -32,6 +32,7 @@ import {
   EMAIL_TYPE_RETRIEVE_QUOTE_LINK
 } from '../../common/constants/email-type.js'
 import { RETRYABLE_DELIVERY_STATUSES } from '../../common/constants/notify-status.js'
+import { setupImpactAssessorMswServer } from '../../test-utils/impact-assessor-handlers.js'
 
 vi.mock('./notify-client.js')
 vi.mock('../sns/publish-event.js')
@@ -48,6 +49,8 @@ const getServer = setupTestServer()
 // the same per-row calls the worker makes, on one locked client.
 const FIXTURE_LOCK =
   "pg_advisory_xact_lock(hashtext('nrf-retryable-email-fixture'))"
+
+setupImpactAssessorMswServer()
 
 describe('retrieve quote link retry lifecycle with a real database', () => {
   let notifySendEmail

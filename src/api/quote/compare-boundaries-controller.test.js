@@ -4,7 +4,7 @@ import {
   unknownReference,
   validEdpsPayload
 } from '../../test-utils/fixtures/quotePayloads.js'
-import { setupMswServer } from '../../test-utils/setup-msw-server.js'
+import { setupImpactAssessorMswServer } from '../../test-utils/impact-assessor-handlers.js'
 import { setupTestServer } from '../../test-utils/setup-test-server.js'
 import { boundaryGeometryWgs84 } from '../../test-utils/fixtures/boundaryGeojson.js'
 import {
@@ -22,7 +22,7 @@ const currentBoundaryGeoJson = boundaryGeometryWgs84
 
 describe('Compare boundaries endpoint', () => {
   const getServer = setupTestServer()
-  const mswServer = setupMswServer()
+  const mswServer = setupImpactAssessorMswServer()
   let compareRequests
 
   const mockCompare = (response = { boundariesMatch: true }, status = 200) => {

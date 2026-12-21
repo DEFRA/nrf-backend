@@ -26,8 +26,14 @@ export const createQuote = (server, overrides = {}) =>
     payload: { ...validQuotePayload, ...overrides }
   })
 
-export const createQuoteWithEdps = async (server) => {
-  const postResponse = await createQuote(server)
+/**
+ * Creates a quote and saves its levy results, as the impact assessor would.
+ * @param {import('@hapi/hapi').Server} server - test server
+ * @param {Partial<typeof validQuotePayload>} [overrides] - payload fields to override
+ * @returns {Promise<string>} the quote's reference
+ */
+export const createQuoteWithEdps = async (server, overrides) => {
+  const postResponse = await createQuote(server, overrides)
   const { reference } = JSON.parse(postResponse.payload)
   await sendPatchRequest({ server, reference, payload: validEdpsPayload })
   return reference
