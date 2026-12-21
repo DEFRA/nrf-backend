@@ -1,5 +1,6 @@
 import { mockNotifyClient } from '../../test-utils/mock-notify-client.js'
 import { setupTestServer } from '../../test-utils/setup-test-server.js'
+import { auditCallsFor } from '../../test-utils/audit-calls.js'
 import { config } from '../../config.js'
 import {
   COMMITMENT_CERTIFICATE_EMAIL_SUBJECT_WORDING,
@@ -23,6 +24,7 @@ import {
 import {
   buildCommitmentCertificatePayload,
   createQuote,
+  createQuoteWithEdps,
   getQuote,
   getUserOrganisationRows,
   getUserRowsByDefraId,
@@ -159,6 +161,50 @@ describe('Commitment certificate endpoint', () => {
       expect(quote.commitmentCertificateCreatedAt).toBeNull()
     }
   )
+
+  describe('audit', () => {
+    const CREATE_COMMITMENT_CERTIFICATE = 'create-commitment-certificate'
+
+    const certificateEvents = () => auditCallsFor(CREATE_COMMITMENT_CERTIFICATE)
+
+    it('should audit the create-commitment-certificate event with the whole saved quote', async () => {
+      const reference = await createQuoteWithResults()
+
+      await sendCommitmentCertificateRequest({ server: getServer(), reference })
+
+      // The event is sent before the certificate emails, so the quote it
+      // carries has only the quote results email's notification
+      const { emailNotifications, ...savedQuote } = await getQuote({
+        server: getServer(),
+        reference
+      })
+      const [[{ event, context }]] = certificateEvents()
+      const { emailNotifications: auditedEmails, ...auditedQuote } = JSON.parse(
+        JSON.stringify(context.quote)
+      )
+      expect(event).toEqual({
+        category: 'quote',
+        action: CREATE_COMMITMENT_CERTIFICATE,
+        actor: { type: 'user', id: savedQuote.userId }
+      })
+      expect(auditedQuote).toEqual(savedQuote)
+      expect(auditedEmails).toEqual([emailNotifications[0]])
+    })
+
+    it('should not audit when the quote has auditing turned off', async () => {
+      const reference = await createQuoteWithEdps(getServer(), {
+        disableAnalyticsAudit: true
+      })
+
+      const response = await sendCommitmentCertificateRequest({
+        server: getServer(),
+        reference
+      })
+
+      expect(response.statusCode).toBe(200)
+      expect(certificateEvents()).toEqual([])
+    })
+  })
 
   describe('commitment certificate email', () => {
     let notifySendEmail

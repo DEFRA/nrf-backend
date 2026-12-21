@@ -15,8 +15,8 @@ const logger = createLogger()
 /**
  * Records recovered LPA names in the audit trail. The quote's other events
  * were sent before the names were known. Only the reference and the names are
- * sent: by now the quote also holds the developer's name, address and Defra
- * ID, which no earlier quote event carries.
+ * sent: the create-commitment-certificate event sent just before this one
+ * carries the rest of the quote.
  *
  * @param {object} params
  * @param {MappedQuote} params.quote

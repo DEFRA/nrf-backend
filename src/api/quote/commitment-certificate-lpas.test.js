@@ -12,6 +12,7 @@ import {
   recordingBoundaryLpasHandler,
   setupImpactAssessorMswServer
 } from '../../test-utils/impact-assessor-handlers.js'
+import { auditCallsFor } from '../../test-utils/audit-calls.js'
 import { mockNotifyClient } from '../../test-utils/mock-notify-client.js'
 import {
   createQuoteWithEdps,
@@ -58,10 +59,7 @@ describe('LPAs on completing request to use', () => {
   const operationsEmailContent = () =>
     notifySendEmail.mock.calls[1][2].personalisation.content
 
-  const updateQuoteEvents = () =>
-    vi
-      .mocked(audit)
-      .mock.calls.filter(([{ event }]) => event.action === UPDATE_QUOTE)
+  const updateQuoteEvents = () => auditCallsFor(UPDATE_QUOTE)
 
   it('should save the LPAs found at submit, and email them without looking them up again', async () => {
     const reference = await createQuoteWithResults({

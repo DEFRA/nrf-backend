@@ -6,7 +6,7 @@ import {
   COMMITMENT_CERTIFICATE_NO_RESULTS
 } from '../../services/db/quotes/create-commitment-certificate.js'
 import { dbGetQuote } from '../../services/db/quotes/get-quote.js'
-import { sendCertificateCreatedEmails } from './helpers/send-certificate-created-emails.js'
+import { onCertificateCreated } from './helpers/on-certificate-created.js'
 import { statusCodes } from '../../common/constants/status-codes.js'
 import { referenceParamSchema } from './validation/reference-param-schema.js'
 
@@ -39,15 +39,17 @@ import { referenceParamSchema } from './validation/reference-param-schema.js'
  *       ID, that user is merged into theirs: its quotes move to the Defra ID
  *       user and it is deleted.
  *
- *       Once everything is saved, the request to use confirmation email is
+ *       Once everything is saved, a create-commitment-certificate audit event
+ *       is recorded with the whole saved quote, unless the quote was created
+ *       with disableAnalyticsAudit. Then the request to use confirmation email is
  *       sent to the email address of the Defra ID account that completed
  *       request to use, with a link to the quote's commitment certificate, and
  *       its notification is recorded. That is the only account that can open
  *       the certificate. Its email address is the one Check your answers
  *       showed, and can differ from the one given in the quote journey.
- *       Nothing about the email can fail the request, which cannot be
- *       repeated: a quote that cannot be read back, or an email that cannot
- *       be sent, is logged, and a failed send is recorded without an id. A
+ *       Nothing about the audit event or the email can fail the request,
+ *       which cannot be repeated: a quote that cannot be read back, an audit
+ *       event that cannot be sent, or an email that cannot be sent, is logged, and a failed send is recorded without an id. A
  *       send Notify refuses, such as one to an address its key cannot deliver
  *       to, is not retried, so it does not hold up the response. The
  *       quote stays committed either way.
@@ -228,7 +230,7 @@ export const commitmentCertificateController = {
     })
 
     if (outcome === COMMITMENT_CERTIFICATE_CREATED) {
-      await sendCertificateCreatedEmails({ db: request.pg, reference, levy })
+      await onCertificateCreated({ db: request.pg, reference, levy })
       return h.response().code(statusCodes.ok)
     }
 
