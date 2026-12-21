@@ -2,6 +2,7 @@ import { createLogger } from '../../../common/helpers/logging/logger.js'
 import { dbGetQuote } from '../../../services/db/quotes/get-quote.js'
 import { sendCommitmentCertificateEmail } from './send-commitment-certificate-email.js'
 import { sendNeOperationsCertificateEmail } from './send-ne-operations-certificate-email.js'
+import { recoverQuoteLpaNames } from './recover-quote-lpa-names.js'
 
 const logger = createLogger()
 
@@ -9,6 +10,9 @@ const logger = createLogger()
  * Sends the emails due once a commitment certificate is created: the request
  * to use confirmation to the developer, then the email telling the Natural
  * England operations team. Both are built from one read of the saved quote.
+ * A quote with no LPAs has them looked up again before the operations email,
+ * after the developer's email so the lookup cannot hold that up; a retry of
+ * the operations email looks again if they are still missing.
  *
  * The request to use is already saved and cannot be repeated, so nothing here
  * may fail the request: a quote that cannot be read back is logged, and each
@@ -36,5 +40,6 @@ export const sendCertificateCreatedEmails = async ({ db, reference, levy }) => {
   }
 
   await sendCommitmentCertificateEmail({ db, quote, levy })
-  await sendNeOperationsCertificateEmail({ db, quote })
+  const lpaNames = await recoverQuoteLpaNames({ db, quote })
+  await sendNeOperationsCertificateEmail({ db, quote: { ...quote, lpaNames } })
 }

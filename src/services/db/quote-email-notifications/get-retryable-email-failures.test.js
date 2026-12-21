@@ -15,15 +15,14 @@ import {
   minutesAgo
 } from '../../../test-utils/quote-request-helpers.js'
 import { publishEvent } from '../../sns/publish-event.js'
-import { levyEndpointHandler } from '../../../test-utils/levy-endpoint.js'
-import { setupMswServer } from '../../../test-utils/setup-msw-server.js'
+import { setupImpactAssessorMswServer } from '../../../test-utils/impact-assessor-handlers.js'
 
 vi.mock('../../send-email/notify-client.js')
 vi.mock('../../sns/publish-event.js')
 
-describe('dbGetRetryableEmailFailures', () => {
-  setupMswServer(levyEndpointHandler())
+setupImpactAssessorMswServer()
 
+describe('dbGetRetryableEmailFailures', () => {
   const getServer = setupTestServer()
   const createdQuoteIds = []
 

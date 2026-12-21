@@ -8,15 +8,14 @@ import {
 } from '../../../test-utils/quote-request-helpers.js'
 import { EMAIL_TYPE_RETRIEVE_QUOTE_LINK } from '../../../common/constants/email-type.js'
 import { mockNotifyClient } from '../../../test-utils/mock-notify-client.js'
-import { levyEndpointHandler } from '../../../test-utils/levy-endpoint.js'
-import { setupMswServer } from '../../../test-utils/setup-msw-server.js'
+import { setupImpactAssessorMswServer } from '../../../test-utils/impact-assessor-handlers.js'
 
 vi.mock('../../sns/publish-event.js')
 vi.mock('../../send-email/notify-client.js')
 
-describe('dbGetQuote with a retrieve quote email', () => {
-  setupMswServer(levyEndpointHandler())
+setupImpactAssessorMswServer()
 
+describe('dbGetQuote with a retrieve quote email', () => {
   const getServer = setupTestServer()
 
   beforeEach(() => {

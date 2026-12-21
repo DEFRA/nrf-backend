@@ -66,6 +66,7 @@ erDiagram
         boolean is_amendment "nullable; request to use amendment answer"
         boolean is_original_nrl "nullable; only set for an amendment"
         varchar original_nrl_reference "nullable; only set when the original permission used the levy; varchar(10)"
+        jsonb lpas "nullable; names of the LPAs the boundary overlaps; CHECK: non-empty array of non-empty strings"
         timestamptz impact_requested_at "nullable; when the latest impact assessment was requested"
         timestamptz impact_assessed_request_at "nullable; the request the current impact assessment answers; pending while it differs from impact_requested_at"
     }
@@ -168,6 +169,7 @@ erDiagram
 - `quote_email_notifications.notification_id` is nullable and unique: it stays null until Notify accepts a send, then holds the current Notify id for the lifecycle. The poller skips rows where it is still null (a retry Notify rejected at accept time on a fresh lifecycle).
 - `quote_email_notifications.notify_send_status` is deliberately free-text: it mirrors a GOV.UK Notify delivery status, whose vocabulary Notify owns, so pinning it to a CHECK would break us the day Notify adds a new value. It is null until the Notify status poller first fetches it. See [GOV.UK Notify email status descriptions](https://docs.notifications.service.gov.uk/node.html#email-status-descriptions) for the values Notify currently returns.
 - `quote_levy_history` levy columns (`levy_provisional_amount`, `levy_inflation_adjusted`) are `NUMERIC(12,2)`; `levy_model_version` is `INTEGER`. All are `NOT NULL`, as are the other levy calculation columns.
+- `quotes.lpas` holds the names of the local planning authorities (LPAs) the boundary overlaps, distinct and sorted, as the impact assessor's `POST /boundary-lpas` returned them when the quote was saved. It is NULL when they are not known: the quote predates the column, or the lookup failed or found none. Completing request to use looks them up again for such a quote and saves them if found. The `ck_quotes_lpas` CHECK constraint allows NULL or a non-empty array of non-empty strings, so an empty list or JSON `null` is never stored.
 - `quote_edp_impacts.catchments` is a jsonb array of `{ label: string, catchmentId: string | null, catchmentOverlapPercentage: number 0-100 }`, recorded as-is from the impact assessor callback. The `ck_quote_edp_impacts_catchments` CHECK constraint enforces that shape (NULL passes — the column is optional while the assessor rolls out) but permits extra keys, so the assessor can add fields without a migration.
 - `private_beta_users.email` is `CITEXT`, so an address is on the list at most once whatever its case. `jira_ticket` is constrained by a CHECK to `NRF2-` followed by 1 to 10 digits, the same shape the API validates with the shared `jiraTicketPattern`.
 - This is the backend quote database, not the impact-assessor DB (`nrf_impact`, schema `public`).

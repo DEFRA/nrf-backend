@@ -9,14 +9,14 @@ import {
   getQuoteId
 } from '../../../test-utils/quote-request-helpers.js'
 import { levyEndpointHandler } from '../../../test-utils/levy-endpoint.js'
-import { setupMswServer } from '../../../test-utils/setup-msw-server.js'
+import { setupImpactAssessorMswServer } from '../../../test-utils/impact-assessor-handlers.js'
 
 vi.mock('@defra/cdp-auditing')
 vi.mock('../../send-email/notify-client.js')
 vi.mock('../../sns/publish-event.js')
 
 describe('dbGetQuoteById with a levy under £50', () => {
-  setupMswServer(
+  setupImpactAssessorMswServer(
     levyEndpointHandler({
       levy: {
         ...quoteLevy,

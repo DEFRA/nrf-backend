@@ -19,16 +19,15 @@ import {
   uniqueCommitmentUser
 } from '../../test-utils/quote-request-helpers.js'
 import { routePath } from '../../routes/quote.js'
-import { levyEndpointHandler } from '../../test-utils/levy-endpoint.js'
-import { setupMswServer } from '../../test-utils/setup-msw-server.js'
+import { setupImpactAssessorMswServer } from '../../test-utils/impact-assessor-handlers.js'
 
 vi.mock('@defra/cdp-auditing')
 vi.mock('../../services/send-email/notify-client.js')
 vi.mock('../../services/sns/publish-event.js')
 
-describe('Delete quote endpoint', () => {
-  setupMswServer(levyEndpointHandler())
+setupImpactAssessorMswServer()
 
+describe('Delete quote endpoint', () => {
   const getServer = setupTestServer()
 
   beforeEach(() => {

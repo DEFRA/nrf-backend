@@ -17,17 +17,16 @@ import {
   unknownReference,
   validQuotePayload
 } from '../../test-utils/fixtures/quotePayloads.js'
-import { levyEndpointHandler } from '../../test-utils/levy-endpoint.js'
-import { setupMswServer } from '../../test-utils/setup-msw-server.js'
+import { setupImpactAssessorMswServer } from '../../test-utils/impact-assessor-handlers.js'
 
 vi.mock('../../services/send-email/notify-client.js')
 vi.mock('../../services/sns/publish-event.js')
 
 const OWNER_EMAIL = validQuotePayload.email
 
-describe('Resend quote link endpoint', () => {
-  setupMswServer(levyEndpointHandler())
+setupImpactAssessorMswServer()
 
+describe('Resend quote link endpoint', () => {
   const getServer = setupTestServer()
   let notifySendEmail
 

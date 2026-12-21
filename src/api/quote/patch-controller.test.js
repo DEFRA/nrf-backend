@@ -18,8 +18,7 @@ import {
   sendCommitmentCertificateRequest,
   sendPatchRequest
 } from '../../test-utils/quote-request-helpers.js'
-import { levyEndpointHandler } from '../../test-utils/levy-endpoint.js'
-import { setupMswServer } from '../../test-utils/setup-msw-server.js'
+import { setupImpactAssessorMswServer } from '../../test-utils/impact-assessor-handlers.js'
 
 vi.mock('@defra/cdp-auditing')
 vi.mock('../../services/send-email/notify-client.js')
@@ -29,9 +28,9 @@ const ONE_MINUTE_MS = 60_000
 
 const [validEdp] = validEdpsPayload.edps
 
-describe('Patch quote endpoint', () => {
-  setupMswServer(levyEndpointHandler())
+setupImpactAssessorMswServer()
 
+describe('Patch quote endpoint', () => {
   const getServer = setupTestServer()
   let notifySendEmail
 

@@ -2,19 +2,16 @@ import { pollNotifyEmailStatuses } from './poll-notify-email-statuses.js'
 import { dbGetPendingEmailNotifications } from '../db/quote-email-notifications/get-pending-email-notifications.js'
 import { dbUpdateEmailNotificationStatus } from '../db/quote-email-notifications/update-email-notification-status.js'
 import { getNotificationStatus } from './get-notification-status.js'
+import { dbConnectionError } from '../../test-utils/fixtures/db-errors.js'
+import { mockLogger } from '../../test-utils/mock-logger.js'
 
 vi.mock('../db/quote-email-notifications/get-pending-email-notifications.js')
 vi.mock('../db/quote-email-notifications/update-email-notification-status.js')
 vi.mock('./get-notification-status.js')
 
-const mockLogger = vi.hoisted(() => ({
-  info: vi.fn(),
-  error: vi.fn(),
-  debug: vi.fn()
-}))
-vi.mock('../../common/helpers/logging/logger.js', () => ({
-  createLogger: vi.fn(() => mockLogger)
-}))
+vi.mock('../../common/helpers/logging/logger.js', async () =>
+  (await import('../../test-utils/mock-logger.js')).mockLoggerModule()
+)
 
 // A pooled client whose every `query` resolves with the given lock outcome.
 // The worker only inspects the first query's result; the unlock query result is
@@ -119,9 +116,7 @@ describe('pollNotifyEmailStatuses', () => {
       sentAt: null,
       completedAt: null
     })
-    dbUpdateEmailNotificationStatus.mockRejectedValueOnce(
-      new Error('connection terminated')
-    )
+    dbUpdateEmailNotificationStatus.mockRejectedValueOnce(dbConnectionError())
 
     await pollNotifyEmailStatuses({ pool })
 
@@ -135,7 +130,7 @@ describe('pollNotifyEmailStatuses', () => {
     const { pool, client } = makePool(true)
     client.query.mockImplementation(async (sql) => {
       if (sql.includes('pg_advisory_unlock')) {
-        throw new Error('connection terminated')
+        throw dbConnectionError()
       }
       return { rows: [{ locked: true }] }
     })

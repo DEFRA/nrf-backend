@@ -4,6 +4,7 @@ import { dbIssueQuoteAccessToken } from '../../../services/db/quote-access-token
 import { sendEmail } from '../../../services/send-email/send-email-client.js'
 import { config } from '../../../config.js'
 import { retrieveQuoteUrlFromEmailContent } from '../../../test-utils/quote-request-helpers.js'
+import { setupImpactAssessorMswServer } from '../../../test-utils/impact-assessor-handlers.js'
 
 vi.mock('../../../services/db/quote-access-tokens/issue-quote-access-token.js')
 // The Notify boundary is mocked rather than the neighbouring
@@ -18,6 +19,8 @@ const quote = {
   reference: QUOTE_REFERENCE,
   email: { address: 'adeola@example.com' }
 }
+
+setupImpactAssessorMswServer()
 
 describe('sendRetrieveQuoteEmailWithFreshToken', () => {
   beforeEach(() => {

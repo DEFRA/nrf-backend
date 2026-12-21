@@ -4,8 +4,8 @@ import { createLogger } from '../../../common/helpers/logging/logger.js'
 import { sendEmail } from '../../../services/send-email/send-email-client.js'
 import { buildNeOperationsCertificateEmailContent } from './build-ne-operations-certificate-email-content.js'
 import { buildCommitmentCertificateLink } from './build-commitment-certificate-link.js'
-import { getQuoteLpaNames } from './get-quote-lpa-names.js'
 import { recordEmailNotification } from './record-email-notification.js'
+import { recoverQuoteLpaNames } from './recover-quote-lpa-names.js'
 
 const logger = createLogger()
 
@@ -44,7 +44,7 @@ const sendOperationsEmail = async ({ quote, emailReference }) => {
       emailBodyVariables: buildNeOperationsCertificateEmailContent({
         nrfQuoteReference: reference,
         developerEmailAddress: signedInUserEmail(quote),
-        lpaNames: getQuoteLpaNames(quote),
+        lpaNames: quote.lpaNames,
         certificateUrl: buildCommitmentCertificateLink({ reference })
       }),
       templateId: config.get('notify.templateIds.commitmentCertificate')
@@ -60,16 +60,22 @@ const sendOperationsEmail = async ({ quote, emailReference }) => {
 
 /**
  * Sends the email again after Notify failed to deliver it, rebuilt from the
- * quote as it is stored. Never throws.
+ * quote as it is stored. A quote with no LPAs has them looked up again, as on
+ * the first send: names found then may not have been saved. Never throws.
  *
  * @param {object} params
+ * @param {import('../../../common/helpers/postgres.js').Db} params.db
  * @param {MappedQuote} params.quote
  * @param {number} params.retryNo - retry number, which makes the Notify reference unique to the attempt
  * @returns {Promise<import('./send-commitment-certificate-email.js').SentEmail | null>} null when nothing was sent
  */
-export const resendNeOperationsCertificateEmail = ({ quote, retryNo }) =>
+export const resendNeOperationsCertificateEmail = async ({
+  db,
+  quote,
+  retryNo
+}) =>
   sendOperationsEmail({
-    quote,
+    quote: { ...quote, lpaNames: await recoverQuoteLpaNames({ db, quote }) },
     emailReference: `${quote.reference}-ne-operations-retry-${retryNo}`
   })
 

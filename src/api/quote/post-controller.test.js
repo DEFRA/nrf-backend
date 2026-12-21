@@ -9,21 +9,26 @@ import {
   quoteLevy,
   quoteLevyStoredAmounts
 } from '../../test-utils/fixtures/quotePayloads.js'
-import {
-  levyEndpointHandler,
-  mockLevyEndpoint
-} from '../../test-utils/levy-endpoint.js'
+import { mockLevyEndpoint } from '../../test-utils/levy-endpoint.js'
 import { mockNotifyClient } from '../../test-utils/mock-notify-client.js'
-import { setupMswServer } from '../../test-utils/setup-msw-server.js'
 import {
   countQuotesFor,
   getAccessTokenRowsForReference,
   getEmailNotificationRowsForReference,
+  getQuote,
   linkUrlsFromEmailContent,
   getUserRowsByEmail,
   sendGetRequest,
   uniqueEmail
 } from '../../test-utils/quote-request-helpers.js'
+import {
+  boundaryLpasHandler,
+  failedBoundaryLpasHandler,
+  recordingBoundaryLpasHandler,
+  setupImpactAssessorMswServer,
+  unnamedLpaBoundaryLpasHandler
+} from '../../test-utils/impact-assessor-handlers.js'
+import { QUOTE_LPA_NAMES } from '../../test-utils/fixtures/lpas.js'
 
 vi.mock('@defra/cdp-auditing')
 vi.mock('../../services/send-email/notify-client.js')
@@ -49,8 +54,9 @@ const validPayload = {
   boundaryGeojson
 }
 
+const mswServer = setupImpactAssessorMswServer()
+
 describe('Submit quote endpoint', () => {
-  const mswServer = setupMswServer(levyEndpointHandler())
   const getServer = setupTestServer()
   let notifySendEmail
 
@@ -110,6 +116,79 @@ describe('Submit quote endpoint', () => {
         }
       })
     )
+  })
+
+  describe('local planning authorities', () => {
+    const submitAndRead = async (payload = validPayload) => {
+      const server = getServer()
+      const response = await sendPostRequest({ server, payload })
+      const { reference } = JSON.parse(response.payload)
+      return {
+        response,
+        reference,
+        quote: await getQuote({ server, reference })
+      }
+    }
+
+    it('should save the LPAs the boundary overlaps and audit them with the quote', async () => {
+      const { reference, quote } = await submitAndRead()
+
+      expect(quote.lpaNames).toEqual(QUOTE_LPA_NAMES)
+      expect(vi.mocked(audit)).toHaveBeenCalledWith(
+        expect.objectContaining({
+          event: expect.objectContaining({ action: 'create-quote' }),
+          context: {
+            quote: expect.objectContaining({
+              reference,
+              lpaNames: QUOTE_LPA_NAMES
+            })
+          }
+        })
+      )
+    })
+
+    it('should look the LPAs up from the boundary in the CRS it was drawn or uploaded in', async () => {
+      const { handler, requests } = recordingBoundaryLpasHandler()
+      mswServer.use(handler)
+
+      await submitAndRead()
+
+      expect(requests).toEqual([
+        { boundary: boundaryGeojson.boundaryGeometryOriginal }
+      ])
+    })
+
+    it.each([
+      { case: 'fails', handler: failedBoundaryLpasHandler },
+      {
+        case: 'responds with an error',
+        handler: unnamedLpaBoundaryLpasHandler
+      },
+      {
+        case: 'responds with something unexpected',
+        handler: () => boundaryLpasHandler([''])
+      },
+      { case: 'finds none', handler: () => boundaryLpasHandler([]) }
+    ])(
+      'should still save the quote, without LPAs, when the lookup $case',
+      async ({ handler }) => {
+        mswServer.use(handler())
+
+        const { response, quote } = await submitAndRead()
+
+        expect(response.statusCode).toBe(201)
+        expect(quote.lpaNames).toEqual([])
+      }
+    )
+
+    it('should reject LPA names sent by the caller', async () => {
+      const response = await sendPostRequest({
+        server: getServer(),
+        payload: { ...validPayload, lpaNames: QUOTE_LPA_NAMES }
+      })
+
+      expect(response.statusCode).toBe(400)
+    })
   })
 
   it('should audit the create-user event when a new user is created', async () => {

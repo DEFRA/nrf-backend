@@ -6,6 +6,7 @@ import { recalculateLevy } from '../../services/impact-assessor/impact-assessor.
 import { quoteSchema } from './validation/post-schema.js'
 import { publishQuoteMessage } from './helpers/publish-quote-message.js'
 import { sendQuoteResultsEmail } from './helpers/send-quote-results-email.js'
+import { findQuoteLpaNames } from './helpers/find-quote-lpa-names.js'
 import { getTraceId } from '@defra/hapi-tracing'
 
 /**
@@ -50,6 +51,12 @@ const auditQuoteCreated = ({ quoteData, quote }) => {
  *       impact assessment. A failure to request the impact assessment is
  *       logged and does not fail the request. The boundary must fall in
  *       exactly one EDP.
+ *
+ *       Also looks up the local planning authorities (LPAs) the boundary
+ *       overlaps from the impact assessor, and saves their names with the
+ *       quote. Any LPA names in the request are rejected. When the lookup
+ *       fails, times out or finds none, the quote is saved without them; they
+ *       are looked up again when request to use is completed.
  *     requestBody:
  *       required: true
  *       content:
@@ -112,12 +119,16 @@ export const postController = {
     }
   },
   async handler(request, h) {
-    const quoteData = request.payload
+    const { boundaryGeojson, housingUnits } = request.payload
     const levy = await recalculateLevy({
-      edpId: quoteData.boundaryGeojson.intersectingEdps[0].edpId,
-      units: quoteData.housingUnits,
+      edpId: boundaryGeojson.intersectingEdps[0].edpId,
+      units: housingUnits,
       requestDate: new Date()
     })
+    const lpaNames = await findQuoteLpaNames({
+      boundary: boundaryGeojson.boundaryGeometryOriginal
+    })
+    const quoteData = { ...request.payload, lpaNames }
     const quote = await dbCreatePricedQuote({ db: request.pg, quoteData, levy })
 
     auditQuoteCreated({ quoteData, quote })

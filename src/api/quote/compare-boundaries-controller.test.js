@@ -4,7 +4,7 @@ import {
   unknownReference,
   validEdpsPayload
 } from '../../test-utils/fixtures/quotePayloads.js'
-import { setupMswServer } from '../../test-utils/setup-msw-server.js'
+import { setupImpactAssessorMswServer } from '../../test-utils/impact-assessor-handlers.js'
 import { setupTestServer } from '../../test-utils/setup-test-server.js'
 import { boundaryGeometryWgs84 } from '../../test-utils/fixtures/boundaryGeojson.js'
 import {
@@ -12,7 +12,6 @@ import {
   sendPatchRequest,
   sendCommitmentCertificateRequest
 } from '../../test-utils/quote-request-helpers.js'
-import { levyEndpointHandler } from '../../test-utils/levy-endpoint.js'
 
 vi.mock('@defra/cdp-auditing')
 vi.mock('../../services/send-email/notify-client.js')
@@ -23,7 +22,7 @@ const currentBoundaryGeoJson = boundaryGeometryWgs84
 
 describe('Compare boundaries endpoint', () => {
   const getServer = setupTestServer()
-  const mswServer = setupMswServer(levyEndpointHandler())
+  const mswServer = setupImpactAssessorMswServer()
   let compareRequests
 
   const mockCompare = (response = { boundariesMatch: true }, status = 200) => {

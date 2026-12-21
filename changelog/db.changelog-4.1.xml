@@ -9,11 +9,45 @@
                       http://www.liquibase.org/xml/ns/pro http://www.liquibase.org/xml/ns/pro/liquibase-pro-3.9.xsd
                       http://www.liquibase.org/xml/ns/dbchangelog http://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-3.9.xsd">
 
+  <!-- Names of the local planning authorities (LPAs) the quote's boundary
+       overlaps, distinct and sorted, as the impact assessor returns them.
+       NULL means not recorded: the lookup failed or found none, and it is
+       tried again before the Natural England operations email. An empty
+       array is never stored. -->
+  <changeSet id="48" author="engin.gem">
+    <addColumn tableName="quotes">
+      <column name="lpas" type="JSONB"/>
+    </addColumn>
+    <sql>
+      <![CDATA[
+      ALTER TABLE quotes
+        ADD CONSTRAINT ck_quotes_lpas CHECK (
+          lpas IS NULL
+          OR (
+            jsonb_typeof(lpas) = 'array'
+            AND jsonb_array_length(lpas) > 0
+            AND NOT jsonb_path_exists(lpas, 'strict $[*] ? (@.type() <> "string" || @ == "")')
+          )
+        );
+      ]]>
+    </sql>
+    <rollback>
+      <!-- Dropping the column discards every quote's saved LPA names; they can
+           be looked up again from the boundary -->
+      <dropColumn tableName="quotes">
+        <column name="lpas" type="JSONB"/>
+      </dropColumn>
+    </rollback>
+  </changeSet>
+
   <!-- The levy and the impact assessment are stored separately. The impact is the
        quote's current assessment, one row per EDP, replaced by each new assessment.
        Each EDP's latest impact is copied from the levy history before the history
        loses its impact columns; full_output is NULL for those copied rows, as the
-       impact assessor never sent it for them. -->
+       impact assessor never sent it for them.
+       Liquibase identifies a changeSet by id and author, so this does not clash
+       with engin.gem's 48 above; renumbering would fail the checksums of
+       databases this changeSet has already run on. -->
   <changeSet id="48" author="jon.wyatt">
     <sql>
       <![CDATA[

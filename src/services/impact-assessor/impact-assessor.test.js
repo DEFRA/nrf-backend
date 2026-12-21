@@ -1,8 +1,22 @@
-import { http, HttpResponse } from 'msw'
+import { delay, http, HttpResponse } from 'msw'
 
 import { config } from '../../config.js'
 import { statusCodes } from '../../common/constants/status-codes.js'
 import { setupMswServer } from '../../test-utils/setup-msw-server.js'
+import { boundaryGeometryWgs84 } from '../../test-utils/fixtures/boundaryGeojson.js'
+import {
+  LPA_BROADLAND,
+  QUOTE_LPA_NAMES
+} from '../../test-utils/fixtures/lpas.js'
+import {
+  boundaryLpasHandler,
+  boundaryLpasUrl,
+  failedBoundaryLpasHandler,
+  recordingBoundaryLpasHandler,
+  UNNAMED_LPA_ERROR,
+  unnamedLpaBoundaryLpasHandler
+} from '../../test-utils/impact-assessor-handlers.js'
+import { createLogger } from '../../common/helpers/logging/logger.js'
 import { testEdpCapacity } from '../../test-utils/fixtures/capacity.js'
 import { mockEdpLookup } from '../../test-utils/capacity-test-helpers.js'
 import { mockLevyEndpoint } from '../../test-utils/levy-endpoint.js'
@@ -15,6 +29,7 @@ const {
   checkBoundary,
   checkBoundaryGeometry,
   compareBoundaries,
+  getBoundaryLpaNames,
   getEdpCapacity,
   recalculateLevy
 } = await import('./impact-assessor.js')
@@ -666,6 +681,101 @@ describe('compareBoundaries', () => {
     const result = await compareBoundaries({ boundaryOriginal, boundaryNew })
 
     expect(result).toEqual({ error: expect.any(String) })
+  })
+})
+
+describe('getBoundaryLpaNames', () => {
+  const LOOKUP_TIMEOUT_MS = 50
+
+  beforeEach(() => {
+    vi.spyOn(config, 'get').mockImplementation((key) => {
+      if (key === 'impactAssessor.boundaryLpasTimeoutMs') {
+        return LOOKUP_TIMEOUT_MS
+      }
+      if (key === 'impactAssessorApiKey') {
+        return 'ia-secret-key'
+      }
+      return null
+    })
+    delete process.env.ENVIRONMENT
+  })
+
+  afterEach(() => {
+    mswServer.events.removeAllListeners()
+  })
+
+  it('should send the boundary with the API key and return the LPA names', async () => {
+    let apiKey
+    mswServer.events.on('request:start', ({ request }) => {
+      apiKey = request.headers.get('x-api-key')
+    })
+    const { handler, requests } = recordingBoundaryLpasHandler()
+    mswServer.use(handler)
+
+    const lpaNames = await getBoundaryLpaNames(boundaryGeometryWgs84)
+
+    expect(lpaNames).toEqual(QUOTE_LPA_NAMES)
+    expect(apiKey).toBe('ia-secret-key')
+    expect(requests).toEqual([{ boundary: boundaryGeometryWgs84 }])
+  })
+
+  it('should return an empty list when no LPA overlaps the boundary', async () => {
+    mswServer.use(boundaryLpasHandler([]))
+
+    expect(await getBoundaryLpaNames(boundaryGeometryWgs84)).toEqual([])
+  })
+
+  it.each([
+    { case: 'the request fails', handler: failedBoundaryLpasHandler },
+    {
+      case: 'it responds with an error',
+      handler: unnamedLpaBoundaryLpasHandler
+    },
+    {
+      case: 'the response has no names',
+      handler: () => http.post(boundaryLpasUrl(), () => HttpResponse.json({}))
+    },
+    {
+      case: 'a name is blank',
+      handler: () => boundaryLpasHandler([LPA_BROADLAND, ''])
+    },
+    {
+      case: 'a name is repeated',
+      handler: () => boundaryLpasHandler([LPA_BROADLAND, LPA_BROADLAND])
+    },
+    {
+      case: 'the response is not JSON',
+      handler: () =>
+        http.post(
+          boundaryLpasUrl(),
+          () => new HttpResponse('Bad gateway', { status: 200 })
+        )
+    },
+    {
+      case: 'it does not answer in time',
+      handler: () =>
+        http.post(boundaryLpasUrl(), async () => {
+          await delay('infinite')
+        })
+    }
+  ])('should return null when $case', async ({ handler }) => {
+    mswServer.use(handler())
+
+    expect(await getBoundaryLpaNames(boundaryGeometryWgs84)).toBeNull()
+  })
+
+  it("should log the impact assessor's error code when it responds with an error", async () => {
+    const errorSpy = vi.spyOn(createLogger(), 'error')
+    mswServer.use(unnamedLpaBoundaryLpasHandler())
+
+    await getBoundaryLpaNames(boundaryGeometryWgs84)
+
+    expect(errorSpy).toHaveBeenCalledWith(
+      expect.objectContaining({
+        message: expect.stringContaining(UNNAMED_LPA_ERROR.code)
+      }),
+      expect.any(String)
+    )
   })
 })
 

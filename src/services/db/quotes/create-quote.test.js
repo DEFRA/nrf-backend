@@ -1,3 +1,5 @@
+import { QUOTE_LPA_NAMES } from '../../../test-utils/fixtures/lpas.js'
+import { validQuotePayload } from '../../../test-utils/fixtures/quotePayloads.js'
 import { dbCreateQuote } from './create-quote.js'
 import { boundaryFilename } from '../../../test-utils/fixtures/boundaryGeojson.js'
 
@@ -48,7 +50,8 @@ describe('dbCreateQuote', () => {
         boundaryEntryType: 'upload',
         boundaryGeojson: mockBoundaryGeojson,
         boundaryFilename,
-        housingUnits: 10
+        housingUnits: 10,
+        lpaNames: QUOTE_LPA_NAMES
       }
     })
 
@@ -67,13 +70,15 @@ describe('dbCreateQuote', () => {
         boundaryFilename,
         10,
         false,
-        '2026-03-23T00:00:00.000Z'
+        '2026-03-23T00:00:00.000Z',
+        JSON.stringify(QUOTE_LPA_NAMES)
       ]
     )
     expect(result).toEqual({
       ...mockQuoteRow,
       userId: mockUserId,
-      userCreated: true
+      userCreated: true,
+      lpaNames: QUOTE_LPA_NAMES
     })
   })
 
@@ -102,10 +107,29 @@ describe('dbCreateQuote', () => {
         null,
         10,
         false,
-        '2026-03-23T00:00:00.000Z'
+        '2026-03-23T00:00:00.000Z',
+        null
       ]
     )
   })
+
+  it.each([
+    { case: 'not known', lpaNames: null },
+    { case: 'none found', lpaNames: [] }
+  ])(
+    'should save LPAs that are $case as SQL NULL and return none',
+    async ({ lpaNames }) => {
+      const db = mockDb()
+
+      const result = await dbCreateQuote({
+        db,
+        quoteData: { ...validQuotePayload, lpaNames }
+      })
+
+      expect(db.query.mock.calls[1][1].at(-1)).toBeNull()
+      expect(result.lpaNames).toEqual([])
+    }
+  )
 
   it('should default CRS to 4326 when not present in geometry', async () => {
     const db = mockDb()

@@ -221,7 +221,7 @@ import { referenceParamSchema } from './validation/reference-param-schema.js'
  *                         description: Required for an upload, forbidden for a drawn boundary
  *     responses:
  *       200:
- *         description: Commitment certificate creation recorded; the request to use confirmation email and the email to the Natural England operations team are then sent, and a failure to send either is logged rather than failing the request
+ *         description: Commitment certificate creation recorded; the request to use confirmation email and the email to the Natural England operations team are then sent, and a failure to send either is logged rather than failing the request. A quote saved without its local planning authorities has them looked up again from its boundary before the operations email, and saved if found
  *       400:
  *         description: Reference format or body is invalid
  *       404:
