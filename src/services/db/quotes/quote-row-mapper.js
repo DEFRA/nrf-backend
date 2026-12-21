@@ -14,6 +14,10 @@ const quoteEmailTypeLiterals = QUOTE_EMAIL_TYPES.map(
 // it's not a recognised one — since ST_SetSRID (used on insert) never
 // validates the SRID it's given, a single row with a bad/legacy SRID would
 // otherwise fail this query for every quote, not just that row.
+//
+// The impact columns are null while a reassessment is pending (the latest
+// request has not been answered yet), so the new levy is never shown with the
+// impact of the old boundary or units.
 export const QUOTE_SELECT_SQL = `SELECT q.id, q.reference, q.user_id, q.planning_type, q.boundary_entry_type, q.boundary_filename, q.residential_building_count, q.disable_analytics_audit, q.created_at, q.commitment_certificate_created_at, q.lpas,
         q.developer_full_name, q.address_line1, q.address_line2, q.town_or_city, q.county, q.postcode,
         q.is_amendment, q.is_original_nrl, q.original_nrl_reference,
@@ -78,6 +82,7 @@ export const QUOTE_SELECT_SQL = `SELECT q.id, q.reference, q.user_id, q.planning
     LIMIT 1
  ) e ON true
  LEFT JOIN quote_edp_impacts i ON i.quote_id = q.id AND i.edp_id = e.edp_id
+       AND (q.impact_requested_at IS NULL OR q.impact_assessed_request_at >= q.impact_requested_at)
  LEFT JOIN LATERAL (
    SELECT notify_send_status, notification_id AS email_notification_id, created_at AS email_requested_at, email_type, retry_count
      FROM quote_email_notifications
@@ -123,7 +128,7 @@ export const QUOTE_SELECT_SQL = `SELECT q.id, q.reference, q.user_id, q.planning
  * @typedef {object} MappedEdp
  * @property {number} edpId
  * @property {string} edpName - the name the current impact assessment gives the EDP, or the levy's until there is one
- * @property {import('../quote_edp_impacts/queries.js').EdpImpact|null} impact - null until the impact assessment arrives
+ * @property {import('../quote_edp_impacts/queries.js').EdpImpact|null} impact - null until the impact assessment arrives, and while a reassessment is pending
  * @property {import('../quote_edp_impacts/queries.js').EdpCatchment[]|null} catchments
  * @property {MappedEdpLevyGbp} levyGbp - the quote's current (latest) calculation
  * @property {MappedPreviousLevyCalculation[]} previousLevyCalculations - the quote's earlier calculations, for any EDP, newest first

@@ -155,7 +155,7 @@ erDiagram
 ## Notes
 
 - `quote_levy_history` is append-only: creating a quote and completing request to use each add a row and never update one. A request to use adds a row even when the amounts are unchanged. `ix_quote_levy_history_latest` on `(quote_id, edp_id, created_at DESC, id DESC)` serves the "latest row" lookups.
-- `quote_edp_impacts` is overwritten, not appended: its composite primary key `(quote_id, edp_id)` allows one row per EDP. A callback whose echoed request time is earlier than `quotes.impact_requested_at` changes nothing; one that is applied sets `quotes.impact_assessed_request_at`. Both quote columns are cut to milliseconds so the time survives the round trip through the SNS message and the callback.
+- `quote_edp_impacts` is overwritten, not appended: its composite primary key `(quote_id, edp_id)` allows one row per EDP. A callback whose echoed request time is earlier than `quotes.impact_requested_at` changes nothing; one that is applied sets `quotes.impact_assessed_request_at`. While `impact_assessed_request_at` is earlier than `impact_requested_at` (or null), the reassessment is pending and GET returns no impact. Both quote columns are cut to milliseconds so the time survives the round trip through the SNS message and the callback.
 
 - `quotes.reference` is a generated column (`NRL-` + a hashed, zero-padded id) defined via raw SQL in the Liquibase changelog.
 - `quote_access_tokens`, `quote_levy_history`, `quote_edp_impacts` and `quote_email_notifications` foreign keys to `quotes` are `ON DELETE CASCADE`.

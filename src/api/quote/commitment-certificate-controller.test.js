@@ -1191,6 +1191,34 @@ describe('Commitment certificate endpoint', () => {
       expect(quote.commitmentCertificateCreatedAt).not.toBeNull()
     })
 
+    it('should return no impact assessment while the re-assessment is pending', async () => {
+      const reference = await createQuoteWithResults()
+
+      await complete({ reference, reassessImpact: {} })
+
+      const { edps } = await getQuote({ server: getServer(), reference })
+      expect(edps[0]).toMatchObject({ impact: null, catchments: null })
+    })
+
+    it('should return the new impact assessment once the re-assessment arrives', async () => {
+      const reference = await createQuoteWithResults()
+      await complete({ reference, reassessImpact: {} })
+      const { impact_requested_at: impactRequestedAt } =
+        await getQuoteRow(reference)
+
+      await sendPatchRequest({
+        server: getServer(),
+        reference,
+        payload: {
+          ...validEdpsPayload,
+          impactRequestedAt: impactRequestedAt.toISOString()
+        }
+      })
+
+      const { edps } = await getQuote({ server: getServer(), reference })
+      expect(edps[0].impact).toEqual(validEdpsPayload.edps[0].impact)
+    })
+
     it('should return 400 and save nothing when an uploaded boundary has no file name', async () => {
       const reference = await createReference()
       const { boundaryFilename: _, ...noFilename } = newBoundary
