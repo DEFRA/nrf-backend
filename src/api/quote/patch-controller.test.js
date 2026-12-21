@@ -16,6 +16,7 @@ import {
   getLevyRows,
   getQuote,
   sendCommitmentCertificateRequest,
+  sendImpactAssessment,
   sendPatchRequest
 } from '../../test-utils/quote-request-helpers.js'
 import { setupImpactAssessorMswServer } from '../../test-utils/impact-assessor-handlers.js'
@@ -42,34 +43,16 @@ describe('Patch quote endpoint', () => {
   const createQuoteReference = () =>
     createQuotePastItsEmail({ server: getServer(), notifySendEmail })
 
-  /**
-   * @param {object} params
-   * @param {string} params.reference
-   * @param {Record<string, unknown>} [params.payload] - the callback body; by default a valid assessment
-   */
-  const patch = ({ reference, payload = validEdpsPayload }) =>
+  const patch = ({ reference, payload }) =>
     sendPatchRequest({ server: getServer(), reference, payload })
-
-  /**
-   * The callback for the quote's latest impact assessment request, echoing
-   * its time as the impact assessor does.
-   * @param {object} params
-   * @param {string} params.reference
-   * @param {import('../../services/db/quote_edp_impacts/queries.js').EdpImpactAssessment[]} [params.edps]
-   */
-  const patchEchoingRequest = async ({ reference, edps = [validEdp] }) => {
-    const { impact_requested_at: impactRequestedAt } =
-      await getImpactRequestTimes({ server: getServer(), reference })
-    return patch({
-      reference,
-      payload: { edps, impactRequestedAt: impactRequestedAt.toISOString() }
-    })
-  }
 
   it('should save one impact assessment row per EDP with the full output, and return it from the get quote endpoint', async () => {
     const reference = await createQuoteReference()
 
-    const response = await patchEchoingRequest({ reference })
+    const response = await sendImpactAssessment({
+      server: getServer(),
+      reference
+    })
 
     expect(response.statusCode).toBe(200)
     expect(await getImpactRows({ server: getServer(), reference })).toEqual([
@@ -95,7 +78,7 @@ describe('Patch quote endpoint', () => {
   it('should add no levy history row', async () => {
     const reference = await createQuoteReference()
 
-    await patchEchoingRequest({ reference })
+    await sendImpactAssessment({ server: getServer(), reference })
 
     expect(await getLevyRows({ server: getServer(), reference })).toEqual([
       expect.objectContaining({ journey: 'quote' })
@@ -105,16 +88,17 @@ describe('Patch quote endpoint', () => {
   it('should send no email', async () => {
     const reference = await createQuoteReference()
 
-    await patchEchoingRequest({ reference })
+    await sendImpactAssessment({ server: getServer(), reference })
 
     expect(notifySendEmail).not.toHaveBeenCalled()
   })
 
   it('should replace the totals of an EDP that is assessed again, keeping one row for it', async () => {
     const reference = await createQuoteReference()
-    await patchEchoingRequest({ reference })
+    await sendImpactAssessment({ server: getServer(), reference })
 
-    await patchEchoingRequest({
+    await sendImpactAssessment({
+      server: getServer(),
       reference,
       edps: [{ ...validEdp, impact: changedImpact }]
     })
@@ -126,8 +110,9 @@ describe('Patch quote endpoint', () => {
 
   it('should delete the row of an EDP the assessment no longer returns', async () => {
     const reference = await createQuoteReference()
-    await patchEchoingRequest({ reference })
-    await patchEchoingRequest({
+    await sendImpactAssessment({ server: getServer(), reference })
+    await sendImpactAssessment({
+      server: getServer(),
       reference,
       edps: [{ ...validEdp, ...anotherEdp }]
     })
@@ -142,7 +127,7 @@ describe('Patch quote endpoint', () => {
   it('should record the echoed request time as the request the assessment answers', async () => {
     const reference = await createQuoteReference()
 
-    await patchEchoingRequest({ reference })
+    await sendImpactAssessment({ server: getServer(), reference })
 
     const times = await getImpactRequestTimes({
       server: getServer(),
@@ -151,24 +136,20 @@ describe('Patch quote endpoint', () => {
     expect(times.impact_assessed_request_at).toEqual(times.impact_requested_at)
   })
 
-  it('should take a callback with no echoed time to answer the latest request', async () => {
+  it('should return 400 and change nothing for a callback with no echoed time', async () => {
     const reference = await createQuoteReference()
 
-    await patch({ reference })
+    const response = await patch({ reference, payload: validEdpsPayload })
 
-    const times = await getImpactRequestTimes({
-      server: getServer(),
-      reference
-    })
-    expect(times.impact_assessed_request_at).toEqual(times.impact_requested_at)
+    expect(response.statusCode).toBe(400)
     expect(
       await getImpactRows({ server: getServer(), reference })
-    ).toHaveLength(1)
+    ).toHaveLength(0)
   })
 
   it('should change nothing and still return 200 for a callback a later request has overtaken', async () => {
     const reference = await createQuoteReference()
-    await patchEchoingRequest({ reference })
+    await sendImpactAssessment({ server: getServer(), reference })
     const before = await getImpactRequestTimes({
       server: getServer(),
       reference
@@ -193,17 +174,21 @@ describe('Patch quote endpoint', () => {
     ).toEqual(before)
   })
 
-  it('should accept a callback that still sends the levy and the EDP start date, and ignore them', async () => {
+  it('should return 400 and keep the saved levy for a callback that still sends the levy and the EDP start date', async () => {
     const reference = await createQuoteReference()
+    const { impact_requested_at: impactRequestedAt } =
+      await getImpactRequestTimes({ server: getServer(), reference })
 
-    const response = await patch({ reference, payload: legacyEdpsPayload })
+    const response = await patch({
+      reference,
+      payload: { ...legacyEdpsPayload, impactRequestedAt }
+    })
 
-    expect(response.statusCode).toBe(200)
+    expect(response.statusCode).toBe(400)
     const { edps } = await getQuote({ server: getServer(), reference })
     expect(edps[0].levyGbp.amountExcludingVat).toBe(
       quoteLevyStoredAmounts.provisionalAmount
     )
-    expect(edps[0]).not.toHaveProperty('edpStartDate')
     expect(await getLevyRows({ server: getServer(), reference })).toHaveLength(
       1
     )
@@ -215,7 +200,7 @@ describe('Patch quote endpoint', () => {
       await sendCommitmentCertificateRequest({ server: getServer(), reference })
       notifySendEmail.mockClear()
 
-      await patch({ reference })
+      await sendImpactAssessment({ server: getServer(), reference })
 
       expect(notifySendEmail).not.toHaveBeenCalled()
       const levyRows = await getLevyRows({ server: getServer(), reference })
@@ -227,7 +212,10 @@ describe('Patch quote endpoint', () => {
   })
 
   it('should return 404 when the quote reference does not exist', async () => {
-    const response = await patch({ reference: unknownReference })
+    const response = await patch({
+      reference: unknownReference,
+      payload: { ...validEdpsPayload, impactRequestedAt: new Date() }
+    })
 
     expect(response.statusCode).toBe(404)
   })
@@ -235,7 +223,7 @@ describe('Patch quote endpoint', () => {
   it('should audit the update-quote event with only the reference and the assessed EDPs', async () => {
     const reference = await createQuoteReference()
 
-    await patchEchoingRequest({ reference })
+    await sendImpactAssessment({ server: getServer(), reference })
 
     expect(vi.mocked(audit)).toHaveBeenCalledWith({
       event: {
@@ -252,7 +240,7 @@ describe('Patch quote endpoint', () => {
     await sendCommitmentCertificateRequest({ server: getServer(), reference })
     vi.mocked(audit).mockClear()
 
-    await patchEchoingRequest({ reference })
+    await sendImpactAssessment({ server: getServer(), reference })
 
     expect(vi.mocked(audit)).toHaveBeenCalledTimes(1)
     expect(vi.mocked(audit).mock.calls[0][0].context).toEqual({
@@ -269,7 +257,10 @@ describe('Patch quote endpoint', () => {
   })
 
   it('should return 400 when the reference format is invalid', async () => {
-    const response = await patch({ reference: 'INVALID' })
+    const response = await patch({
+      reference: 'INVALID',
+      payload: { ...validEdpsPayload, impactRequestedAt: new Date() }
+    })
 
     expect(response.statusCode).toBe(400)
   })
@@ -277,7 +268,10 @@ describe('Patch quote endpoint', () => {
   it('should keep one row per EDP when duplicate callbacks race for the same quote', async () => {
     const reference = await createQuoteReference()
 
-    await Promise.all([patch({ reference }), patch({ reference })])
+    await Promise.all([
+      sendImpactAssessment({ server: getServer(), reference }),
+      sendImpactAssessment({ server: getServer(), reference })
+    ])
 
     expect(
       await getImpactRows({ server: getServer(), reference })

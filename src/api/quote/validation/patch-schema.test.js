@@ -14,13 +14,18 @@ const validEdp = {
   impact: {
     nitrogenTotal: validImpactMeasurement,
     phosphorusTotal: validImpactMeasurement
-  }
+  },
+  catchments: [],
+  fullOutput: {}
 }
 
-const validPayload = { edps: [validEdp] }
+const validPayload = { edps: [validEdp], impactRequestedAt: IMPACT_REQUESTED_AT }
 
 const validate = (payload) =>
   patchSchema.validate(payload, { abortEarly: false })
+
+const validateEdp = (fields) =>
+  validate({ ...validPayload, edps: [{ ...validEdp, ...fields }] })
 
 describe('patchSchema', () => {
   it('accepts a valid payload', () => {
@@ -28,22 +33,27 @@ describe('patchSchema', () => {
     expect(error).toBeUndefined()
   })
 
-  it('accepts a callback that still sends the levy and the EDP start date', () => {
-    expect(validate(legacyEdpsPayload).error).toBeUndefined()
-  })
+  it.each(['levyGbp', 'edpStartDate'])(
+    'rejects a callback that still sends the %s',
+    (field) => {
+      const { error } = validate({
+        ...legacyEdpsPayload,
+        impactRequestedAt: IMPACT_REQUESTED_AT
+      })
+      expect(error?.details.map(({ path }) => path.at(-1))).toContain(field)
+    }
+  )
 
   describe('impactRequestedAt', () => {
     it('accepts an ISO date-time and converts it to a Date', () => {
-      const { error, value } = validate({
-        ...validPayload,
-        impactRequestedAt: IMPACT_REQUESTED_AT
-      })
+      const { error, value } = validate(validPayload)
       expect(error).toBeUndefined()
       expect(value.impactRequestedAt).toEqual(new Date(IMPACT_REQUESTED_AT))
     })
 
-    it('is optional', () => {
-      expect(validate(validPayload).error).toBeUndefined()
+    it('is required', () => {
+      const { impactRequestedAt: _, ...rest } = validPayload
+      expect(validate(rest).error).toBeDefined()
     })
 
     it('rejects a value that is not a date', () => {
@@ -55,15 +65,19 @@ describe('patchSchema', () => {
 
   describe('fullOutput', () => {
     it('accepts any object', () => {
-      const { error } = validate({
-        edps: [{ ...validEdp, fullOutput: { anything: { nested: [1] } } }]
+      const { error } = validateEdp({
+        fullOutput: { anything: { nested: [1] } }
       })
       expect(error).toBeUndefined()
     })
 
+    it('is required', () => {
+      const { fullOutput: _, ...rest } = validEdp
+      expect(validate({ ...validPayload, edps: [rest] }).error).toBeDefined()
+    })
+
     it('rejects a value that is not an object', () => {
-      const { error } = validate({ edps: [{ ...validEdp, fullOutput: 'x' }] })
-      expect(error).toBeDefined()
+      expect(validateEdp({ fullOutput: 'x' }).error).toBeDefined()
     })
   })
 
@@ -79,7 +93,10 @@ describe('patchSchema', () => {
     })
 
     it('accepts multiple EDPs', () => {
-      const { error } = validate({ edps: [validEdp, validEdp] })
+      const { error } = validate({
+        ...validPayload,
+        edps: [validEdp, validEdp]
+      })
       expect(error).toBeUndefined()
     })
   })
@@ -87,12 +104,15 @@ describe('patchSchema', () => {
   describe('edpId', () => {
     it('is required', () => {
       const { edpId: _, ...rest } = validEdp
-      const { error } = validate({ edps: [rest] })
+      const { error } = validate({ ...validPayload, edps: [rest] })
       expect(error).toBeDefined()
     })
 
     it('must be an integer', () => {
-      const { error } = validate({ edps: [{ ...validEdp, edpId: 1.5 }] })
+      const { error } = validate({
+        ...validPayload,
+        edps: [{ ...validEdp, edpId: 1.5 }]
+      })
       expect(error).toBeDefined()
     })
   })
@@ -100,7 +120,7 @@ describe('patchSchema', () => {
   describe('edpName', () => {
     it('is required', () => {
       const { edpName: _, ...rest } = validEdp
-      const { error } = validate({ edps: [rest] })
+      const { error } = validate({ ...validPayload, edps: [rest] })
       expect(error).toBeDefined()
     })
   })
@@ -108,12 +128,13 @@ describe('patchSchema', () => {
   describe('impact', () => {
     it('is required', () => {
       const { impact: _, ...rest } = validEdp
-      const { error } = validate({ edps: [rest] })
+      const { error } = validate({ ...validPayload, edps: [rest] })
       expect(error).toBeDefined()
     })
 
     it('requires nitrogenTotal', () => {
       const { error } = validate({
+        ...validPayload,
         edps: [
           {
             ...validEdp,
@@ -126,6 +147,7 @@ describe('patchSchema', () => {
 
     it('requires phosphorusTotal', () => {
       const { error } = validate({
+        ...validPayload,
         edps: [
           {
             ...validEdp,
@@ -140,6 +162,7 @@ describe('patchSchema', () => {
       it('requires amount', () => {
         const { amount: _, ...rest } = validImpactMeasurement
         const { error } = validate({
+          ...validPayload,
           edps: [
             {
               ...validEdp,
@@ -155,6 +178,7 @@ describe('patchSchema', () => {
 
       it('only accepts mg/I TP as unit', () => {
         const { error } = validate({
+          ...validPayload,
           edps: [
             {
               ...validEdp,
@@ -174,6 +198,7 @@ describe('patchSchema', () => {
         ['that is not an integer', { min: 1.5, max: 2 }]
       ])('rejects a band %s', (_, band) => {
         const { error } = validate({
+          ...validPayload,
           edps: [
             {
               ...validEdp,
@@ -198,18 +223,22 @@ describe('patchSchema', () => {
 
     it('accepts a list of catchments', () => {
       const { error } = validate({
+        ...validPayload,
         edps: [{ ...validEdp, catchments: [validCatchment] }]
       })
       expect(error).toBeUndefined()
     })
 
-    it('is optional', () => {
-      const { error } = validate({ edps: [validEdp] })
-      expect(error).toBeUndefined()
+    it('is required', () => {
+      const { catchments: _, ...rest } = validEdp
+      expect(validate({ ...validPayload, edps: [rest] }).error).toBeDefined()
     })
 
     it('accepts an empty list', () => {
-      const { error } = validate({ edps: [{ ...validEdp, catchments: [] }] })
+      const { error } = validate({
+        ...validPayload,
+        edps: [{ ...validEdp, catchments: [] }]
+      })
       expect(error).toBeUndefined()
     })
 
@@ -218,6 +247,7 @@ describe('patchSchema', () => {
       (field) => {
         const { [field]: _, ...rest } = validCatchment
         const { error } = validate({
+          ...validPayload,
           edps: [{ ...validEdp, catchments: [rest] }]
         })
         expect(error).toBeDefined()
@@ -226,6 +256,7 @@ describe('patchSchema', () => {
 
     it('accepts a null catchmentId', () => {
       const { error } = validate({
+        ...validPayload,
         edps: [
           {
             ...validEdp,
@@ -238,6 +269,7 @@ describe('patchSchema', () => {
 
     it('rejects an overlap percentage above 100', () => {
       const { error } = validate({
+        ...validPayload,
         edps: [
           {
             ...validEdp,
@@ -250,6 +282,7 @@ describe('patchSchema', () => {
 
     it('rejects a negative overlap percentage', () => {
       const { error } = validate({
+        ...validPayload,
         edps: [
           {
             ...validEdp,
@@ -262,9 +295,6 @@ describe('patchSchema', () => {
   })
 
   describe('edp field limits', () => {
-    const validateEdp = (fields) =>
-      validate({ edps: [{ ...validEdp, ...fields }] })
-
     it('rejects an edpName over 255 characters', () => {
       expect(validateEdp({ edpName: 'a'.repeat(256) }).error).toBeDefined()
       expect(validateEdp({ edpName: 'a'.repeat(255) }).error).toBeUndefined()

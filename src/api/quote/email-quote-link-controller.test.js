@@ -3,14 +3,11 @@ import { mockNotifyClient } from '../../test-utils/mock-notify-client.js'
 import { statusCodes } from '../../common/constants/status-codes.js'
 import { config } from '../../config.js'
 import { setupTestServer } from '../../test-utils/setup-test-server.js'
-import {
-  unknownReference,
-  validEdpsPayload
-} from '../../test-utils/fixtures/quotePayloads.js'
+import { unknownReference } from '../../test-utils/fixtures/quotePayloads.js'
 import {
   createQuotePastItsEmail,
   issueAccessToken,
-  sendPatchRequest,
+  sendImpactAssessment,
   sendCommitmentCertificateRequest,
   redeemToken,
   sendEmailQuoteLinkRequest,
@@ -160,11 +157,7 @@ describe('Email quote link endpoint', () => {
   describe('when the reference and email match a committed quote', () => {
     const createCommittedQuoteReference = async () => {
       const reference = await createQuoteReference()
-      await sendPatchRequest({
-        server: getServer(),
-        reference,
-        payload: validEdpsPayload
-      })
+      await sendImpactAssessment({ server: getServer(), reference })
       await sendCommitmentCertificateRequest({ server: getServer(), reference })
       return reference
     }

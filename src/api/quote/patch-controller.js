@@ -53,8 +53,8 @@ const auditImpactAssessment = ({ reference, edps }) =>
  *       with the EDPs sent: each is saved, and an EDP the quote had that is not
  *       sent is removed. A callback whose impactRequestedAt is earlier than the
  *       quote's latest request has been overtaken, so it changes nothing and
- *       still returns 200. The levy is not part of the callback and no email
- *       is sent.
+ *       still returns 200. The levy is not part of the callback, and one that
+ *       sends it is rejected. No email is sent.
  *     parameters:
  *       - in: path
  *         name: reference
@@ -71,6 +71,7 @@ const auditImpactAssessment = ({ reference, edps }) =>
  *             type: object
  *             required:
  *               - edps
+ *               - impactRequestedAt
  *             properties:
  *               impactRequestedAt:
  *                 type: string
@@ -80,10 +81,13 @@ const auditImpactAssessment = ({ reference, edps }) =>
  *                 type: array
  *                 items:
  *                   type: object
+ *                   additionalProperties: false
  *                   required:
  *                     - edpId
  *                     - edpName
  *                     - impact
+ *                     - catchments
+ *                     - fullOutput
  *                   properties:
  *                     edpId:
  *                       type: integer
@@ -160,7 +164,7 @@ export const patchController = {
     if (!applied) {
       logger.info(
         { event: { action: 'impact-assessment-ignored' } },
-        `Ignored the impact assessment for ${reference} requested at ${impactRequestedAt?.toISOString()}: a later request has overtaken it`
+        `Ignored the impact assessment for ${reference} requested at ${impactRequestedAt.toISOString()}: a later request has overtaken it`
       )
       return h.response().code(statusCodes.ok)
     }

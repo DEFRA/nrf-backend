@@ -79,7 +79,7 @@ export const validEdpsPayload = {
 }
 
 // A callback from an impact assessor that still prices the levy and sends
-// the EDP start date, which are ignored
+// the EDP start date, which is rejected
 export const legacyEdpsPayload = {
   edps: [
     {
