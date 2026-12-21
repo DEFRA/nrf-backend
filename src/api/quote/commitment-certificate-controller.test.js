@@ -7,6 +7,7 @@ import {
   COMMITMENT_CERTIFICATE_EMAIL_SUBJECT_WORDING,
   COMMITMENT_CERTIFICATE_LINK_EMAIL_TYPE,
   COMMITMENT_CERTIFICATE_PAGE_PATH,
+  commitmentCertificateEmailCommittedQuoteRow,
   NE_OPERATIONS_CERTIFICATE_EMAIL_SUBJECT_WORDING,
   NE_OPERATIONS_CERTIFICATE_EMAIL_TYPE,
   NE_OPERATIONS_TEST_EMAIL_ADDRESS,
@@ -371,7 +372,8 @@ describe('Commitment certificate endpoint', () => {
       const { edps } = await getQuote({ server: getServer(), reference })
       expect(edps[0].levyGbp).toMatchObject({
         journey: 'request_to_use',
-        amountExcludingVat: '30000.00',
+        amountExcludingVat:
+          commitmentCertificateEmailCommittedQuoteRow.levy_provisional_amount,
         baseChargePerUnit: '3000.00',
         units: 10
       })
@@ -441,7 +443,11 @@ describe('Commitment certificate endpoint', () => {
         edpId: anotherEdp.edpId,
         edpName: anotherEdp.edpName,
         impact: null,
-        levyGbp: { journey: 'request_to_use', amountExcludingVat: '30000.00' }
+        levyGbp: {
+          journey: 'request_to_use',
+          amountExcludingVat:
+            commitmentCertificateEmailCommittedQuoteRow.levy_provisional_amount
+        }
       })
       expect(quote.edps[0].previousLevyCalculations).toEqual([
         expect.objectContaining({
