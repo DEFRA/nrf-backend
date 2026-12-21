@@ -38,6 +38,7 @@ import {
 } from '../../test-utils/quote-request-helpers.js'
 import { setupImpactAssessorMswServer } from '../../test-utils/impact-assessor-handlers.js'
 import { QUOTE_LPA_NAMES } from '../../test-utils/fixtures/lpas.js'
+import { HOSTILE_FILENAMES } from '../../test-utils/fixtures/invalid-inputs.js'
 
 vi.mock('@defra/cdp-auditing')
 vi.mock('../../services/send-email/notify-client.js')
@@ -1157,7 +1158,7 @@ describe('Commitment certificate endpoint', () => {
       const response = await complete({
         reference,
         reassessImpact: {
-          boundary: { ...newBoundary, boundaryFilename: 'site<script>.geojson' }
+          boundary: { ...newBoundary, boundaryFilename: HOSTILE_FILENAMES[0] }
         }
       })
 

@@ -1,8 +1,6 @@
 import joi from 'joi'
 import { commitmentCertificateSchema as sharedCommitmentCertificateSchema } from '@defra/nrf-library'
 
-import { safeBoundaryFilename } from './safe-boundary-filename.js'
-
 const BOUNDARY = 'reassessImpact.boundary'
 
 const CRS_NAME_PATTERN = /^urn:ogc:def:crs:EPSG::\d{4,5}$/
@@ -29,16 +27,16 @@ const boundaryGeometrySchema = joi
   .required()
 
 /**
- * The shared commitment certificate payload, with a new boundary's file name
- * also held to the safe file name rule and its geometry to the shape PostGIS
- * can save.
+ * The shared commitment certificate payload, with a new boundary's geometry
+ * held to the shape PostGIS can save, and to one EDP, as POST /quotes is: the
+ * impact assessor assesses a boundary in one EDP only.
  * @type {import('joi').ObjectSchema}
  */
 export const commitmentCertificateSchema = sharedCommitmentCertificateSchema
-  .fork(`${BOUNDARY}.boundaryFilename`, (filename) =>
-    filename.custom(safeBoundaryFilename, 'safe boundary filename')
-  )
   .fork(
     `${BOUNDARY}.boundaryGeojson.boundaryGeometryOriginal`,
     () => boundaryGeometrySchema
+  )
+  .fork(`${BOUNDARY}.boundaryGeojson.intersectingEdps`, (edps) =>
+    edps.length(1)
   )

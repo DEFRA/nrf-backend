@@ -1,5 +1,6 @@
 import { commitmentCertificateSchema } from './commitment-certificate-schema.js'
 import { boundaryGeojson } from '../../../test-utils/fixtures/boundaryGeojson.js'
+import { HOSTILE_FILENAMES } from '../../../test-utils/fixtures/invalid-inputs.js'
 import { buildCommitmentCertificatePayload } from '../../../test-utils/quote-request-helpers.js'
 
 const { boundaryGeometryOriginal } = boundaryGeojson
@@ -68,8 +69,31 @@ describe('commitmentCertificateSchema', () => {
         reassessImpact: {
           boundary: {
             boundaryEntryType: 'upload',
-            boundaryFilename: 'site<script>.geojson',
+            boundaryFilename: HOSTILE_FILENAMES[0],
             boundaryGeojson
+          }
+        }
+      })
+    )
+    expect(error).toBeDefined()
+  })
+
+  it.each([
+    ['no EDP', []],
+    [
+      'two EDPs',
+      [
+        boundaryGeojson.intersectingEdps[0],
+        { ...boundaryGeojson.intersectingEdps[0], edpId: 456 }
+      ]
+    ]
+  ])('rejects a new boundary in %s', (_name, intersectingEdps) => {
+    const { error } = commitmentCertificateSchema.validate(
+      buildCommitmentCertificatePayload({
+        reassessImpact: {
+          boundary: {
+            boundaryEntryType: 'draw',
+            boundaryGeojson: { ...boundaryGeojson, intersectingEdps }
           }
         }
       })

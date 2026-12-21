@@ -157,26 +157,17 @@ describe('quoteSchema', () => {
       expect(error).toBeDefined()
     })
 
-    it.each([...HOSTILE_FILENAMES, 'boundary\nINFO fake log.shp'])(
-      'rejects hostile filename %j',
-      (hostile) => {
-        const { error } = validate({
-          ...validPayload,
-          boundaryEntryType: 'upload',
-          boundaryFilename: hostile
-        })
-        expect(error).toBeDefined()
-      }
-    )
-
-    it('strips a path-traversal payload down to its harmless basename', () => {
-      const { error, value } = validate({
+    it.each([
+      ...HOSTILE_FILENAMES,
+      'boundary\nINFO fake log.shp',
+      '../../etc/passwd.shp'
+    ])('rejects hostile filename %j', (hostile) => {
+      const { error } = validate({
         ...validPayload,
         boundaryEntryType: 'upload',
-        boundaryFilename: '../../etc/passwd.shp'
+        boundaryFilename: hostile
       })
-      expect(error).toBeUndefined()
-      expect(value.boundaryFilename).toBe('passwd.shp')
+      expect(error).toBeDefined()
     })
   })
 

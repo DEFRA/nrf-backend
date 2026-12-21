@@ -3,19 +3,11 @@ import {
   boundaryEntryTypeSchema,
   boundaryGeojsonSchema,
   emailSchema,
-  maxBoundaryFilenameLength,
-  planningTypeSchema
+  planningTypeSchema,
+  safeFilenameSchema
 } from '@defra/nrf-library'
 
-import { safeBoundaryFilename } from './safe-boundary-filename.js'
-
 const MAX_RESIDENTIAL_UNITS = 999999
-
-const filenameSchema = joi
-  .string()
-  .trim()
-  .max(maxBoundaryFilenameLength)
-  .custom(safeBoundaryFilename, 'safe boundary filename')
 
 export const quoteSchema = joi.object({
   planningType: planningTypeSchema,
@@ -26,13 +18,12 @@ export const quoteSchema = joi.object({
   // result back here as it is.
   boundaryGeojson: boundaryGeojsonSchema
     .fork('intersectingEdps', (edps) => edps.length(1))
-    .keys({ boundaryFilename: filenameSchema.allow(null) }),
+    .keys({ boundaryFilename: safeFilenameSchema.allow(null) }),
   // Required for 'upload' entries (the inner .shp for zips, or the uploaded
   // filename for standalone geojson/kml); absent or null for 'draw' entries.
-  // Every character is re-validated against the shared safe-filename allowlist
-  // to stop hostile names reaching the DB even if the client bypasses the
-  // upload flow.
-  boundaryFilename: filenameSchema.when('boundaryEntryType', {
+  // Held to the shared safe file name allowlist to stop hostile names reaching
+  // the DB even if the client bypasses the upload flow.
+  boundaryFilename: safeFilenameSchema.when('boundaryEntryType', {
     is: 'upload',
     then: joi.required(),
     otherwise: joi.optional().allow(null)
