@@ -351,7 +351,9 @@ export async function getEdpCapacity({ edpId }) {
     logger.error(lookupError, lookupError.message)
     throw lookupError
   }
-  const { error, value } = edpResponseSchema.validate(await response.json())
+  const { error, value } = edpResponseSchema.validate(
+    await readJsonBody({ response, url })
+  )
   if (error) {
     logger.error(error, `EDP lookup returned no valid capacity - url: ${url}`)
     throw Boom.badGateway(`EDP lookup returned no valid capacity - url: ${url}`)
@@ -363,7 +365,7 @@ export async function getEdpCapacity({ edpId }) {
  * Prices the levy for an EDP through the impact assessor's levy endpoint.
  * @param {{ edpId: number, units: number, requestDate: Date }} params
  * @returns {Promise<import('../db/quote_levy_history/queries.js').LevyCalculation>}
- * @throws {import('@hapi/boom').Boom} 502 when the impact assessor cannot be reached, cannot price the levy or returns an invalid levy
+ * @throws {import('@hapi/boom').Boom} 502 when the impact assessor cannot be reached, does not answer in time, cannot price the levy or returns an invalid levy
  */
 export async function recalculateLevy({ edpId, units, requestDate }) {
   const url = `${getImpactAssessorUrl()}/levy/recalculate`
@@ -378,7 +380,9 @@ export async function recalculateLevy({ edpId, units, requestDate }) {
     logger.error(levyError, levyError.message)
     throw levyError
   }
-  const { error, value } = levyCalculationSchema.validate(await response.json())
+  const { error, value } = levyCalculationSchema.validate(
+    await readJsonBody({ response, url })
+  )
   if (error) {
     logger.error(error, `Levy endpoint returned an invalid levy - url: ${url}`)
     throw Boom.badGateway(
@@ -398,11 +402,31 @@ async function postLevyRequest({ url, body }) {
     return await fetch(url, {
       method: 'POST',
       headers: impactAssessorHeaders({ 'Content-Type': 'application/json' }),
-      body: JSON.stringify(body)
+      body: JSON.stringify(body),
+      signal: AbortSignal.timeout(config.get('impactAssessor.levyTimeoutMs'))
     })
   } catch (error) {
     logger.error(error, `Error calling impact assessor - url: ${url}`)
     throw Boom.badGateway(`Impact assessor unreachable - url: ${url}`)
+  }
+}
+
+/**
+ * @param {{ response: Response, url: string }} params
+ * @returns {Promise<unknown>}
+ * @throws {import('@hapi/boom').Boom} 502 when the body is not JSON
+ */
+async function readJsonBody({ response, url }) {
+  try {
+    return await response.json()
+  } catch (error) {
+    logger.error(
+      error,
+      `Impact assessor returned a body that is not JSON - url: ${url}`
+    )
+    throw Boom.badGateway(
+      `Impact assessor returned a body that is not JSON - url: ${url}`
+    )
   }
 }
 

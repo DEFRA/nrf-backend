@@ -820,6 +820,16 @@ describe('getEdpCapacity', () => {
     })
   })
 
+  it('should throw a bad gateway when the response is not JSON', async () => {
+    mswServer.use(
+      http.get(edpUrl, () => new HttpResponse('Bad gateway', { status: 200 }))
+    )
+
+    await expect(getEdpCapacity({ edpId })).rejects.toMatchObject({
+      output: { statusCode: statusCodes.badGateway }
+    })
+  })
+
   it('should throw a bad gateway when the impact assessor cannot be reached', async () => {
     mswServer.use(http.get(edpUrl, () => HttpResponse.error()))
 
@@ -881,6 +891,35 @@ describe('recalculateLevy', () => {
       http.post('http://localhost:8085/levy/recalculate', () =>
         HttpResponse.error()
       )
+    )
+
+    await expect(recalculateLevy(levyRequest)).rejects.toMatchObject({
+      output: { statusCode: statusCodes.badGateway }
+    })
+  })
+
+  it('should throw a bad gateway when the response is not JSON', async () => {
+    mswServer.use(
+      http.post(
+        'http://localhost:8085/levy/recalculate',
+        () => new HttpResponse('Bad gateway', { status: 200 })
+      )
+    )
+
+    await expect(recalculateLevy(levyRequest)).rejects.toMatchObject({
+      output: { statusCode: statusCodes.badGateway }
+    })
+  })
+
+  it('should throw a bad gateway when the impact assessor does not answer in time', async () => {
+    vi.spyOn(config, 'get').mockImplementation((key) =>
+      key === 'impactAssessor.levyTimeoutMs' ? 50 : null
+    )
+    delete process.env.ENVIRONMENT
+    mswServer.use(
+      http.post('http://localhost:8085/levy/recalculate', async () => {
+        await delay('infinite')
+      })
     )
 
     await expect(recalculateLevy(levyRequest)).rejects.toMatchObject({

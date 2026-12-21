@@ -313,6 +313,12 @@ const config = convict({
       format: 'nat',
       default: 5000,
       env: 'IMPACT_ASSESSOR_BOUNDARY_LPAS_TIMEOUT_MS'
+    },
+    levyTimeoutMs: {
+      doc: 'How long to wait for the impact assessor to price a levy. Saving a quote waits for it, and a levy that times out fails the request with 502.',
+      format: 'nat',
+      default: 10000,
+      env: 'IMPACT_ASSESSOR_LEVY_TIMEOUT_MS'
     }
   },
   s3: {
