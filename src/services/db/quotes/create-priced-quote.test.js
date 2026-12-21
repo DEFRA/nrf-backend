@@ -4,16 +4,18 @@ import { dbSaveLevyCalculation } from '../quote_levy_history/queries.js'
 import { dbRecordImpactRequest } from './impact-assessment.js'
 import {
   quoteLevy,
+  testReference,
   validQuotePayload
 } from '../../../test-utils/fixtures/quotePayloads.js'
+import { IMPACT_REQUESTED_AT } from '../../../test-utils/fixtures/impact-requests.js'
 
 vi.mock('./create-quote.js')
 vi.mock('../quote_levy_history/queries.js')
 vi.mock('./impact-assessment.js')
 
 describe('dbCreatePricedQuote', () => {
-  const quote = { id: 7, reference: 'NRL-000314' }
-  const impactRequestedAt = new Date('2026-12-18T10:30:15.123Z')
+  const quote = { id: 7, reference: testReference }
+  const impactRequestedAt = new Date(IMPACT_REQUESTED_AT)
 
   const setup = () => {
     const client = { query: vi.fn().mockResolvedValue({}), release: vi.fn() }

@@ -1,5 +1,6 @@
 import { patchSchema } from './patch-schema.js'
 import { legacyEdpsPayload } from '../../../test-utils/fixtures/quotePayloads.js'
+import { IMPACT_REQUESTED_AT } from '../../../test-utils/fixtures/impact-requests.js'
 
 const validImpactMeasurement = {
   amount: 1.5,
@@ -35,12 +36,10 @@ describe('patchSchema', () => {
     it('accepts an ISO date-time and converts it to a Date', () => {
       const { error, value } = validate({
         ...validPayload,
-        impactRequestedAt: '2026-12-18T10:30:15.123Z'
+        impactRequestedAt: IMPACT_REQUESTED_AT
       })
       expect(error).toBeUndefined()
-      expect(value.impactRequestedAt).toEqual(
-        new Date('2026-12-18T10:30:15.123Z')
-      )
+      expect(value.impactRequestedAt).toEqual(new Date(IMPACT_REQUESTED_AT))
     })
 
     it('is optional', () => {

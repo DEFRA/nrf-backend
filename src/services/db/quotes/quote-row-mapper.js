@@ -47,6 +47,7 @@ export const QUOTE_SELECT_SQL = `SELECT q.id, q.reference, q.user_id, q.planning
         (SELECT COALESCE(
           json_agg(
             json_build_object(
+              'edpId', h.edp_id,
               'journey', h.journey,
               'createdAt', h.created_at,
               'calculatedAt', h.levy_calculated_at,
@@ -63,17 +64,18 @@ export const QUOTE_SELECT_SQL = `SELECT q.id, q.reference, q.user_id, q.planning
           '[]'::json
         )
         FROM quote_levy_history h
-        WHERE h.quote_id = q.id AND h.edp_id = e.edp_id AND h.id <> e.id) AS levy_history
+        WHERE h.quote_id = q.id AND h.id <> e.id) AS levy_history
  FROM quotes q
  LEFT JOIN users u ON u.id = q.quote_creator_user_id
  LEFT JOIN users ru ON ru.id = q.user_id
  LEFT JOIN organisations o ON o.defra_id = q.organisation_defra_id
  LEFT JOIN user_organisations uo ON uo.user_id = q.user_id AND uo.organisation_defra_id = q.organisation_defra_id
  LEFT JOIN LATERAL (
-   SELECT DISTINCT ON (edp_id) *
+   SELECT *
      FROM quote_levy_history
     WHERE quote_id = q.id
-    ORDER BY edp_id, created_at DESC, id DESC
+    ORDER BY created_at DESC, id DESC
+    LIMIT 1
  ) e ON true
  LEFT JOIN quote_edp_impacts i ON i.quote_id = q.id AND i.edp_id = e.edp_id
  LEFT JOIN LATERAL (
@@ -102,6 +104,7 @@ export const QUOTE_SELECT_SQL = `SELECT q.id, q.reference, q.user_id, q.planning
 
 /**
  * @typedef {object} MappedPreviousLevyCalculation
+ * @property {number} edpId - the EDP this calculation priced, which differs from the current one when request to use moved the quote
  * @property {string} journey
  * @property {string} createdAt
  * @property {string} calculatedAt
@@ -115,14 +118,15 @@ export const QUOTE_SELECT_SQL = `SELECT q.id, q.reference, q.user_id, q.planning
  */
 
 /**
- * One EDP the quote's levy is priced for, with its current impact assessment.
+ * The EDP the quote's current levy is priced for, with its current impact
+ * assessment.
  * @typedef {object} MappedEdp
  * @property {number} edpId
  * @property {string} edpName - the name the current impact assessment gives the EDP, or the levy's until there is one
  * @property {import('../quote_edp_impacts/queries.js').EdpImpact|null} impact - null until the impact assessment arrives
  * @property {import('../quote_edp_impacts/queries.js').EdpCatchment[]|null} catchments
- * @property {MappedEdpLevyGbp} levyGbp - the EDP's current (latest) calculation
- * @property {MappedPreviousLevyCalculation[]} previousLevyCalculations - the EDP's earlier calculations, newest first
+ * @property {MappedEdpLevyGbp} levyGbp - the quote's current (latest) calculation
+ * @property {MappedPreviousLevyCalculation[]} previousLevyCalculations - the quote's earlier calculations, for any EDP, newest first
  */
 
 /**
@@ -182,9 +186,9 @@ export const QUOTE_SELECT_SQL = `SELECT q.id, q.reference, q.user_id, q.planning
 
 /**
  * One row of QUOTE_SELECT_SQL: the quote with its users, organisation and
- * headline email, joined to one of its EDPs' current levy and impact (the EDP
- * columns are null when it has no levy, and the impact columns until its
- * impact assessment arrives).
+ * headline email, joined to its current (latest) levy and that EDP's impact
+ * (the EDP columns are null when it has no levy, and the impact columns until
+ * its impact assessment arrives).
  * @typedef {object} QuoteRow
  * @property {number} id
  * @property {string} reference

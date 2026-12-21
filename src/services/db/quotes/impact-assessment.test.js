@@ -3,8 +3,9 @@ import {
   dbRecordImpactRequest
 } from './impact-assessment.js'
 import { validEdpsPayload } from '../../../test-utils/fixtures/quotePayloads.js'
+import { LATER_IMPACT_REQUESTED_AT } from '../../../test-utils/fixtures/impact-requests.js'
 
-const requestedAt = new Date('2026-12-18T11:55:00.123Z')
+const requestedAt = new Date(LATER_IMPACT_REQUESTED_AT)
 
 describe('dbRecordImpactRequest', () => {
   it('should set the request time to the millisecond and return it', async () => {

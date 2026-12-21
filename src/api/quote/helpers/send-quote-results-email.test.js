@@ -3,6 +3,7 @@ import { sendQuoteEmail } from './send-quote-email.js'
 import { recordEmailNotification } from './record-email-notification.js'
 import {
   quoteLevy,
+  testReference,
   validQuotePayload
 } from '../../../test-utils/fixtures/quotePayloads.js'
 
@@ -11,7 +12,7 @@ vi.mock('./record-email-notification.js')
 
 describe('sendQuoteResultsEmail', () => {
   const db = { query: vi.fn() }
-  const quote = { id: 7, reference: 'NRL-000314' }
+  const quote = { id: 7, reference: testReference }
   const emailResult = { notificationId: 'notify-id' }
 
   beforeEach(() => {
@@ -28,7 +29,7 @@ describe('sendQuoteResultsEmail', () => {
 
     expect(sendQuoteEmail).toHaveBeenCalledWith(
       expect.objectContaining({
-        nrfQuoteReference: 'NRL-000314',
+        nrfQuoteReference: testReference,
         recipientEmailAddress: validQuotePayload.email,
         housingUnits: validQuotePayload.housingUnits,
         planningType: validQuotePayload.planningType,
@@ -42,7 +43,7 @@ describe('sendQuoteResultsEmail', () => {
           }
         ],
         requestToUseLink: expect.stringContaining(
-          '/request-to-use/enter-nrl-reference?nrlReference=NRL-000314'
+          `/request-to-use/enter-nrl-reference?nrlReference=${testReference}`
         )
       })
     )

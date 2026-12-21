@@ -2,9 +2,9 @@ import { audit } from '@defra/cdp-auditing'
 import { mockNotifyClient } from '../../test-utils/mock-notify-client.js'
 import { setupTestServer } from '../../test-utils/setup-test-server.js'
 import {
+  anotherEdp,
   changedImpact,
   legacyEdpsPayload,
-  quoteLevy,
   quoteLevyStoredAmounts,
   unknownReference,
   validEdpsPayload
@@ -27,6 +27,7 @@ vi.mock('../../services/sns/publish-event.js')
 const ONE_MINUTE_MS = 60_000
 
 const [validEdp] = validEdpsPayload.edps
+const { fullOutput: _, ...auditedEdp } = validEdp
 
 setupImpactAssessorMswServer()
 
@@ -125,15 +126,16 @@ describe('Patch quote endpoint', () => {
   it('should delete the row of an EDP the assessment no longer returns', async () => {
     const reference = await createQuoteReference()
     await patchEchoingRequest({ reference })
-    const otherEdp = { ...validEdp, edpId: 456, edpName: 'Another EDP' }
-
-    await patchEchoingRequest({ reference, edps: [otherEdp] })
+    await patchEchoingRequest({
+      reference,
+      edps: [{ ...validEdp, ...anotherEdp }]
+    })
 
     expect(
       (await getImpactRows({ server: getServer(), reference })).map(
         (row) => row.edp_id
       )
-    ).toEqual([456])
+    ).toEqual([anotherEdp.edpId])
   })
 
   it('should record the echoed request time as the request the assessment answers', async () => {
@@ -229,31 +231,32 @@ describe('Patch quote endpoint', () => {
     expect(response.statusCode).toBe(404)
   })
 
-  it('should audit the update-quote event with the updated quote', async () => {
+  it('should audit the update-quote event with only the reference and the assessed EDPs', async () => {
     const reference = await createQuoteReference()
 
     await patchEchoingRequest({ reference })
 
-    expect(vi.mocked(audit)).toHaveBeenCalledWith(
-      expect.objectContaining({
-        event: {
-          category: 'quote',
-          action: 'update-quote',
-          actor: { type: 'impact-assessor' }
-        },
-        context: {
-          quote: expect.objectContaining({
-            reference,
-            edps: [
-              expect.objectContaining({
-                edpId: quoteLevy.edpId,
-                catchments: validEdp.catchments
-              })
-            ]
-          })
-        }
-      })
-    )
+    expect(vi.mocked(audit)).toHaveBeenCalledWith({
+      event: {
+        category: 'quote',
+        action: 'update-quote',
+        actor: { type: 'impact-assessor' }
+      },
+      context: { quote: { reference, edps: [auditedEdp] } }
+    })
+  })
+
+  it("should not audit the developer's personal details for a callback after the commitment certificate", async () => {
+    const reference = await createQuoteReference()
+    await sendCommitmentCertificateRequest({ server: getServer(), reference })
+    vi.mocked(audit).mockClear()
+
+    await patchEchoingRequest({ reference })
+
+    expect(vi.mocked(audit)).toHaveBeenCalledTimes(1)
+    expect(vi.mocked(audit).mock.calls[0][0].context).toEqual({
+      quote: { reference, edps: [auditedEdp] }
+    })
   })
 
   it('should return 400 when edps is missing', async () => {

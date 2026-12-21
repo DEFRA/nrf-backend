@@ -12,6 +12,36 @@ import { createLogger } from '../../common/helpers/logging/logger.js'
 const logger = createLogger()
 
 /**
+ * Audits the impact assessment applied to the quote. Only the reference and
+ * the assessed EDPs are sent: a callback can arrive after the commitment
+ * certificate, when the quote also holds the developer's personal details.
+ *
+ * @param {object} params
+ * @param {string} params.reference
+ * @param {import('../../services/db/quote_edp_impacts/queries.js').EdpImpactAssessment[]} params.edps
+ * @returns {void}
+ */
+const auditImpactAssessment = ({ reference, edps }) =>
+  audit({
+    event: {
+      category: auditEvents.quote.category,
+      action: auditEvents.quote.updateQuote,
+      actor: { type: 'impact-assessor' }
+    },
+    context: {
+      quote: {
+        reference,
+        edps: edps.map(({ edpId, edpName, impact, catchments }) => ({
+          edpId,
+          edpName,
+          impact,
+          catchments
+        }))
+      }
+    }
+  })
+
+/**
  * @openapi
  * /quotes/{reference}:
  *   patch:
@@ -136,15 +166,7 @@ export const patchController = {
     }
 
     if (!disableAnalyticsAudit) {
-      const updatedQuote = await dbGetQuote({ db: request.pg, reference })
-      audit({
-        event: {
-          category: auditEvents.quote.category,
-          action: auditEvents.quote.updateQuote,
-          actor: { type: 'impact-assessor' }
-        },
-        context: { quote: updatedQuote }
-      })
+      auditImpactAssessment({ reference, edps })
     }
 
     return h.response().code(statusCodes.ok)

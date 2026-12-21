@@ -1,9 +1,11 @@
+import { currentLevyEdpIdSql } from '../quote_levy_history/queries.js'
+
 /**
- * The housing units held by every commitment certificate for a quote in the
- * EDP. An amendment of a committed quote whose permission relied on the levy
- * holds only the units it adds to that original, so a 1000-unit certificate
- * amended to 1200 units holds 1200 units in total, not 2200. The original
- * counts only when it is in the same EDP.
+ * The housing units held by every commitment certificate for a quote whose
+ * current levy is in the EDP. An amendment of a committed quote whose
+ * permission relied on the levy holds only the units it adds to that
+ * original, so a 1000-unit certificate amended to 1200 units holds 1200 units
+ * in total, not 2200. The original counts only when it is in the same EDP.
  *
  * @param {object} params
  * @param {import('../../../common/helpers/postgres.js').Db} params.db
@@ -23,9 +25,9 @@ export const dbGetCapacityHeld = async ({ db, edpId }) => {
               ON original.reference = q.original_nrl_reference
              AND original.commitment_certificate_created_at IS NOT NULL
              AND original.id <> q.id
-             AND EXISTS (SELECT 1 FROM quote_levy_history r WHERE r.quote_id = original.id AND r.edp_id = $1)
+             AND ${currentLevyEdpIdSql('original')} = $1
       WHERE q.commitment_certificate_created_at IS NOT NULL
-        AND EXISTS (SELECT 1 FROM quote_levy_history r WHERE r.quote_id = q.id AND r.edp_id = $1)`,
+        AND ${currentLevyEdpIdSql('q')} = $1`,
     [edpId]
   )
   return rows[0].capacity_held

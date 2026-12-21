@@ -3,7 +3,11 @@ import {
   COMMITMENT_CERTIFICATE_CREATED,
   COMMITMENT_CERTIFICATE_UNAVAILABLE
 } from './create-commitment-certificate.js'
-import { boundaryGeojson } from '../../../test-utils/fixtures/boundaryGeojson.js'
+import {
+  boundaryFilename,
+  boundaryGeojson
+} from '../../../test-utils/fixtures/boundaryGeojson.js'
+import { IMPACT_REQUESTED_AT } from '../../../test-utils/fixtures/impact-requests.js'
 import {
   commitmentLevy,
   commitmentOrganisation,
@@ -18,7 +22,7 @@ describe('dbCreateCommitmentCertificate', () => {
   const reference = 'NRL-000001'
   const userLock = 'pg_advisory_xact_lock'
 
-  const impactRequestedAt = new Date('2026-12-18T10:30:15.123Z')
+  const impactRequestedAt = new Date(IMPACT_REQUESTED_AT)
 
   const setup = ({ stampRows, usersByEmail = [], usersByDefraId = [] }) => {
     const client = {
@@ -208,7 +212,7 @@ describe('dbCreateCommitmentCertificate', () => {
     const { client, db } = setup({ stampRows: [{ id: 7 }] })
     const boundary = {
       boundaryEntryType: 'upload',
-      boundaryFilename: 'site.geojson',
+      boundaryFilename,
       boundaryGeojson
     }
 
@@ -227,7 +231,7 @@ describe('dbCreateCommitmentCertificate', () => {
       'upload',
       JSON.stringify(boundaryGeojson.boundaryGeometryOriginal),
       expect.any(Number),
-      'site.geojson'
+      boundaryFilename
     ])
   })
 

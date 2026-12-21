@@ -15,10 +15,22 @@
  */
 
 /**
+ * A SQL expression for the EDP of a quote's current levy: the EDP its latest
+ * levy calculation priced. An EDP it was priced for before request to use
+ * moved it to another does not count. The alias is a constant in our own
+ * code, never request input.
+ *
+ * @param {string} quoteAlias the alias of the quotes table in the caller's query
+ * @returns {string}
+ */
+export const currentLevyEdpIdSql = (quoteAlias) =>
+  `(SELECT r.edp_id FROM quote_levy_history r WHERE r.quote_id = ${quoteAlias}.id ORDER BY r.created_at DESC, r.id DESC LIMIT 1)`
+
+/**
  * Appends a levy calculation to the quote's levy history. Nothing is updated
- * in place: the latest row for a quote and EDP is the current calculation and
- * earlier rows are the history. A row is written even when the amounts are
- * unchanged.
+ * in place: the quote's latest row is its current calculation and earlier
+ * rows are the history, whichever EDP they priced. A row is written even when
+ * the amounts are unchanged.
  *
  * @param {object} params
  * @param {import('../../../common/helpers/postgres.js').Db} params.db

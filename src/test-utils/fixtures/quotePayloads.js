@@ -11,6 +11,9 @@ export const validQuotePayload = {
 // The EDP the levy endpoint prices and the impact assessment is for
 export const testEdp = { edpId: 123, edpName: 'Norfolk Fens east' }
 
+// Another EDP, such as one a boundary saved in request to use falls in
+export const anotherEdp = { edpId: 456, edpName: 'Another EDP' }
+
 // The levy endpoint's response when a quote is created for validQuotePayload
 export const quoteLevy = {
   ...testEdp,
@@ -160,3 +163,6 @@ export const otherDefraId = 'someone-else'
 
 // A well-formed reference that no quote has
 export const unknownReference = 'NRL-999999'
+
+// The reference of a quote that unit tests pass to code with a mocked database
+export const testReference = 'NRL-000314'

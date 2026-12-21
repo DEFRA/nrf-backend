@@ -80,6 +80,29 @@ export const insertQuoteRow = async ({
 }
 
 /**
+ * Appends a levy row for another EDP to a quote inserted by insertQuoteRow, as
+ * request to use does when the user moves the quote to a boundary in another
+ * EDP. The new row is the quote's current levy.
+ *
+ * @param {object} params
+ * @param {import('../common/helpers/postgres.js').Db} params.db
+ * @param {string} params.reference
+ * @param {number} params.edpId
+ * @returns {Promise<void>}
+ */
+export const moveQuoteToEdp = async ({ db, reference, edpId }) => {
+  await db.query(
+    `INSERT INTO quote_levy_history (quote_id, edp_id, edp_name,
+                                     levy_provisional_amount, levy_inflation_adjusted, levy_original_base_amount,
+                                     levy_base_charge_per_unit, levy_original_base_charge_per_unit, levy_units,
+                                     levy_model_version, levy_calculated_at, journey)
+     SELECT id, $2, 'Test EDP', 0, 0, 0, 1, 1, 1, 1, now(), 'request_to_use'
+       FROM quotes WHERE reference = $1`,
+    [reference, edpId]
+  )
+}
+
+/**
  * The capacity held in the EDP that the rows inserted by insertRows add, read
  * in a rolled back snapshot.
  *

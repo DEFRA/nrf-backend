@@ -4,7 +4,10 @@ import {
   HOSTILE_FILENAMES,
   UNEXPECTED_FIELD
 } from '../../../test-utils/fixtures/invalid-inputs.js'
-import { validQuotePayload } from '../../../test-utils/fixtures/quotePayloads.js'
+import {
+  anotherEdp,
+  validQuotePayload
+} from '../../../test-utils/fixtures/quotePayloads.js'
 import { quoteSchema } from './post-schema.js'
 
 const validPayload = validQuotePayload
@@ -93,7 +96,10 @@ describe('quoteSchema', () => {
         'two EDPs',
         [
           validPayload.boundaryGeojson.intersectingEdps[0],
-          { ...validPayload.boundaryGeojson.intersectingEdps[0], edpId: 456 }
+          {
+            ...validPayload.boundaryGeojson.intersectingEdps[0],
+            edpId: anotherEdp.edpId
+          }
         ]
       ],
       [

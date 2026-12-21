@@ -14,11 +14,13 @@ import {
   SERVICE_URL
 } from '../../test-utils/fixtures/emails.js'
 import {
+  anotherEdp,
   commitmentFullAddress,
   commitmentLevy,
   commitmentOriginalNrlAmendment,
   commitmentUser,
   quoteLevyStoredAmounts,
+  testEdp,
   unknownReference,
   validEdpsPayload,
   validQuotePayload
@@ -36,15 +38,21 @@ import {
   uniqueCommitmentUser,
   uniqueEmail
 } from '../../test-utils/quote-request-helpers.js'
-import { setupImpactAssessorMswServer } from '../../test-utils/impact-assessor-handlers.js'
-import { QUOTE_LPA_NAMES } from '../../test-utils/fixtures/lpas.js'
+import {
+  boundaryLpasHandler,
+  setupImpactAssessorMswServer
+} from '../../test-utils/impact-assessor-handlers.js'
+import {
+  LPA_BROADLAND,
+  QUOTE_LPA_NAMES
+} from '../../test-utils/fixtures/lpas.js'
 import { HOSTILE_FILENAMES } from '../../test-utils/fixtures/invalid-inputs.js'
 
 vi.mock('@defra/cdp-auditing')
 vi.mock('../../services/send-email/notify-client.js')
 vi.mock('../../services/sns/publish-event.js')
 
-setupImpactAssessorMswServer()
+const mswServer = setupImpactAssessorMswServer()
 
 describe('Commitment certificate endpoint', () => {
   const getServer = setupTestServer()
@@ -409,6 +417,39 @@ describe('Commitment certificate endpoint', () => {
       const { edps } = await getQuote({ server: getServer(), reference })
       expect(edps[0].levyGbp.journey).toBe('request_to_use')
       expect(edps[0].previousLevyCalculations).toHaveLength(1)
+    })
+
+    it('should price the quote only for the EDP of the accepted levy when request to use moved it to another EDP', async () => {
+      const reference = await createQuoteWithResults()
+
+      await sendCommitmentCertificateRequest({
+        server: getServer(),
+        reference,
+        payload: buildCommitmentCertificatePayload({
+          levy: { ...commitmentLevy, ...anotherEdp },
+          user: uniqueCommitmentUser()
+        })
+      })
+
+      const quote = await getQuote({ server: getServer(), reference })
+      expect(quote.levyGbp).toEqual({
+        levyAmountExcludingVat: 30000,
+        levyAmountInflationAdjusted: 30000
+      })
+      expect(quote.edps).toHaveLength(1)
+      expect(quote.edps[0]).toMatchObject({
+        edpId: anotherEdp.edpId,
+        edpName: anotherEdp.edpName,
+        impact: null,
+        levyGbp: { journey: 'request_to_use', amountExcludingVat: '30000.00' }
+      })
+      expect(quote.edps[0].previousLevyCalculations).toEqual([
+        expect.objectContaining({
+          edpId: testEdp.edpId,
+          journey: 'quote',
+          provisionalAmount: quoteLevyStoredAmounts.provisionalAmount
+        })
+      ])
     })
 
     it('should create the certificate for a quote whose impact assessment has not arrived', async () => {
@@ -1063,6 +1104,18 @@ describe('Commitment certificate endpoint', () => {
         boundary_filename: 'new-site.geojson'
       })
       expect(row.geometry.coordinates).toEqual(newBoundaryGeometry.coordinates)
+    })
+
+    it("should replace the old boundary's LPAs with the new boundary's", async () => {
+      const reference = await createReference()
+      const before = await getQuote({ server: getServer(), reference })
+      mswServer.use(boundaryLpasHandler([LPA_BROADLAND]))
+
+      await complete({ reference, reassessImpact: { boundary: newBoundary } })
+
+      const after = await getQuote({ server: getServer(), reference })
+      expect(before.lpaNames).toEqual(QUOTE_LPA_NAMES)
+      expect(after.lpaNames).toEqual([LPA_BROADLAND])
     })
 
     it('should request the impact assessment for the new boundary and the accepted units after the commit', async () => {
