@@ -66,6 +66,17 @@ describe('quoteSchema', () => {
       expect(error).toBeUndefined()
     })
 
+    it('rejects a boundary geometry PostGIS cannot save', () => {
+      const { error } = validate({
+        ...validPayload,
+        boundaryGeojson: {
+          ...validPayload.boundaryGeojson,
+          boundaryGeometryOriginal: {}
+        }
+      })
+      expect(error).toBeDefined()
+    })
+
     it('accepts an uploaded boundary that also carries its file name', () => {
       const { error } = validate({
         ...validPayload,

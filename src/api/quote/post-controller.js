@@ -7,13 +7,21 @@ import { quoteSchema } from './validation/post-schema.js'
 import { publishQuoteMessage } from './helpers/publish-quote-message.js'
 import { sendQuoteResultsEmail } from './helpers/send-quote-results-email.js'
 import { findQuoteLpaNames } from './helpers/find-quote-lpa-names.js'
+import { createLogger } from '../../common/helpers/logging/logger.js'
 import { getTraceId } from '@defra/hapi-tracing'
+
+const logger = createLogger()
+
+/**
+ * @typedef {import('../../services/db/quotes/create-quote.js').NewQuote} NewQuote
+ * @typedef {Awaited<ReturnType<typeof dbCreatePricedQuote>>} PricedQuote
+ */
 
 /**
  * Records the quote's creation, and its creator's when new, in the audit trail.
  * @param {object} params
- * @param {{ email: string, disableAnalyticsAudit?: boolean }} params.quoteData
- * @param {Awaited<ReturnType<typeof dbCreatePricedQuote>>} params.quote
+ * @param {Pick<NewQuote, 'email' | 'disableAnalyticsAudit'>} params.quoteData
+ * @param {PricedQuote} params.quote
  */
 const auditQuoteCreated = ({ quoteData, quote }) => {
   if (quoteData.disableAnalyticsAudit) {
@@ -39,6 +47,56 @@ const auditQuoteCreated = ({ quoteData, quote }) => {
 }
 
 /**
+ * Requests the new quote's impact assessment. The quote and its levy are
+ * saved, so a failure is logged rather than failing the request.
+ * @param {object} params
+ * @param {import('@hapi/hapi').Request} params.request
+ * @param {NewQuote} params.quoteData
+ * @param {PricedQuote} params.quote
+ * @returns {Promise<void>}
+ */
+const requestImpactAssessment = async ({ request, quoteData, quote }) => {
+  try {
+    await publishQuoteMessage({
+      quoteData: {
+        ...quoteData,
+        reference: quote.reference,
+        impactRequestedAt: quote.impactRequestedAt
+      },
+      logger: request.logger,
+      traceId: getTraceId()
+    })
+  } catch (error) {
+    logger.error(
+      error,
+      `Could not request the impact assessment for ${quote.reference}; the quote is saved`
+    )
+  }
+}
+
+/**
+ * Sends the new quote's results email. The quote is saved and its impact
+ * assessment requested, so a failure is logged rather than failing the
+ * request, which a resubmit would turn into a second quote.
+ * @param {object} params
+ * @param {import('@hapi/hapi').Request} params.request
+ * @param {NewQuote} params.quoteData
+ * @param {PricedQuote} params.quote
+ * @param {import('../../services/db/quote_levy_history/queries.js').LevyCalculation} params.levy
+ * @returns {Promise<void>}
+ */
+const sendResultsEmail = async ({ request, quoteData, quote, levy }) => {
+  try {
+    await sendQuoteResultsEmail({ db: request.pg, quote, quoteData, levy })
+  } catch (error) {
+    logger.error(
+      error,
+      `Could not send the quote results email for ${quote.reference}; the quote is saved`
+    )
+  }
+}
+
+/**
  * @openapi
  * /quotes:
  *   post:
@@ -47,10 +105,10 @@ const auditQuoteCreated = ({ quoteData, quote }) => {
  *     summary: Create a quote and send confirmation email
  *     description: >
  *       Prices the levy through the impact assessor's levy endpoint, saves the
- *       quote with that levy, sends the quote results email, then requests the
- *       impact assessment. A failure to request the impact assessment is
- *       logged and does not fail the request. The boundary must fall in
- *       exactly one EDP.
+ *       quote with that levy, requests the impact assessment, then sends the
+ *       quote results email. A failure to request the impact assessment or to
+ *       send the email is logged and does not fail the request. The boundary
+ *       must fall in exactly one EDP.
  *
  *       Also looks up the local planning authorities (LPAs) the boundary
  *       overlaps from the impact assessor, and saves their names with the
@@ -132,21 +190,8 @@ export const postController = {
     const quote = await dbCreatePricedQuote({ db: request.pg, quoteData, levy })
 
     auditQuoteCreated({ quoteData, quote })
-    await sendQuoteResultsEmail({ db: request.pg, quote, quoteData, levy })
-    try {
-      await publishQuoteMessage({
-        quoteData: {
-          ...quoteData,
-          reference: quote.reference,
-          impactRequestedAt: quote.impactRequestedAt
-        },
-        logger: request.logger,
-        traceId: getTraceId()
-      })
-    } catch {
-      // Already logged. The quote, its levy and its email are saved, so a
-      // failure to request the impact assessment does not fail the request.
-    }
+    await requestImpactAssessment({ request, quoteData, quote })
+    await sendResultsEmail({ request, quoteData, quote, levy })
     return h
       .response({ reference: quote.reference })
       .header('Location', `/quotes/${quote.reference}`)

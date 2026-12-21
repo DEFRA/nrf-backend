@@ -73,6 +73,11 @@ describe('patchSchema', () => {
       expect(error).toBeDefined()
     })
 
+    it('rejects an empty list', () => {
+      const { error } = validate({ edps: [] })
+      expect(error).toBeDefined()
+    })
+
     it('accepts multiple EDPs', () => {
       const { error } = validate({ edps: [validEdp, validEdp] })
       expect(error).toBeUndefined()

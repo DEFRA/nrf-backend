@@ -29,6 +29,7 @@ import {
 import {
   buildCommitmentCertificatePayload,
   createQuote,
+  getImpactRequestTimes,
   getQuote,
   getUserOrganisationRows,
   getUserRowsByDefraId,
@@ -1072,16 +1073,16 @@ describe('Commitment certificate endpoint', () => {
       }
     }
 
-    const getQuoteRow = async (reference) => {
-      const { rows } = await getServer().pg.query(
-        `SELECT boundary_entry_type, boundary_filename, impact_requested_at,
-                ST_AsGeoJSON(ST_Transform(boundary_geodata, 27700))::json AS geometry
-           FROM quotes WHERE reference = $1`,
-        [reference]
-      )
-      return rows[0]
-    }
+    const getQuoteRow = (reference) =>
+      getImpactRequestTimes({ server: getServer(), reference })
 
+    /**
+     * Completes request to use for the quote as a new Defra ID user.
+     * @param {object} params
+     * @param {string} params.reference
+     * @param {import('../../services/db/quotes/create-commitment-certificate.js').ReassessImpact} [params.reassessImpact]
+     * @param {import('../../services/db/quote_levy_history/queries.js').LevyCalculation} [params.levy]
+     */
     const complete = ({ reference, reassessImpact, levy = commitmentLevy }) =>
       sendCommitmentCertificateRequest({
         server: getServer(),

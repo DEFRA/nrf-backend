@@ -2,8 +2,11 @@ import { dbGetQuoteById } from './get-quote-by-id.js'
 import { buildQuoteEmailContent } from '../../../api/quote/helpers/build-quote-email-content.js'
 import { setupTestServer } from '../../../test-utils/setup-test-server.js'
 import { mockNotifyClient } from '../../../test-utils/mock-notify-client.js'
-import { quoteLevy } from '../../../test-utils/fixtures/quotePayloads.js'
-import { validQuoteEmailInput } from '../../../test-utils/fixtures/emails.js'
+import { underMinimumLevy } from '../../../test-utils/fixtures/quotePayloads.js'
+import {
+  UNDER_MINIMUM_LEVY_EMAIL_LINES,
+  validQuoteEmailInput
+} from '../../../test-utils/fixtures/emails.js'
 import {
   createQuote,
   getQuoteId
@@ -16,15 +19,7 @@ vi.mock('../../send-email/notify-client.js')
 vi.mock('../../sns/publish-event.js')
 
 describe('dbGetQuoteById with a levy under £50', () => {
-  setupImpactAssessorMswServer(
-    levyEndpointHandler({
-      levy: {
-        ...quoteLevy,
-        provisionalAmount: 49.99,
-        inflationAdjustedAmount: 0
-      }
-    })
-  )
+  setupImpactAssessorMswServer(levyEndpointHandler({ levy: underMinimumLevy }))
 
   const getServer = setupTestServer()
 
@@ -42,11 +37,8 @@ describe('dbGetQuoteById with a levy under £50', () => {
       edps: quote.edps
     })
 
-    expect(content).toContain(
-      '### Provisional nature restoration levy amount: £49.99 (plus VAT)'
-    )
-    expect(content).toContain(
-      '### Inflation-adjusted nature restoration levy amount: £0 (plus VAT)'
-    )
+    for (const line of UNDER_MINIMUM_LEVY_EMAIL_LINES) {
+      expect(content).toContain(line)
+    }
   })
 })

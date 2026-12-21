@@ -1,5 +1,8 @@
 import { dbSaveLevyCalculation } from './queries.js'
-import { commitmentLevy } from '../../../test-utils/fixtures/quotePayloads.js'
+import {
+  commitmentLevy,
+  testQuoteId
+} from '../../../test-utils/fixtures/quotePayloads.js'
 
 describe('dbSaveLevyCalculation', () => {
   it('should append one row holding the levy and the EDP it priced', async () => {
@@ -7,7 +10,7 @@ describe('dbSaveLevyCalculation', () => {
 
     await dbSaveLevyCalculation({
       db,
-      quoteId: 7,
+      quoteId: testQuoteId,
       journey: 'request_to_use',
       levy: commitmentLevy
     })
@@ -16,17 +19,17 @@ describe('dbSaveLevyCalculation', () => {
     expect(sql).toContain('INSERT INTO quote_levy_history')
     expect(sql).not.toContain('SELECT')
     expect(params).toEqual([
-      7,
+      testQuoteId,
       'request_to_use',
       commitmentLevy.edpId,
       commitmentLevy.edpName,
-      30000,
-      30000,
-      30000,
-      3000,
-      3000,
-      10,
-      1,
+      commitmentLevy.provisionalAmount,
+      commitmentLevy.inflationAdjustedAmount,
+      commitmentLevy.originalBaseAmount,
+      commitmentLevy.baseChargePerUnit,
+      commitmentLevy.originalBaseChargePerUnit,
+      commitmentLevy.units,
+      commitmentLevy.calculatorVersion,
       commitmentLevy.calculationDate
     ])
   })

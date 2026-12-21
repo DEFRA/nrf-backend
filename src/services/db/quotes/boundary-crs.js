@@ -4,7 +4,7 @@ const CRS_WGS84 = 4326
  * The SRID a boundary geometry is stored with: the one named in its GeoJSON
  * `crs` member (e.g. `urn:ogc:def:crs:EPSG::27700`), or WGS84 when it has none.
  *
- * @param {{ crs?: { properties?: { name: string } } }} geometry
+ * @param {import('../../impact-assessor/impact-assessor.js').GeoJson} geometry
  * @returns {number}
  */
 export const getBoundaryCrs = (geometry) => {

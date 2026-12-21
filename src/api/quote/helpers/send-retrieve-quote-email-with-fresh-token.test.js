@@ -5,6 +5,7 @@ import { sendEmail } from '../../../services/send-email/send-email-client.js'
 import { config } from '../../../config.js'
 import { retrieveQuoteUrlFromEmailContent } from '../../../test-utils/quote-request-helpers.js'
 import { setupImpactAssessorMswServer } from '../../../test-utils/impact-assessor-handlers.js'
+import { NOTIFY_NOTIFICATION_ID } from '../../../test-utils/fixtures/notify-statuses.js'
 
 vi.mock('../../../services/db/quote-access-tokens/issue-quote-access-token.js')
 // The Notify boundary is mocked rather than the neighbouring
@@ -26,7 +27,7 @@ describe('sendRetrieveQuoteEmailWithFreshToken', () => {
   beforeEach(() => {
     dbIssueQuoteAccessToken.mockResolvedValue(undefined)
     sendEmail.mockResolvedValue({
-      notificationId: 'notify-id',
+      notificationId: NOTIFY_NOTIFICATION_ID,
       sentDateTime: '2026-08-18T00:00:00.000Z'
     })
   })

@@ -8,8 +8,11 @@ export const validQuotePayload = {
   email: 'developer@housebuilder.com'
 }
 
+const [{ edpId: testEdpId, label: testEdpName }] =
+  boundaryGeojson.intersectingEdps
+
 // The EDP the levy endpoint prices and the impact assessment is for
-export const testEdp = { edpId: 123, edpName: 'Norfolk Fens east' }
+export const testEdp = { edpId: testEdpId, edpName: testEdpName }
 
 // Another EDP, such as one a boundary saved in request to use falls in
 export const anotherEdp = { edpId: 456, edpName: 'Another EDP' }
@@ -25,6 +28,13 @@ export const quoteLevy = {
   originalBaseChargePerUnit: 2675,
   calculatorVersion: 1,
   units: 10
+}
+
+// A levy under £50, which is charged at £0
+export const underMinimumLevy = {
+  ...quoteLevy,
+  provisionalAmount: 49.99,
+  inflationAdjustedAmount: 0
 }
 
 // quoteLevy's amounts as the get quote endpoint returns them: NUMERIC
@@ -164,5 +174,7 @@ export const otherDefraId = 'someone-else'
 // A well-formed reference that no quote has
 export const unknownReference = 'NRL-999999'
 
-// The reference of a quote that unit tests pass to code with a mocked database
+// The reference and id of a quote that unit tests pass to code with a mocked
+// database
 export const testReference = 'NRL-000314'
+export const testQuoteId = 7

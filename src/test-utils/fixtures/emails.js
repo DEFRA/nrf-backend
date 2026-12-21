@@ -3,6 +3,7 @@ import {
   commitmentUser,
   quoteLevy,
   testEdp,
+  testQuoteId,
   validQuotePayload
 } from './quotePayloads.js'
 import { LPAS_NOT_RECORDED, QUOTE_LPA_NAMES } from './lpas.js'
@@ -53,6 +54,15 @@ export const validQuoteEmailInput = {
   planningType: 'full-planning-permission',
   requestToUseLink: `${SERVICE_URL}/request-to-use/enter-nrl-reference?nrlReference=${NRL_REFERENCE}`
 }
+
+/**
+ * The two levy lines of the quote email for `underMinimumLevy`: the
+ * provisional amount is shown, not the £0 charged.
+ */
+export const UNDER_MINIMUM_LEVY_EMAIL_LINES = [
+  '### Provisional nature restoration levy amount: £49.99 (plus VAT)',
+  '### Inflation-adjusted nature restoration levy amount: £0 (plus VAT)'
+]
 
 export const validRetrieveQuoteEmailInput = {
   nrfQuoteReference: NRL_REFERENCE,
@@ -158,7 +168,7 @@ Monday to Friday, 10am to 4pm, except bank holidays
  * account's of the user who requested to use the levy.
  */
 export const commitmentCertificateEmailQuoteRow = {
-  id: 7,
+  id: testQuoteId,
   reference: NRL_REFERENCE,
   email_address: validQuotePayload.email,
   user_id: 'a3c1e2f4-5b6d-4e7f-8a9b-0c1d2e3f4a5b',

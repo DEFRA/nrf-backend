@@ -47,8 +47,14 @@
        impact assessor never sent it for them.
        Liquibase identifies a changeSet by id and author, so this does not clash
        with engin.gem's 48 above; renumbering would fail the checksums of
-       databases this changeSet has already run on. -->
+       databases this changeSet has already run on.
+       A levy row with no impact holds '{}', which changeSet 49's rollback
+       writes for a quote still awaiting its assessment; it is not copied, so
+       a re-apply after a rollback does not fail ck_quote_edp_impacts_impact.
+       Skipping those rows changed this changeSet's checksum after it had run
+       on some databases, hence validCheckSum. -->
   <changeSet id="48" author="jon.wyatt">
+    <validCheckSum>ANY</validCheckSum>
     <sql>
       <![CDATA[
       CREATE TABLE quote_edp_impacts (
@@ -89,6 +95,7 @@
       INSERT INTO quote_edp_impacts (quote_id, edp_id, edp_name, impact, catchments, assessed_at)
       SELECT DISTINCT ON (quote_id, edp_id) quote_id, edp_id, edp_name, impact, catchments, created_at
         FROM quote_edp_results
+       WHERE impact <> '{}'::jsonb
        ORDER BY quote_id, edp_id, created_at DESC, id DESC;
       ]]>
     </sql>

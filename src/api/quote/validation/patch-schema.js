@@ -42,6 +42,9 @@ export const patchSchema = joi.object({
         // levy and the EDP start date; both are accepted and ignored.
         .unknown()
     )
+    // Every quote's boundary is in one EDP, so an empty list would only
+    // delete its impact
+    .min(1)
     .required(),
   // Echoed from the SNS message, so a callback a later request has overtaken
   // is ignored. Optional until every impact assessor echoes it.

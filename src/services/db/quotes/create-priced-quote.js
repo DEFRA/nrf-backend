@@ -10,7 +10,7 @@ import { dbRecordImpactRequest } from './impact-assessment.js'
  *
  * @param {object} params
  * @param {import('../../../common/helpers/postgres.js').Pool} params.db the connection pool
- * @param {Parameters<typeof dbCreateQuote>[0]['quoteData']} params.quoteData
+ * @param {import('./create-quote.js').NewQuote} params.quoteData
  * @param {import('../quote_levy_history/queries.js').LevyCalculation} params.levy the levy priced for the quote
  * @returns {Promise<Awaited<ReturnType<typeof dbCreateQuote>> & { impactRequestedAt: Date }>}
  */

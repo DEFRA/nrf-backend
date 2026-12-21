@@ -6,6 +6,7 @@ import {
   planningTypeSchema,
   safeFilenameSchema
 } from '@defra/nrf-library'
+import { boundaryGeometrySchema } from './commitment-certificate-schema.js'
 
 const MAX_RESIDENTIAL_UNITS = 999999
 
@@ -17,6 +18,7 @@ export const quoteSchema = joi.object({
   // adds the uploaded file name to the result, and the frontend sends that
   // result back here as it is.
   boundaryGeojson: boundaryGeojsonSchema
+    .fork('boundaryGeometryOriginal', () => boundaryGeometrySchema)
     .fork('intersectingEdps', (edps) => edps.length(1))
     .keys({ boundaryFilename: safeFilenameSchema.allow(null) }),
   // Required for 'upload' entries (the inner .shp for zips, or the uploaded

@@ -3,12 +3,26 @@ import { getBoundaryCrs } from './boundary-crs.js'
 import { toLpasColumn } from './lpas-column.js'
 
 /**
+ * A POST /quotes payload, with the LPAs its boundary overlaps.
+ * @typedef {object} NewQuote
+ * @property {string} planningType
+ * @property {string} boundaryEntryType
+ * @property {import('../../impact-assessor/impact-assessor.js').BoundaryCheck & { boundaryFilename?: string | null }} boundaryGeojson
+ * @property {string | null} [boundaryFilename]
+ * @property {number} housingUnits
+ * @property {string} email
+ * @property {boolean} [disableAnalyticsAudit]
+ * @property {string[] | null} lpaNames the LPAs the boundary overlaps; null when they are not known, saved as SQL NULL
+ */
+
+/**
  * Creates the quote for the email entered in the quote journey, finding or
  * creating that email's user. The user is recorded as the quote's creator;
  * quotes.user_id is left null until request to use is completed.
  *
- * @param {{ db: import('pg').Pool, quoteData: { planningType: string, boundaryEntryType: string, boundaryGeojson: { boundaryGeometryOriginal: import('../../impact-assessor/impact-assessor.js').GeoJson }, boundaryFilename?: string | null, housingUnits: number, email: string, disableAnalyticsAudit?: boolean, lpaNames: string[] | null } }} params
- *   lpaNames – the LPAs the boundary overlaps; null when they are not known, saved as SQL NULL
+ * @param {object} params
+ * @param {import('../../../common/helpers/postgres.js').Db} params.db
+ * @param {NewQuote} params.quoteData
  * @returns {Promise<{ id: number, reference: string, userId: string, userCreated: boolean, lpaNames: string[] }>}
  *   id – quote row PK; reference – human-readable quote ref;
  *   userId – the creator's user row PK; userCreated – true if this call inserted a new user row;

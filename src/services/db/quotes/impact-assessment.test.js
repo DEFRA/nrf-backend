@@ -2,7 +2,10 @@ import {
   dbApplyImpactAssessment,
   dbRecordImpactRequest
 } from './impact-assessment.js'
-import { validEdpsPayload } from '../../../test-utils/fixtures/quotePayloads.js'
+import {
+  testQuoteId,
+  validEdpsPayload
+} from '../../../test-utils/fixtures/quotePayloads.js'
 import { LATER_IMPACT_REQUESTED_AT } from '../../../test-utils/fixtures/impact-requests.js'
 
 const requestedAt = new Date(LATER_IMPACT_REQUESTED_AT)
@@ -15,10 +18,12 @@ describe('dbRecordImpactRequest', () => {
         .mockResolvedValue({ rows: [{ impact_requested_at: requestedAt }] })
     }
 
-    expect(await dbRecordImpactRequest({ db, quoteId: 7 })).toBe(requestedAt)
+    expect(await dbRecordImpactRequest({ db, quoteId: testQuoteId })).toBe(
+      requestedAt
+    )
     const [sql, params] = db.query.mock.calls[0]
     expect(sql).toContain("date_trunc('milliseconds', now())")
-    expect(params).toEqual([7])
+    expect(params).toEqual([testQuoteId])
   })
 })
 
@@ -39,7 +44,7 @@ describe('dbApplyImpactAssessment', () => {
 
     const applied = await dbApplyImpactAssessment({
       db,
-      quoteId: 7,
+      quoteId: testQuoteId,
       edps: validEdpsPayload.edps,
       impactRequestedAt: requestedAt
     })
@@ -53,7 +58,7 @@ describe('dbApplyImpactAssessment', () => {
 
     const applied = await dbApplyImpactAssessment({
       db,
-      quoteId: 7,
+      quoteId: testQuoteId,
       edps: validEdpsPayload.edps,
       impactRequestedAt: requestedAt
     })
@@ -61,7 +66,7 @@ describe('dbApplyImpactAssessment', () => {
     expect(applied).toBe(true)
     const [sql, params] = db.query.mock.calls.at(-1)
     expect(sql).toContain('impact_assessed_request_at')
-    expect(params).toEqual([7, requestedAt])
+    expect(params).toEqual([testQuoteId, requestedAt])
   })
 
   it('should apply a callback with no echoed time as answering the latest request', async () => {
@@ -69,12 +74,12 @@ describe('dbApplyImpactAssessment', () => {
 
     const applied = await dbApplyImpactAssessment({
       db,
-      quoteId: 7,
+      quoteId: testQuoteId,
       edps: validEdpsPayload.edps
     })
 
     expect(applied).toBe(true)
-    expect(db.query.mock.calls[0][1]).toEqual([7, null])
-    expect(db.query.mock.calls.at(-1)[1]).toEqual([7, null])
+    expect(db.query.mock.calls[0][1]).toEqual([testQuoteId, null])
+    expect(db.query.mock.calls.at(-1)[1]).toEqual([testQuoteId, null])
   })
 })

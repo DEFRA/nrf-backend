@@ -1,5 +1,8 @@
 import { dbReplaceImpactAssessment } from './queries.js'
-import { validEdpsPayload } from '../../../test-utils/fixtures/quotePayloads.js'
+import {
+  testQuoteId,
+  validEdpsPayload
+} from '../../../test-utils/fixtures/quotePayloads.js'
 
 const [{ fullOutput: _, ...edp }] = validEdpsPayload.edps
 const fullOutput = { total: { nitrogen_total_kg_yr: 80 } }
@@ -10,17 +13,17 @@ describe('dbReplaceImpactAssessment', () => {
 
     await dbReplaceImpactAssessment({
       db,
-      quoteId: 7,
+      quoteId: testQuoteId,
       edps: [{ ...edp, fullOutput }]
     })
 
     const [[deleteSql, deleteParams], [upsertSql, upsertParams]] =
       db.query.mock.calls
     expect(deleteSql).toContain('DELETE FROM quote_edp_impacts')
-    expect(deleteParams).toEqual([7, [edp.edpId]])
+    expect(deleteParams).toEqual([testQuoteId, [edp.edpId]])
     expect(upsertSql).toContain('ON CONFLICT (quote_id, edp_id) DO UPDATE')
     expect(upsertParams).toEqual([
-      7,
+      testQuoteId,
       edp.edpId,
       edp.edpName,
       JSON.stringify(edp.impact),
@@ -35,7 +38,7 @@ describe('dbReplaceImpactAssessment', () => {
 
     await dbReplaceImpactAssessment({
       db,
-      quoteId: 7,
+      quoteId: testQuoteId,
       edps: [edpWithoutCatchments]
     })
 
@@ -45,9 +48,9 @@ describe('dbReplaceImpactAssessment', () => {
   it('should delete every EDP when the assessment returns none', async () => {
     const db = { query: vi.fn().mockResolvedValue({ rowCount: 1 }) }
 
-    await dbReplaceImpactAssessment({ db, quoteId: 7, edps: [] })
+    await dbReplaceImpactAssessment({ db, quoteId: testQuoteId, edps: [] })
 
     expect(db.query).toHaveBeenCalledTimes(1)
-    expect(db.query.mock.calls[0][1]).toEqual([7, []])
+    expect(db.query.mock.calls[0][1]).toEqual([testQuoteId, []])
   })
 })

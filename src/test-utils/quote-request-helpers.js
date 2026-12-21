@@ -37,6 +37,27 @@ export const createQuote = async (server, overrides = {}) => {
 }
 
 /**
+ * Creates a quote and forgets the quote results email creating it sends, so a
+ * test sees only the emails sent after it.
+ * @param {object} params
+ * @param {import('@hapi/hapi').Server} params.server - test server
+ * @param {import('vitest').Mock} params.notifySendEmail - the mocked Notify client's sendEmail
+ * @param {Partial<typeof validQuotePayload>} [params.overrides] - payload fields to override
+ * @returns {Promise<string>} the quote's reference
+ */
+export const createQuotePastItsEmail = async ({
+  server,
+  notifySendEmail,
+  overrides
+}) => {
+  const { reference } = JSON.parse(
+    (await createQuote(server, overrides)).payload
+  )
+  notifySendEmail.mockClear()
+  return reference
+}
+
+/**
  * Creates a quote and saves its levy results, as the impact assessor would.
  * @param {import('@hapi/hapi').Server} server - test server
  * @param {Partial<typeof validQuotePayload>} [overrides] - payload fields to override
@@ -378,14 +399,18 @@ export const getImpactRows = async ({ server, reference }) => {
 }
 
 /**
+ * The quote's impact assessment request times, and the boundary they are for
+ * as it is stored, in British National Grid.
  * @param {object} params
  * @param {import('@hapi/hapi').Server} params.server
  * @param {string} params.reference
- * @returns {Promise<{ impact_requested_at: Date | null, impact_assessed_request_at: Date | null }>}
+ * @returns {Promise<{ impact_requested_at: Date | null, impact_assessed_request_at: Date | null, boundary_entry_type: string, boundary_filename: string | null, geometry: import('../services/impact-assessor/impact-assessor.js').GeoJson }>}
  */
 export const getImpactRequestTimes = async ({ server, reference }) => {
   const { rows } = await server.pg.query(
-    `SELECT impact_requested_at, impact_assessed_request_at
+    `SELECT impact_requested_at, impact_assessed_request_at,
+            boundary_entry_type, boundary_filename,
+            ST_AsGeoJSON(ST_Transform(boundary_geodata, 27700))::json AS geometry
        FROM quotes WHERE reference = $1`,
     [reference]
   )

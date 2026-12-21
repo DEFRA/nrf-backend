@@ -10,8 +10,8 @@ import { sendQuoteEmail } from './send-quote-email.js'
  *
  * @param {object} params
  * @param {import('../../../common/helpers/postgres.js').Db} params.db
- * @param {{ id: number, reference: string }} params.quote
- * @param {{ email: string, housingUnits: number, planningType: string }} params.quoteData the quote journey's answers
+ * @param {Pick<import('../../../services/db/quotes/quote-row-mapper.js').MappedQuote, 'id' | 'reference'>} params.quote
+ * @param {Pick<import('../../../services/db/quotes/create-quote.js').NewQuote, 'email' | 'housingUnits' | 'planningType'>} params.quoteData the quote journey's answers
  * @param {import('../../../services/db/quote_levy_history/queries.js').LevyCalculation} params.levy
  * @returns {Promise<void>}
  */

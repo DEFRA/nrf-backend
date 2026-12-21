@@ -10,7 +10,7 @@ import {
   validEdpsPayload
 } from '../../test-utils/fixtures/quotePayloads.js'
 import {
-  createQuote,
+  createQuotePastItsEmail,
   getImpactRequestTimes,
   getImpactRows,
   getLevyRows,
@@ -39,13 +39,14 @@ describe('Patch quote endpoint', () => {
     notifySendEmail = mockNotifyClient()
   })
 
-  const createQuoteReference = async () => {
-    const { reference } = JSON.parse((await createQuote(getServer())).payload)
-    // Creating the quote sends the quote results email
-    notifySendEmail.mockClear()
-    return reference
-  }
+  const createQuoteReference = () =>
+    createQuotePastItsEmail({ server: getServer(), notifySendEmail })
 
+  /**
+   * @param {object} params
+   * @param {string} params.reference
+   * @param {Record<string, unknown>} [params.payload] - the callback body; by default a valid assessment
+   */
   const patch = ({ reference, payload = validEdpsPayload }) =>
     sendPatchRequest({ server: getServer(), reference, payload })
 

@@ -2,8 +2,7 @@ import { withTransaction } from '../with-transaction.js'
 
 /**
  * Runs `work` in a transaction that holds a lock on the quote, so concurrent
- * callers for the same quote run one after another, and a callback older than
- * another being applied waits and then sees the newer request time.
+ * callers for the same quote run one after another.
  *
  * The lock is keyed on the quote id and released when the transaction ends.
  *

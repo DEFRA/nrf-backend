@@ -7,6 +7,10 @@ import {
   boundaryGeojson,
   boundaryGeometryWgs84
 } from '../../../test-utils/fixtures/boundaryGeojson.js'
+import {
+  testQuoteId,
+  testReference
+} from '../../../test-utils/fixtures/quotePayloads.js'
 
 describe('dbSaveRequestToUseBoundary', () => {
   it('should replace the boundary in its original CRS, with its entry type and file name, and clear its LPAs', async () => {
@@ -14,7 +18,7 @@ describe('dbSaveRequestToUseBoundary', () => {
 
     await dbSaveRequestToUseBoundary({
       db,
-      quoteId: 7,
+      quoteId: testQuoteId,
       boundary: {
         boundaryEntryType: 'upload',
         boundaryFilename,
@@ -26,7 +30,7 @@ describe('dbSaveRequestToUseBoundary', () => {
     expect(sql).toContain('UPDATE quotes')
     expect(sql).toContain('lpas = NULL')
     expect(params).toEqual([
-      7,
+      testQuoteId,
       'upload',
       JSON.stringify(boundaryGeojson.boundaryGeometryOriginal),
       27700,
@@ -39,7 +43,7 @@ describe('dbSaveRequestToUseBoundary', () => {
 
     await dbSaveRequestToUseBoundary({
       db,
-      quoteId: 7,
+      quoteId: testQuoteId,
       boundary: { boundaryEntryType: 'draw', boundaryGeojson }
     })
 
@@ -57,10 +61,10 @@ describe('dbGetBoundaryToAssess', () => {
 
     const boundary = await dbGetBoundaryToAssess({
       db,
-      reference: 'NRL-000001'
+      reference: testReference
     })
 
-    expect(db.query.mock.calls[0][1]).toEqual(['NRL-000001', 27700])
+    expect(db.query.mock.calls[0][1]).toEqual([testReference, 27700])
     expect(boundary).toEqual({
       ...boundaryGeometryWgs84,
       crs: boundaryGeojson.boundaryGeometryOriginal.crs

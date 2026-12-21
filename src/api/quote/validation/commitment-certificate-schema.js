@@ -11,7 +11,7 @@ const CRS_NAME_PATTERN = /^urn:ogc:def:crs:EPSG::\d{4,5}$/
  * fail the insert.
  * @type {import('joi').ObjectSchema}
  */
-const boundaryGeometrySchema = joi
+export const boundaryGeometrySchema = joi
   .object({
     type: joi.string().valid('Polygon', 'MultiPolygon').required(),
     coordinates: joi.array().min(1).required(),
