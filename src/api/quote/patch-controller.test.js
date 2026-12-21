@@ -7,7 +7,8 @@ import {
   legacyEdpsPayload,
   quoteLevyStoredAmounts,
   unknownReference,
-  validEdpsPayload
+  validEdpsPayload,
+  validImpactCallback
 } from '../../test-utils/fixtures/quotePayloads.js'
 import {
   createQuotePastItsEmail,
@@ -214,7 +215,7 @@ describe('Patch quote endpoint', () => {
   it('should return 404 when the quote reference does not exist', async () => {
     const response = await patch({
       reference: unknownReference,
-      payload: { ...validEdpsPayload, impactRequestedAt: new Date() }
+      payload: validImpactCallback
     })
 
     expect(response.statusCode).toBe(404)
@@ -259,7 +260,7 @@ describe('Patch quote endpoint', () => {
   it('should return 400 when the reference format is invalid', async () => {
     const response = await patch({
       reference: 'INVALID',
-      payload: { ...validEdpsPayload, impactRequestedAt: new Date() }
+      payload: validImpactCallback
     })
 
     expect(response.statusCode).toBe(400)
