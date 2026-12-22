@@ -25,8 +25,8 @@
  * @property {number} edpId
  * @property {string} edpName
  * @property {EdpImpact} impact
- * @property {EdpCatchment[]} [catchments]
- * @property {Record<string, unknown>} [fullOutput] the impact assessor's full assessment output
+ * @property {EdpCatchment[]} catchments
+ * @property {Record<string, unknown>} fullOutput the impact assessor's full assessment output
  */
 
 /**
@@ -73,7 +73,7 @@ const upsertEdpImpact = ({ db, quoteId, edp }) =>
       edp.edpId,
       edp.edpName,
       JSON.stringify(edp.impact),
-      edp.catchments ? JSON.stringify(edp.catchments) : null,
-      edp.fullOutput ? JSON.stringify(edp.fullOutput) : null
+      JSON.stringify(edp.catchments),
+      JSON.stringify(edp.fullOutput)
     ]
   )

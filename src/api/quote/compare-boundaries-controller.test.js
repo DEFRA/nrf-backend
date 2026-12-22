@@ -1,13 +1,8 @@
 import { http, HttpResponse } from 'msw'
 import { mockNotifyClient } from '../../test-utils/mock-notify-client.js'
 import {
-  coveredUnits,
-  originalUnits
-} from '../../test-utils/fixtures/capacity.js'
-import {
   testReference,
   unknownReference,
-  validEdpsPayload,
   validQuotePayload
 } from '../../test-utils/fixtures/quotePayloads.js'
 import { setupImpactAssessorMswServer } from '../../test-utils/impact-assessor-handlers.js'
@@ -16,7 +11,7 @@ import { boundaryGeometryWgs84 } from '../../test-utils/fixtures/boundaryGeojson
 import {
   createCommittedQuote,
   createQuote,
-  sendPatchRequest,
+  sendImpactAssessment,
   sendCommitmentCertificateRequest
 } from '../../test-utils/quote-request-helpers.js'
 
@@ -27,6 +22,11 @@ vi.mock('../../services/sns/publish-event.js')
 const COMPARE_URL = 'http://localhost:8085/compare-boundaries'
 const currentBoundaryGeoJson = boundaryGeometryWgs84
 const originalHousingUnits = validQuotePayload.housingUnits
+// Fewer than the units of a quote created with validQuotePayload, so a
+// certificate for that quote covers it. Kept small because test files share a
+// database: a quote committed with hundreds of units shifts the capacity the
+// capacity check tests find held while they run in parallel.
+const fewerUnits = 8
 
 describe('Compare boundaries endpoint', () => {
   const getServer = setupTestServer()
@@ -47,11 +47,7 @@ describe('Compare boundaries endpoint', () => {
     const postResponse = await createQuote(getServer())
     const { reference } = JSON.parse(postResponse.payload)
     if (committed) {
-      await sendPatchRequest({
-        server: getServer(),
-        reference,
-        payload: validEdpsPayload
-      })
+      await sendImpactAssessment({ server: getServer(), reference })
       await sendCommitmentCertificateRequest({ server: getServer(), reference })
     }
     return reference
@@ -106,20 +102,20 @@ describe('Compare boundaries endpoint', () => {
   it.each([
     {
       scenario: 'the original certificate is for more units',
-      certificateUnits: originalUnits,
-      currentUnits: coveredUnits,
+      certificateUnits: originalHousingUnits,
+      currentUnits: fewerUnits,
       covers: true
     },
     {
       scenario: 'the original certificate is for the same number of units',
-      certificateUnits: coveredUnits,
-      currentUnits: coveredUnits,
+      certificateUnits: fewerUnits,
+      currentUnits: fewerUnits,
       covers: true
     },
     {
       scenario: 'the original certificate is for fewer units',
-      certificateUnits: coveredUnits,
-      currentUnits: originalUnits,
+      certificateUnits: fewerUnits,
+      currentUnits: originalHousingUnits,
       covers: false
     }
   ])(
@@ -155,7 +151,7 @@ describe('Compare boundaries endpoint', () => {
     const response = await compare({
       originalReference,
       currentBoundaryGeoJson,
-      currentHousingUnits: coveredUnits
+      currentHousingUnits: fewerUnits
     })
 
     expect(response.statusCode).toBe(200)
