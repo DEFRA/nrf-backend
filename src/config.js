@@ -155,8 +155,8 @@ const config = convict({
   },
   notify: {
     apiKey: {
-      doc: 'API key for Notify',
-      format: String,
+      doc: 'API key for Notify. Required in production, as emails are part of the core user journey',
+      format: requireInProduction('NOTIFY_API_KEY'),
       default: '',
       sensitive: true,
       env: 'NOTIFY_API_KEY'
@@ -210,7 +210,7 @@ const config = convict({
       retryIntervalMs: {
         doc: 'Delay between Notify API call retries in milliseconds',
         format: Number,
-        default: isTest ? 0 : 10000,
+        default: isTest ? 0 : 5000,
         env: 'NOTIFY_SEND_RETRY_INTERVAL_MS'
       }
     },

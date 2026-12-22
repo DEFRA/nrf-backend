@@ -7,7 +7,8 @@ const OPERATIONS_ADDRESS = 'operations@example.com'
 const DEPLOYED = {
   NODE_ENV: 'production',
   BACKEND_API_KEY: 'backend-key',
-  IMPACT_ASSESSOR_API_KEY: 'impact-assessor-key'
+  IMPACT_ASSESSOR_API_KEY: 'impact-assessor-key',
+  NOTIFY_API_KEY: 'notify-key'
 }
 
 const loadConfig = async (env) => {
@@ -18,6 +19,28 @@ const loadConfig = async (env) => {
   const { config } = await import('./config.js')
   return config
 }
+
+describe('notify.apiKey', () => {
+  afterEach(() => {
+    vi.unstubAllEnvs()
+  })
+
+  it('stops a deployed environment starting when it is unset', async () => {
+    await expect(
+      loadConfig({ ...DEPLOYED, NOTIFY_API_KEY: '' })
+    ).rejects.toThrow('NOTIFY_API_KEY is required in production')
+  })
+
+  it('lets a local stack start without it', async () => {
+    const config = await loadConfig({
+      ...DEPLOYED,
+      NODE_ENV: 'development',
+      NOTIFY_API_KEY: ''
+    })
+
+    expect(config.get('notify.apiKey')).toBe('')
+  })
+})
 
 describe('notify.naturalEnglandOperationsEmailAddress', () => {
   afterEach(() => {
