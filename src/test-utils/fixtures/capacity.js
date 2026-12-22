@@ -5,6 +5,9 @@ export const testEdpCapacity = 15780
 export const originalUnits = 1000
 export const amendedUnits = 1200
 
+// The units already held in an EDP, leaving 780 of the test capacity
+export const heldUnits = 15000
+
 export const capacityOutcome = {
   enough: 'enough_capacity',
   notEnough: 'not_enough_capacity',
