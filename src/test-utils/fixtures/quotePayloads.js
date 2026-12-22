@@ -1,4 +1,5 @@
 import { boundaryGeojson } from './boundaryGeojson.js'
+import { IMPACT_REQUESTED_AT } from './impact-requests.js'
 
 export const validQuotePayload = {
   planningType: 'full-planning-permission',
@@ -78,8 +79,14 @@ export const validEdpsPayload = {
   ]
 }
 
+// validEdpsPayload with the request time the impact assessor echoes back
+export const validImpactCallback = {
+  ...validEdpsPayload,
+  impactRequestedAt: IMPACT_REQUESTED_AT
+}
+
 // A callback from an impact assessor that still prices the levy and sends
-// the EDP start date, which are ignored
+// the EDP start date, which is rejected
 export const legacyEdpsPayload = {
   edps: [
     {

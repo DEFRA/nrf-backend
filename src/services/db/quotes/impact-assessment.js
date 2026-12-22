@@ -27,15 +27,13 @@ export const dbRecordImpactRequest = async ({ db, quoteId }) => {
  * has overtaken it: a callback whose echoed request time is earlier than the
  * quote's impact_requested_at changes nothing. Otherwise the quote's impact
  * assessment is replaced and impact_assessed_request_at records the request
- * it answers. A callback with no echoed time, from an impact assessor that
- * predates it, is taken to answer the latest request. The caller holds the
- * quote's lock.
+ * it answers. The caller holds the quote's lock.
  *
  * @param {object} params
  * @param {import('../../../common/helpers/postgres.js').Db} params.db a client holding the quote's lock
  * @param {number} params.quoteId
  * @param {import('../quote_edp_impacts/queries.js').EdpImpactAssessment[]} params.edps
- * @param {Date} [params.impactRequestedAt] the request time the impact assessor echoed
+ * @param {Date} params.impactRequestedAt the request time the impact assessor echoed
  * @returns {Promise<boolean>} false when the callback was stale and ignored
  */
 export const dbApplyImpactAssessment = async ({
@@ -48,7 +46,7 @@ export const dbApplyImpactAssessment = async ({
     `SELECT $2::timestamptz < impact_requested_at AS stale
        FROM quotes
       WHERE id = $1`,
-    [quoteId, impactRequestedAt ?? null]
+    [quoteId, impactRequestedAt]
   )
   if (rows[0]?.stale) {
     return false
@@ -57,9 +55,9 @@ export const dbApplyImpactAssessment = async ({
   await dbReplaceImpactAssessment({ db, quoteId, edps })
   await db.query(
     `UPDATE quotes
-        SET impact_assessed_request_at = COALESCE($2::timestamptz, impact_requested_at)
+        SET impact_assessed_request_at = $2
       WHERE id = $1`,
-    [quoteId, impactRequestedAt ?? null]
+    [quoteId, impactRequestedAt]
   )
   return true
 }

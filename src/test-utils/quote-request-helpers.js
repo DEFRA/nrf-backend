@@ -66,7 +66,7 @@ export const createQuotePastItsEmail = async ({
 export const createQuoteWithEdps = async (server, overrides) => {
   const postResponse = await createQuote(server, overrides)
   const { reference } = JSON.parse(postResponse.payload)
-  await sendPatchRequest({ server, reference, payload: validEdpsPayload })
+  await sendImpactAssessment({ server, reference })
   return reference
 }
 
@@ -104,6 +104,29 @@ export const sendPatchRequest = ({ server, reference, payload }) =>
     url: `${routePath}/${reference}`,
     payload
   })
+
+/**
+ * Sends the impact assessment callback for the quote's latest request,
+ * echoing its impact_requested_at as the impact assessor does.
+ * @param {object} params
+ * @param {import('@hapi/hapi').Server} params.server
+ * @param {string} params.reference
+ * @param {import('../services/db/quote_edp_impacts/queries.js').EdpImpactAssessment[]} [params.edps]
+ * @returns {Promise<import('@hapi/hapi').ServerInjectResponse>}
+ */
+export const sendImpactAssessment = async ({
+  server,
+  reference,
+  edps = validEdpsPayload.edps
+}) => {
+  const { impact_requested_at: impactRequestedAt } =
+    await getImpactRequestTimes({ server, reference })
+  return sendPatchRequest({
+    server,
+    reference,
+    payload: { edps, impactRequestedAt: impactRequestedAt.toISOString() }
+  })
+}
 
 /**
  * A valid commitment certificate payload, with any fields overridden; an
@@ -346,7 +369,7 @@ export const getUserOrganisationRows = async ({ server, organisationId }) => {
  */
 export const createCommittedQuote = async ({ server, units }) => {
   const { reference } = JSON.parse((await createQuote(server)).payload)
-  await sendPatchRequest({ server, reference, payload: validEdpsPayload })
+  await sendImpactAssessment({ server, reference })
   await sendCommitmentCertificateRequest({
     server,
     reference,

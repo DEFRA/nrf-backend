@@ -32,19 +32,6 @@ describe('dbReplaceImpactAssessment', () => {
     ])
   })
 
-  it('should save no catchments or full output when the callback has none', async () => {
-    const db = { query: vi.fn().mockResolvedValue({ rowCount: 1 }) }
-    const { catchments, ...edpWithoutCatchments } = edp
-
-    await dbReplaceImpactAssessment({
-      db,
-      quoteId: testQuoteId,
-      edps: [edpWithoutCatchments]
-    })
-
-    expect(db.query.mock.calls[1][1].slice(4)).toEqual([null, null])
-  })
-
   it('should delete every EDP when the assessment returns none', async () => {
     const db = { query: vi.fn().mockResolvedValue({ rowCount: 1 }) }
 
