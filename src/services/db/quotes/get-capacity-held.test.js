@@ -1,7 +1,8 @@
 import { setupTestServer } from '../../../test-utils/setup-test-server.js'
 import {
   capacityAddedBy,
-  insertQuoteRow
+  insertQuoteRow,
+  moveQuoteToEdp
 } from '../../../test-utils/capacity-test-helpers.js'
 import {
   amendedUnits,
@@ -37,6 +38,44 @@ describe('dbGetCapacityHeld', () => {
     )
 
     expect(added).toBe(0)
+  })
+
+  it.each([
+    ['moved out of the EDP', edpId, edpId + 1, 0],
+    ['moved into the EDP', edpId + 1, edpId, originalUnits]
+  ])(
+    'should count a quote only in the EDP of its current levy when it was %s',
+    async (_, firstEdpId, currentEdpId, expected) => {
+      const added = await addedBy(async (db) => {
+        const reference = await insertQuoteRow({
+          db,
+          answers: { units: originalUnits, edpId: firstEdpId }
+        })
+        await moveQuoteToEdp({ db, reference, edpId: currentEdpId })
+      })
+
+      expect(added).toBe(expected)
+    }
+  )
+
+  it('should add all the units of an amendment whose original moved out of the EDP', async () => {
+    const added = await addedBy(async (db) => {
+      const originalNrlReference = await insertQuoteRow({
+        db,
+        answers: { units: originalUnits }
+      })
+      await moveQuoteToEdp({
+        db,
+        reference: originalNrlReference,
+        edpId: edpId + 1
+      })
+      await insertQuoteRow({
+        db,
+        answers: { units: amendedUnits, originalNrlReference, ...levyAmendment }
+      })
+    })
+
+    expect(added).toBe(amendedUnits)
   })
 
   it('should not add quotes without a commitment certificate', async () => {

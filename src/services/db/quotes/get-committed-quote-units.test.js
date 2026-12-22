@@ -2,7 +2,8 @@ import { dbGetCommittedQuoteUnits } from './get-committed-quote-units.js'
 import { setupTestServer } from '../../../test-utils/setup-test-server.js'
 import {
   inRolledBackSnapshot,
-  insertQuoteRow
+  insertQuoteRow,
+  moveQuoteToEdp
 } from '../../../test-utils/capacity-test-helpers.js'
 import { unknownReference } from '../../../test-utils/fixtures/quotePayloads.js'
 import { originalUnits } from '../../../test-utils/fixtures/capacity.js'
@@ -38,6 +39,28 @@ describe('dbGetCommittedQuoteUnits', () => {
 
     expect(units).toBe(expected)
   })
+
+  it.each([
+    ['moved out of the EDP', edpId, edpId + 1, null],
+    ['moved into the EDP', edpId + 1, edpId, originalUnits]
+  ])(
+    'should read a committed quote only in the EDP of its current levy when it was %s',
+    async (_, firstEdpId, currentEdpId, expected) => {
+      const units = await inRolledBackSnapshot({
+        pool: getServer().pg,
+        callback: async (db) => {
+          const reference = await insertQuoteRow({
+            db,
+            answers: { units: originalUnits, edpId: firstEdpId }
+          })
+          await moveQuoteToEdp({ db, reference, edpId: currentEdpId })
+          return dbGetCommittedQuoteUnits({ db, reference, edpId })
+        }
+      })
+
+      expect(units).toBe(expected)
+    }
+  )
 
   it('should return null for an unknown reference', async () => {
     expect(

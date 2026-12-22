@@ -1,5 +1,6 @@
 import { mapQuoteRows } from './quote-row-mapper.js'
 import { buildNotifyStatusUrl } from '../../../common/helpers/notify-status-url.js'
+import { boundaryFilename } from '../../../test-utils/fixtures/boundaryGeojson.js'
 import {
   commitmentOrganisation,
   commitmentUser
@@ -24,7 +25,7 @@ const baseRow = {
   lpas: QUOTE_LPA_NAMES,
   boundary_geodata: '{"type":"Polygon"}',
   boundary_entry_type: 'upload',
-  boundary_filename: 'site-boundary.shp',
+  boundary_filename: boundaryFilename,
   email_address: 'developer@housebuilder.com'
 }
 
@@ -150,8 +151,7 @@ describe('mapQuoteRows', () => {
         levy_original_base_amount: '26750.00',
         levy_base_charge_per_unit: '2675.00',
         levy_original_base_charge_per_unit: '2675.00',
-        levy_units: 10,
-        edp_start_date: '2026-01-01'
+        levy_units: 10
       }
     ]
 
@@ -175,7 +175,7 @@ describe('mapQuoteRows', () => {
       boundary: {
         geoJsonWgs84: '{"type":"Polygon"}',
         userInputType: 'upload',
-        filename: 'site-boundary.shp'
+        filename: boundaryFilename
       },
       email: {
         address: 'developer@housebuilder.com',
@@ -191,7 +191,6 @@ describe('mapQuoteRows', () => {
         {
           edpId: 'EDP-001',
           edpName: 'Test EDP',
-          edpStartDate: '2026-01-01',
           impact: { score: 1 },
           catchments: null,
           levyGbp: {
@@ -436,7 +435,6 @@ describe('mapQuoteRows levy calculation history', () => {
         levy_calculated_at: new Date('2026-11-17T11:59:00Z'),
         levy_base_charge_per_unit: '2675.00',
         levy_units: 10,
-        edp_start_date: '2026-01-01',
         levy_history: [earlier]
       }
     ])

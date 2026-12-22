@@ -1,4 +1,5 @@
 import { validateSafeFilename } from './safe-filename.js'
+import { HOSTILE_FILENAMES } from '../../test-utils/fixtures/invalid-inputs.js'
 
 describe('validateSafeFilename', () => {
   describe('accepts names that real shapefiles and geo-exports use', () => {
@@ -17,13 +18,7 @@ describe('validateSafeFilename', () => {
   })
 
   describe('rejects obviously hostile content', () => {
-    const cases = [
-      '<script>alert(1)</script>.shp',
-      'boundary"><img src=x onerror=alert(1)>.shp',
-      "boundary';DROP TABLE quotes;--.shp",
-      'boundary`whoami`.shp'
-    ]
-    it.each(cases)('rejects %s', (name) => {
+    it.each(HOSTILE_FILENAMES)('rejects %s', (name) => {
       const result = validateSafeFilename(name)
       expect(result.ok).toBe(false)
       expect(result.code).toBe('unsafe_filename')

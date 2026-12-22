@@ -42,6 +42,8 @@ describe('Resend quote link endpoint', () => {
       const { reference, token } = await createSpentToken({
         server: getServer()
       })
+      // Creating the quote sends the quote results email
+      notifySendEmail.mockClear()
 
       const { statusCode, body } = await resendLink({
         server: getServer(),
@@ -145,6 +147,8 @@ describe('Resend quote link endpoint', () => {
       const { reference, token } = await createQuoteWithToken({
         server: getServer()
       })
+      // Creating the quote sends the quote results email
+      notifySendEmail.mockClear()
 
       const { statusCode, body } = await resendLink({
         server: getServer(),
@@ -159,6 +163,8 @@ describe('Resend quote link endpoint', () => {
 
     it('gives the same response and sends nothing for a token that was never issued', async () => {
       const { reference } = await createUsedToken({ server: getServer() })
+      // Creating the quote sends the quote results email
+      notifySendEmail.mockClear()
 
       const { statusCode, body } = await resendLink({
         server: getServer(),
@@ -174,6 +180,8 @@ describe('Resend quote link endpoint', () => {
     it('gives the same response and sends nothing for another quote’s spent token', async () => {
       const { reference } = await createQuoteWithToken({ server: getServer() })
       const { token } = await createUsedToken({ server: getServer() })
+      // Creating the quote sends the quote results email
+      notifySendEmail.mockClear()
 
       const { body } = await resendLink({
         server: getServer(),
@@ -187,6 +195,8 @@ describe('Resend quote link endpoint', () => {
 
     it('gives the same response and sends nothing for an unknown reference', async () => {
       const { token } = await createUsedToken({ server: getServer() })
+      // Creating the quote sends the quote results email
+      notifySendEmail.mockClear()
 
       const { statusCode, body } = await resendLink({
         server: getServer(),

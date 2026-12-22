@@ -1,5 +1,5 @@
 /**
- * Hard-deletes a quote. Joined rows in quote_edp_results,
+ * Hard-deletes a quote. Joined rows in quote_levy_history, quote_edp_impacts,
  * quote_access_tokens and quote_email_notifications are removed by their
  * ON DELETE CASCADE foreign keys.
  *

@@ -1,13 +1,16 @@
+import { boundaryFilename } from '../../../test-utils/fixtures/boundaryGeojson.js'
 import { INVALID_EMAIL } from '../../../test-utils/fixtures/emails.js'
+import {
+  HOSTILE_FILENAMES,
+  UNEXPECTED_FIELD
+} from '../../../test-utils/fixtures/invalid-inputs.js'
+import {
+  anotherEdp,
+  validQuotePayload
+} from '../../../test-utils/fixtures/quotePayloads.js'
 import { quoteSchema } from './post-schema.js'
 
-const validPayload = {
-  planningType: 'full-planning-permission',
-  boundaryEntryType: 'draw',
-  boundaryGeojson: { type: 'Feature', geometry: {} },
-  housingUnits: 10,
-  email: 'developer@housebuilder.com'
-}
+const validPayload = validQuotePayload
 
 const validate = (payload) =>
   quoteSchema.validate(payload, { abortEarly: false })
@@ -23,7 +26,7 @@ describe('quoteSchema', () => {
       const { error } = validate({
         ...validPayload,
         boundaryEntryType: 'upload',
-        boundaryFilename: 'site-boundary.shp'
+        boundaryFilename
       })
       expect(error).toBeUndefined()
     })
@@ -62,6 +65,65 @@ describe('quoteSchema', () => {
       const { error } = validate(validPayload)
       expect(error).toBeUndefined()
     })
+
+    it('rejects a boundary geometry PostGIS cannot save', () => {
+      const { error } = validate({
+        ...validPayload,
+        boundaryGeojson: {
+          ...validPayload.boundaryGeojson,
+          boundaryGeometryOriginal: {}
+        }
+      })
+      expect(error).toBeDefined()
+    })
+
+    it('accepts an uploaded boundary that also carries its file name', () => {
+      const { error } = validate({
+        ...validPayload,
+        boundaryEntryType: 'upload',
+        boundaryFilename,
+        boundaryGeojson: {
+          ...validPayload.boundaryGeojson,
+          boundaryFilename
+        }
+      })
+      expect(error).toBeUndefined()
+    })
+
+    it.each([
+      ['a hostile file name', { boundaryFilename: HOSTILE_FILENAMES[0] }],
+      ['any other extra key', UNEXPECTED_FIELD]
+    ])('rejects a boundary with %s', (_name, extra) => {
+      const { error } = validate({
+        ...validPayload,
+        boundaryGeojson: { ...validPayload.boundaryGeojson, ...extra }
+      })
+      expect(error).toBeDefined()
+    })
+
+    it.each([
+      ['no EDP', []],
+      [
+        'two EDPs',
+        [
+          validPayload.boundaryGeojson.intersectingEdps[0],
+          {
+            ...validPayload.boundaryGeojson.intersectingEdps[0],
+            edpId: anotherEdp.edpId
+          }
+        ]
+      ],
+      [
+        'an EDP without its id',
+        [{ label: validPayload.boundaryGeojson.intersectingEdps[0].label }]
+      ]
+    ])('rejects a boundary in %s', (_name, intersectingEdps) => {
+      const { error } = validate({
+        ...validPayload,
+        boundaryGeojson: { ...validPayload.boundaryGeojson, intersectingEdps }
+      })
+      expect(error).toBeDefined()
+    })
   })
 
   describe('boundaryFilename', () => {
@@ -74,7 +136,7 @@ describe('quoteSchema', () => {
       const { error } = validate({
         ...validPayload,
         boundaryEntryType: 'upload',
-        boundaryFilename: 'site-boundary.shp'
+        boundaryFilename
       })
       expect(error).toBeUndefined()
     })
@@ -113,11 +175,9 @@ describe('quoteSchema', () => {
     })
 
     it.each([
-      '<script>alert(1)</script>.shp',
-      'boundary"><img src=x onerror=alert(1)>.shp',
-      "boundary';DROP TABLE quotes;--.shp",
-      'boundary`whoami`.shp',
-      'boundary\nINFO fake log.shp'
+      ...HOSTILE_FILENAMES,
+      'boundary\nINFO fake log.shp',
+      '../../etc/passwd.shp'
     ])('rejects hostile filename %j', (hostile) => {
       const { error } = validate({
         ...validPayload,
@@ -125,16 +185,6 @@ describe('quoteSchema', () => {
         boundaryFilename: hostile
       })
       expect(error).toBeDefined()
-    })
-
-    it('strips a path-traversal payload down to its harmless basename', () => {
-      const { error, value } = validate({
-        ...validPayload,
-        boundaryEntryType: 'upload',
-        boundaryFilename: '../../etc/passwd.shp'
-      })
-      expect(error).toBeUndefined()
-      expect(value.boundaryFilename).toBe('passwd.shp')
     })
   })
 

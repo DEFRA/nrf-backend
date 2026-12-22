@@ -2,6 +2,8 @@ import { routePath } from '../../routes/quote.js'
 import { statusCodes } from '../../common/constants/status-codes.js'
 import { setupTestServer } from '../../test-utils/setup-test-server.js'
 import { boundaryGeojson } from '../../test-utils/fixtures/boundaryGeojson.js'
+import { levyEndpointHandler } from '../../test-utils/levy-endpoint.js'
+import { setupMswServer } from '../../test-utils/setup-msw-server.js'
 
 vi.mock('../../services/send-email/notify-client.js')
 vi.mock('../../services/sns/publish-event.js')
@@ -27,6 +29,8 @@ const sendPostRequest = ({ server }) => {
 }
 
 describe('Get all quotes endpoint', () => {
+  setupMswServer(levyEndpointHandler())
+
   const getServer = setupTestServer()
 
   it('returns 200 with an array', async () => {

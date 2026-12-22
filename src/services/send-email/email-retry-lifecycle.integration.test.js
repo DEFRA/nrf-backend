@@ -17,6 +17,7 @@ import { mockNotifyClient } from '../../test-utils/mock-notify-client.js'
 import {
   buildCommitmentCertificatePayload,
   createQuote,
+  createQuotePastItsEmail,
   getEmailNotificationRowsForReference,
   getQuoteId,
   insertEmailNotification,
@@ -39,6 +40,7 @@ vi.mock('../sns/publish-event.js')
 
 const OWNER_EMAIL = 'developer@housebuilder.com'
 
+setupImpactAssessorMswServer()
 const getServer = setupTestServer()
 
 // Integration files run in parallel against one database. Retryable-failure
@@ -50,8 +52,6 @@ const getServer = setupTestServer()
 const FIXTURE_LOCK =
   "pg_advisory_xact_lock(hashtext('nrf-retryable-email-fixture'))"
 
-setupImpactAssessorMswServer()
-
 describe('retrieve quote link retry lifecycle with a real database', () => {
   let notifySendEmail
 
@@ -61,7 +61,7 @@ describe('retrieve quote link retry lifecycle with a real database', () => {
 
   it('retries a failed retrieve quote link with a fresh usable token', async () => {
     const server = getServer()
-    const { reference } = JSON.parse((await createQuote(server)).payload)
+    const reference = await createQuotePastItsEmail({ server, notifySendEmail })
     await sendEmailQuoteLinkRequest({ server, reference, email: OWNER_EMAIL })
 
     const client = await server.pg.connect()

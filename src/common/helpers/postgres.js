@@ -10,6 +10,13 @@ import Joi from 'joi'
  */
 
 /**
+ * A Postgres pool, for functions that check out a client to run a
+ * transaction.
+ *
+ * @typedef {{ connect: Function }} Pool
+ */
+
+/**
  * Creates a function that takes a set of options and returns a function that provides a Postgres password.
  * If useIAM is set to true then it will attempt to get a token from the AWS RDS API.
  * If it's not set then it returns the value set in localPassword, allowing for local development.

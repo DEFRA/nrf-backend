@@ -2,6 +2,7 @@ import { http, HttpResponse } from 'msw'
 
 import { getImpactAssessorUrl } from '../services/impact-assessor/impact-assessor.js'
 import { QUOTE_LPA_NAMES } from './fixtures/lpas.js'
+import { levyEndpointHandler } from './levy-endpoint.js'
 import { setupMswServer } from './setup-msw-server.js'
 
 const UNNAMED_LPA = 'unnamed_lpa'
@@ -71,11 +72,13 @@ export const unnamedLpaBoundaryLpasHandler = () =>
 
 /**
  * Sets up an MSW server for a test file that creates quotes through
- * POST /quotes, which looks up the quote's LPAs from the impact assessor.
- * Every lookup answers with `QUOTE_LPA_NAMES` unless a test overrides it with
+ * POST /quotes, which prices the levy and looks up the quote's LPAs from the
+ * impact assessor. Every levy request answers with `quoteLevy` and every LPA
+ * lookup with `QUOTE_LPA_NAMES`, unless a test overrides them with
  * `server.use(...)`.
  *
+ * @param {...import('msw').RequestHandler} handlers more handlers, used before the defaults
  * @returns {import('msw/node').SetupServer}
  */
-export const setupImpactAssessorMswServer = () =>
-  setupMswServer(boundaryLpasHandler())
+export const setupImpactAssessorMswServer = (...handlers) =>
+  setupMswServer(...handlers, levyEndpointHandler(), boundaryLpasHandler())

@@ -8,7 +8,7 @@ import {
   validEdpsPayload
 } from '../../test-utils/fixtures/quotePayloads.js'
 import {
-  createQuote,
+  createQuotePastItsEmail,
   issueAccessToken,
   sendPatchRequest,
   sendCommitmentCertificateRequest,
@@ -38,10 +38,8 @@ describe('Email quote link endpoint', () => {
     notifySendEmail = mockNotifyClient()
   })
 
-  const createQuoteReference = async () => {
-    const postResponse = await createQuote(getServer())
-    return JSON.parse(postResponse.payload).reference
-  }
+  const createQuoteReference = () =>
+    createQuotePastItsEmail({ server: getServer(), notifySendEmail })
 
   const emailQuoteLink = (params) =>
     sendEmailQuoteLinkRequest({ server: getServer(), ...params })
@@ -148,7 +146,9 @@ describe('Email quote link endpoint', () => {
         server: getServer(),
         reference
       })
-      expect(notifications).toEqual([
+      expect(
+        notifications.filter((n) => n.email_type === RETRIEVE_EMAIL_TYPE)
+      ).toEqual([
         expect.objectContaining({
           email_type: RETRIEVE_EMAIL_TYPE,
           notification_id: null

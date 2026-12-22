@@ -1,12 +1,27 @@
 import { audit } from '@defra/cdp-auditing'
-import { routePath } from '../../routes/quote.js'
 import { publishEvent } from '../../services/sns/publish-event.js'
 import { getTraceId } from '@defra/hapi-tracing'
-import { statusCodes } from '../../common/constants/status-codes.js'
 import { setupTestServer } from '../../test-utils/setup-test-server.js'
 import { boundaryGeojson } from '../../test-utils/fixtures/boundaryGeojson.js'
+import { UNDER_MINIMUM_LEVY_EMAIL_LINES } from '../../test-utils/fixtures/emails.js'
 import {
+  quoteLevy,
+  quoteLevyStoredAmounts,
+  underMinimumLevy,
+  validQuotePayload
+} from '../../test-utils/fixtures/quotePayloads.js'
+import { mockLevyEndpoint } from '../../test-utils/levy-endpoint.js'
+import {
+  FAILED_NOTIFY_SENDS,
+  mockNotifyClient
+} from '../../test-utils/mock-notify-client.js'
+import {
+  countQuotesFor,
+  getAccessTokenRowsForReference,
+  getEmailNotificationRowsForReference,
+  getImpactRequestTimes,
   getQuote,
+  linkUrlsFromEmailContent,
   getUserRowsByEmail,
   sendGetRequest,
   uniqueEmail
@@ -28,28 +43,31 @@ vi.mock('@defra/hapi-tracing', async (importOriginal) => {
   return { ...actual, getTraceId: vi.fn() }
 })
 
+const quotesPath = '/quotes'
+
+/**
+ * @param {object} params
+ * @param {import('@hapi/hapi').Server} params.server
+ * @param {Record<string, unknown>} params.payload
+ */
 const sendPostRequest = ({ server, payload }) => {
   return server.inject({
     method: 'POST',
-    url: routePath,
+    url: quotesPath,
     payload
   })
 }
 
-const validPayload = {
-  planningType: 'full-planning-permission',
-  boundaryEntryType: 'draw',
-  housingUnits: 10,
-  email: 'developer@housebuilder.com',
-  boundaryGeojson
-}
+const validPayload = validQuotePayload
 
 const mswServer = setupImpactAssessorMswServer()
 
 describe('Submit quote endpoint', () => {
   const getServer = setupTestServer()
+  let notifySendEmail
 
   beforeEach(() => {
+    notifySendEmail = mockNotifyClient()
     vi.mocked(publishEvent).mockResolvedValue(true)
     vi.mocked(getTraceId).mockReturnValue('trace-abc-123')
   })
@@ -59,10 +77,10 @@ describe('Submit quote endpoint', () => {
       server: getServer(),
       payload: validPayload
     })
-    expect(response.statusCode).toBe(statusCodes.created)
+    expect(response.statusCode).toBe(201)
     const { reference } = JSON.parse(response.payload)
     expect(reference).toMatch(/NRL-\d{6}/)
-    expect(response.headers.location).toBe(`/quotes/${reference}`)
+    expect(response.headers.location).toBe(`${quotesPath}/${reference}`)
   })
 
   it('should record the user for the email as the quote creator and leave the request to use user unset', async () => {
@@ -199,23 +217,176 @@ describe('Submit quote endpoint', () => {
     )
   })
 
-  it('should publish an SNS event with the quote payload', async () => {
-    await sendPostRequest({
-      server: getServer(),
-      payload: validPayload
-    })
+  it('should publish an SNS event with the quote payload and the time the impact assessment was requested', async () => {
+    const server = getServer()
+    const response = await sendPostRequest({ server, payload: validPayload })
+    const { reference } = JSON.parse(response.payload)
+    const { impact_requested_at: impactRequestedAt } =
+      await getImpactRequestTimes({ server, reference })
+
     expect(publishEvent).toHaveBeenCalledWith(
       expect.objectContaining({
         topicArn: expect.any(String),
         data: {
-          housingUnits: 10,
+          housingUnits: validPayload.housingUnits,
           boundaryGeojson,
-          reference: expect.stringMatching(/NRL-\d{6}/),
+          reference,
+          impactRequestedAt: impactRequestedAt.toISOString(),
           traceId: 'trace-abc-123'
         }
       }),
       expect.anything()
     )
+  })
+
+  it('should price the quote with the levy endpoint for the first EDP, the housing units and today', async () => {
+    const requests = mockLevyEndpoint({ mswServer })
+
+    await sendPostRequest({ server: getServer(), payload: validPayload })
+
+    expect(requests).toEqual([
+      {
+        edpId: boundaryGeojson.intersectingEdps[0].edpId,
+        units: validPayload.housingUnits,
+        requestDate: expect.stringMatching(/^\d{4}-\d{2}-\d{2}/)
+      }
+    ])
+  })
+
+  it('should save the levy as one quote journey row before any impact assessment arrives', async () => {
+    const server = getServer()
+    const response = await sendPostRequest({ server, payload: validPayload })
+    const { reference } = JSON.parse(response.payload)
+
+    const quote = JSON.parse(
+      (await sendGetRequest({ server, reference })).payload
+    )
+    expect(quote.edps).toEqual([
+      expect.objectContaining({
+        edpId: quoteLevy.edpId,
+        edpName: quoteLevy.edpName,
+        impact: null,
+        levyGbp: expect.objectContaining({
+          journey: 'quote',
+          units: validPayload.housingUnits,
+          amountExcludingVat: quoteLevyStoredAmounts.provisionalAmount,
+          amountInflationAdjusted:
+            quoteLevyStoredAmounts.inflationAdjustedAmount
+        }),
+        previousLevyCalculations: []
+      })
+    ])
+  })
+
+  it('should email the quote results with the levy and record the notification', async () => {
+    const server = getServer()
+    const response = await sendPostRequest({ server, payload: validPayload })
+    const { reference } = JSON.parse(response.payload)
+
+    expect(notifySendEmail).toHaveBeenCalledTimes(1)
+    const [, recipient, options] = notifySendEmail.mock.calls[0]
+    expect(recipient).toBe(validPayload.email)
+    expect(options.personalisation.content).toContain('£26,750')
+    const notifications = await getEmailNotificationRowsForReference({
+      server,
+      reference
+    })
+    expect(notifications.map((n) => n.email_type)).toEqual(['quote_results'])
+  })
+
+  it('should email the provisional amount and a £0 inflation-adjusted amount when the levy is under £50', async () => {
+    mockLevyEndpoint({ mswServer, levy: underMinimumLevy })
+
+    await sendPostRequest({ server: getServer(), payload: validPayload })
+
+    const { content } = notifySendEmail.mock.calls[0][2].personalisation
+    for (const line of UNDER_MINIMUM_LEVY_EMAIL_LINES) {
+      expect(content).toContain(line)
+    }
+  })
+
+  it('should link to the request to use journey in the email, without a token', async () => {
+    const server = getServer()
+    const response = await sendPostRequest({ server, payload: validPayload })
+    const { reference } = JSON.parse(response.payload)
+
+    const { content } = notifySendEmail.mock.calls[0][2].personalisation
+    const requestToUseLink = linkUrlsFromEmailContent(content).find((url) =>
+      url.includes('/request-to-use/enter-nrl-reference')
+    )
+    expect(requestToUseLink).toMatch(
+      new RegExp(
+        `/request-to-use/enter-nrl-reference\\?nrlReference=${reference}$`
+      )
+    )
+    expect(
+      await getAccessTokenRowsForReference({ server, reference })
+    ).toHaveLength(0)
+  })
+
+  it('should return 502, save no quote, send no email and publish nothing when the levy endpoint fails', async () => {
+    const server = getServer()
+    const email = uniqueEmail()
+    mockLevyEndpoint({ mswServer, status: 500 })
+
+    const response = await sendPostRequest({
+      server,
+      payload: { ...validPayload, email }
+    })
+
+    expect(response.statusCode).toBe(502)
+    expect(await countQuotesFor({ server, email })).toBe(0)
+    expect(notifySendEmail).not.toHaveBeenCalled()
+    expect(publishEvent).not.toHaveBeenCalled()
+  })
+
+  it('should still return 201 when the impact assessment cannot be requested', async () => {
+    vi.mocked(publishEvent).mockRejectedValue(new Error('SNS is down'))
+
+    const response = await sendPostRequest({
+      server: getServer(),
+      payload: validPayload
+    })
+
+    expect(response.statusCode).toBe(201)
+  })
+
+  it.each(FAILED_NOTIFY_SENDS)(
+    'should still return 201 and request the impact assessment when %s',
+    async (_case, arrange) => {
+      const server = getServer()
+      const email = uniqueEmail()
+      arrange(notifySendEmail)
+
+      const response = await sendPostRequest({
+        server,
+        payload: { ...validPayload, email }
+      })
+
+      expect(response.statusCode).toBe(201)
+      expect(await countQuotesFor({ server, email })).toBe(1)
+      expect(publishEvent).toHaveBeenCalledTimes(1)
+    }
+  )
+
+  it('should return 400, price no levy, look up no LPAs, publish nothing and send no email when the boundary has no intersecting EDP', async () => {
+    const levyRequests = mockLevyEndpoint({ mswServer })
+    const { handler, requests: lpaRequests } = recordingBoundaryLpasHandler()
+    mswServer.use(handler)
+
+    const response = await sendPostRequest({
+      server: getServer(),
+      payload: {
+        ...validPayload,
+        boundaryGeojson: { ...boundaryGeojson, intersectingEdps: [] }
+      }
+    })
+
+    expect(response.statusCode).toBe(400)
+    expect(levyRequests).toEqual([])
+    expect(lpaRequests).toEqual([])
+    expect(publishEvent).not.toHaveBeenCalled()
+    expect(notifySendEmail).not.toHaveBeenCalled()
   })
 
   describe('Request payload validation', () => {
@@ -225,7 +396,7 @@ describe('Submit quote endpoint', () => {
         server: getServer(),
         payload: rest
       })
-      expect(response.statusCode).toBe(statusCodes.badRequest)
+      expect(response.statusCode).toBe(400)
     })
 
     it('should return 400 if boundaryEntryType is missing', async () => {
@@ -234,7 +405,7 @@ describe('Submit quote endpoint', () => {
         server: getServer(),
         payload: rest
       })
-      expect(response.statusCode).toBe(statusCodes.badRequest)
+      expect(response.statusCode).toBe(400)
     })
 
     it('should return 400 if boundaryFilename is missing for an upload entry', async () => {
@@ -242,7 +413,7 @@ describe('Submit quote endpoint', () => {
         server: getServer(),
         payload: { ...validPayload, boundaryEntryType: 'upload' }
       })
-      expect(response.statusCode).toBe(statusCodes.badRequest)
+      expect(response.statusCode).toBe(400)
     })
 
     it('should return 400 if housingUnits is missing', async () => {
@@ -251,7 +422,7 @@ describe('Submit quote endpoint', () => {
         server: getServer(),
         payload: rest
       })
-      expect(response.statusCode).toBe(statusCodes.badRequest)
+      expect(response.statusCode).toBe(400)
     })
   })
 })

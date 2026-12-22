@@ -4,6 +4,7 @@ import {
   BOUNDARY_ERRORS,
   boundaryCheckResponseSchema,
   buildServiceHeaders,
+  levyCalculationSchema,
   positiveIntegerSchema,
   serviceBaseUrl
 } from '@defra/nrf-library'
@@ -40,6 +41,22 @@ const boundaryLpasResponseSchema = Joi.object({
  * @property {Array<{ label: string, edpId: number, overlapAreaHa: number, catchments?: Array<{ label: string, catchmentOverlapPercentage: number }> }>} intersectingEdps
  * @property {string[]} intersectingExcludedAreas
  * @property {{ area: { hectares: number, acres: number }, perimeter: { kilometres: number, miles: number }, centre: number[], bounds: Record<'topLeft' | 'topRight' | 'bottomRight' | 'bottomLeft', number[]> }} boundaryMetadata
+ */
+
+/**
+ * The part of a boundary check result an impact assessment needs: the
+ * boundary in its original CRS and the EDPs it falls in.
+ * @typedef {object} BoundaryToAssess
+ * @property {GeoJson} boundaryGeometryOriginal
+ * @property {Array<{ label: string, edpId: number }>} intersectingEdps
+ */
+
+/**
+ * A request to the levy endpoint.
+ * @typedef {object} LevyRequest
+ * @property {number} edpId
+ * @property {number} units
+ * @property {string} requestDate an ISO date
  */
 
 /**
@@ -334,12 +351,83 @@ export async function getEdpCapacity({ edpId }) {
     logger.error(lookupError, lookupError.message)
     throw lookupError
   }
-  const { error, value } = edpResponseSchema.validate(await response.json())
+  const { error, value } = edpResponseSchema.validate(
+    await readJsonBody({ response, url })
+  )
   if (error) {
     logger.error(error, `EDP lookup returned no valid capacity - url: ${url}`)
     throw Boom.badGateway(`EDP lookup returned no valid capacity - url: ${url}`)
   }
   return value.capacity
+}
+
+/**
+ * Prices the levy for an EDP through the impact assessor's levy endpoint.
+ * @param {{ edpId: number, units: number, requestDate: Date }} params
+ * @returns {Promise<import('../db/quote_levy_history/queries.js').LevyCalculation>}
+ * @throws {import('@hapi/boom').Boom} 502 when the impact assessor cannot be reached, does not answer in time, cannot price the levy or returns an invalid levy
+ */
+export async function recalculateLevy({ edpId, units, requestDate }) {
+  const url = `${getImpactAssessorUrl()}/levy/recalculate`
+  const response = await postLevyRequest({
+    url,
+    body: { edpId, units, requestDate: requestDate.toISOString() }
+  })
+  if (!response.ok) {
+    const levyError = Boom.badGateway(
+      `Levy calculation failed for EDP ${edpId} - url: ${url}, statusCode: ${response.status}`
+    )
+    logger.error(levyError, levyError.message)
+    throw levyError
+  }
+  const { error, value } = levyCalculationSchema.validate(
+    await readJsonBody({ response, url })
+  )
+  if (error) {
+    logger.error(error, `Levy endpoint returned an invalid levy - url: ${url}`)
+    throw Boom.badGateway(
+      `Levy endpoint returned an invalid levy - url: ${url}`
+    )
+  }
+  return value
+}
+
+/**
+ * @param {{ url: string, body: LevyRequest }} params
+ * @returns {Promise<Response>}
+ * @throws {import('@hapi/boom').Boom} 502 when the impact assessor cannot be reached
+ */
+async function postLevyRequest({ url, body }) {
+  try {
+    return await fetch(url, {
+      method: 'POST',
+      headers: impactAssessorHeaders({ 'Content-Type': 'application/json' }),
+      body: JSON.stringify(body),
+      signal: AbortSignal.timeout(config.get('impactAssessor.levyTimeoutMs'))
+    })
+  } catch (error) {
+    logger.error(error, `Error calling impact assessor - url: ${url}`)
+    throw Boom.badGateway(`Impact assessor unreachable - url: ${url}`)
+  }
+}
+
+/**
+ * @param {{ response: Response, url: string }} params
+ * @returns {Promise<unknown>}
+ * @throws {import('@hapi/boom').Boom} 502 when the body is not JSON
+ */
+async function readJsonBody({ response, url }) {
+  try {
+    return await response.json()
+  } catch (error) {
+    logger.error(
+      error,
+      `Impact assessor returned a body that is not JSON - url: ${url}`
+    )
+    throw Boom.badGateway(
+      `Impact assessor returned a body that is not JSON - url: ${url}`
+    )
+  }
 }
 
 function isBoundaryCheckResponse(value) {

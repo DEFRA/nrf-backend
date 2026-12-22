@@ -3,8 +3,10 @@ import {
   expectedQuoteEmail,
   QUOTE_EMAIL_SUBJECT_WORDING,
   SECOND_NRL_REFERENCE,
+  UNDER_MINIMUM_LEVY_EMAIL_LINES,
   validQuoteEmailInput
 } from '../../../test-utils/fixtures/emails.js'
+import { underMinimumLevy } from '../../../test-utils/fixtures/quotePayloads.js'
 import { buildQuoteEmailContent } from './build-quote-email-content.js'
 
 const [{ edpName: quoteEdpName }] = validQuoteEmailInput.edps
@@ -90,14 +92,15 @@ describe('buildQuoteEmailContent', () => {
         edpWithLevy({
           edpName: quoteEdpName,
           amountExcludingVat: 0,
-          baseAmount: 49.99,
-          amountInflationAdjusted: 0
+          baseAmount: underMinimumLevy.provisionalAmount,
+          amountInflationAdjusted: underMinimumLevy.inflationAdjustedAmount
         })
       ]
     })
 
-    expect(content).toContain(`${PROVISIONAL_LEVY_HEADING}£49.99 (plus VAT)`)
-    expect(content).toContain(`${INFLATION_ADJUSTED_LEVY_HEADING}£0 (plus VAT)`)
+    for (const line of UNDER_MINIMUM_LEVY_EMAIL_LINES) {
+      expect(content).toContain(line)
+    }
   })
 
   it('names every EDP the development is planned in', () => {
