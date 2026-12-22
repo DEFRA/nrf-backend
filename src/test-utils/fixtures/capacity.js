@@ -5,6 +5,9 @@ export const testEdpCapacity = 15780
 export const originalUnits = 1000
 export const amendedUnits = 1200
 
+// The answers that make a quote an amendment whose original relied on the levy
+export const levyAmendment = { isAmendment: true, isOriginalNrl: true }
+
 // The units already held in an EDP, leaving 780 of the test capacity
 export const heldUnits = 15000
 

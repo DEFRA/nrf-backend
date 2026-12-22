@@ -4,6 +4,7 @@ import { insertQuoteRow } from '../../test-utils/capacity-test-helpers.js'
 import {
   amendedUnits,
   heldUnits,
+  levyAmendment,
   originalUnits
 } from '../../test-utils/fixtures/capacity.js'
 import { INVALID_IDS } from '../../test-utils/fixtures/invalid-inputs.js'
@@ -51,9 +52,8 @@ describe('Capacity held endpoint', () => {
       answers: {
         edpId,
         units: amendedUnits,
-        isAmendment: true,
-        isOriginalNrl: true,
-        originalNrlReference
+        originalNrlReference,
+        ...levyAmendment
       }
     })
 
