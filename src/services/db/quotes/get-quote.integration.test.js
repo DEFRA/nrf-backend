@@ -6,28 +6,30 @@ import {
   insertEmailNotification,
   minutesAgo
 } from '../../../test-utils/quote-request-helpers.js'
-import {
-  EMAIL_TYPE_QUOTE_RESULTS,
-  EMAIL_TYPE_RETRIEVE_QUOTE_LINK
-} from '../../../common/constants/email-type.js'
+import { EMAIL_TYPE_RETRIEVE_QUOTE_LINK } from '../../../common/constants/email-type.js'
+import { mockNotifyClient } from '../../../test-utils/mock-notify-client.js'
 import { setupImpactAssessorMswServer } from '../../../test-utils/impact-assessor-handlers.js'
 
 vi.mock('../../sns/publish-event.js')
+vi.mock('../../send-email/notify-client.js')
 
 setupImpactAssessorMswServer()
 
 describe('dbGetQuote with a retrieve quote email', () => {
   const getServer = setupTestServer()
 
+  beforeEach(() => {
+    mockNotifyClient()
+  })
+
   it('keeps the quote email as the headline email but lists both emails', async () => {
     const { reference } = JSON.parse((await createQuote(getServer())).payload)
     const quoteId = await getQuoteId({ server: getServer(), reference })
-    await insertEmailNotification({
-      server: getServer(),
-      quoteId,
-      emailType: EMAIL_TYPE_QUOTE_RESULTS,
-      createdAt: minutesAgo(30)
-    })
+    // Creating the quote recorded the quote results email
+    await getServer().pg.query(
+      'UPDATE quote_email_notifications SET created_at = $2 WHERE quote_id = $1',
+      [quoteId, minutesAgo(30)]
+    )
     await insertEmailNotification({
       server: getServer(),
       quoteId,

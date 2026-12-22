@@ -1,12 +1,13 @@
 import Boom from '@hapi/boom'
-import { commitmentCertificateSchema } from '@defra/nrf-library'
+import { getTraceId } from '@defra/hapi-tracing'
 import {
   dbCreateCommitmentCertificate,
-  COMMITMENT_CERTIFICATE_CREATED,
-  COMMITMENT_CERTIFICATE_NO_RESULTS
+  COMMITMENT_CERTIFICATE_CREATED
 } from '../../services/db/quotes/create-commitment-certificate.js'
 import { dbGetQuote } from '../../services/db/quotes/get-quote.js'
 import { sendCertificateCreatedEmails } from './helpers/send-certificate-created-emails.js'
+import { publishReassessment } from './helpers/publish-reassessment.js'
+import { commitmentCertificateSchema } from './validation/commitment-certificate-schema.js'
 import { statusCodes } from '../../common/constants/status-codes.js'
 import { referenceParamSchema } from './validation/reference-param-schema.js'
 
@@ -19,9 +20,11 @@ import { referenceParamSchema } from './validation/reference-param-schema.js'
  *     summary: Record that the commitment certificate has been created
  *     description: >
  *       Stamps the quote's commitment_certificate_created_at with the current
- *       time, and records the levy calculation the user accepted as a new row in
- *       the quote's calculation history (journey request_to_use), even if the
- *       amounts are unchanged. It also saves the address, developer name,
+ *       time, and records the levy calculation the user accepted, as the impact
+ *       assessor's levy endpoint returned it, as a new row in the quote's levy
+ *       history (journey request_to_use), even if the amounts are unchanged.
+ *       The levy is not priced again, so the saved amount is the one the user
+ *       agreed. It also saves the address, developer name,
  *       amendment answers and planning type on the quote, the levy's units as
  *       its housing units, and the user who completed request to use (found by
  *       their Defra ID, so their email follows any change they make in Defra ID;
@@ -51,6 +54,13 @@ import { referenceParamSchema } from './validation/reference-param-schema.js'
  *       send Notify refuses, such as one to an address its key cannot deliver
  *       to, is not retried, so it does not hold up the response. The
  *       quote stays committed either way.
+ *
+ *       When reassessImpact is sent (the user changed the boundary or the
+ *       housing units), its boundary, if any, replaces the quote's boundary in
+ *       the same transaction, and once everything is saved the impact
+ *       assessment is requested again for the quote's boundary and the levy's
+ *       units. A failure to request it is logged and does not fail the
+ *       request. The impact assessment can arrive after the certificate.
  *     parameters:
  *       - in: path
  *         name: reference
@@ -79,8 +89,10 @@ import { referenceParamSchema } from './validation/reference-param-schema.js'
  *                 enum: [true]
  *               levy:
  *                 type: object
- *                 description: The levy calculation returned by the impact assessor's recalculate endpoint. Its units are saved as the quote's housing units
+ *                 description: The levy calculation returned by the impact assessor's recalculate endpoint, with the EDP it priced. Its units are saved as the quote's housing units
  *                 required:
+ *                   - edpId
+ *                   - edpName
  *                   - calculationDate
  *                   - provisionalAmount
  *                   - inflationAdjustedAmount
@@ -90,6 +102,12 @@ import { referenceParamSchema } from './validation/reference-param-schema.js'
  *                   - originalBaseAmount
  *                   - originalBaseChargePerUnit
  *                 properties:
+ *                   edpId:
+ *                     type: integer
+ *                     minimum: 1
+ *                   edpName:
+ *                     type: string
+ *                     maxLength: 255
  *                   calculationDate:
  *                     type: string
  *                     format: date-time
@@ -182,6 +200,25 @@ import { referenceParamSchema } from './validation/reference-param-schema.js'
  *                   planningType:
  *                     type: string
  *                     enum: [full-planning-permission, outline-planning-permission, hybrid-planning-permission, other]
+ *               reassessImpact:
+ *                 type: object
+ *                 description: Sent when the user changed the boundary or the housing units, so the impact is assessed again
+ *                 properties:
+ *                   boundary:
+ *                     type: object
+ *                     description: Present only when the user saved a new boundary; otherwise the quote's saved boundary is assessed
+ *                     required: [boundaryEntryType, boundaryGeojson]
+ *                     properties:
+ *                       boundaryEntryType:
+ *                         type: string
+ *                         enum: [draw, upload]
+ *                       boundaryGeojson:
+ *                         type: object
+ *                         description: The boundary check result, with the boundary in its original CRS and the EDPs it intersects
+ *                       boundaryFilename:
+ *                         type: string
+ *                         maxLength: 255
+ *                         description: Required for an upload, forbidden for a drawn boundary
  *     responses:
  *       200:
  *         description: Commitment certificate creation recorded; the request to use confirmation email and the email to the Natural England operations team are then sent, and a failure to send either is logged rather than failing the request. A quote saved without its local planning authorities has them looked up again from its boundary before the operations email, and saved if found
@@ -190,7 +227,7 @@ import { referenceParamSchema } from './validation/reference-param-schema.js'
  *       404:
  *         description: Quote not found
  *       409:
- *         description: A commitment certificate has already been created for the quote, or the quote has no levy results to commit to
+ *         description: A commitment certificate has already been created for the quote
  *       500:
  *         description: The new email of a known Defra ID user belongs to a user with a different Defra ID
  */
@@ -210,33 +247,36 @@ export const commitmentCertificateController = {
       developerFullName,
       address,
       amendment,
-      quote: quoteAnswers
+      quote: quoteAnswers,
+      reassessImpact
     } = request.payload
 
-    const outcome = await dbCreateCommitmentCertificate({
+    const { outcome, impactRequestedAt } = await dbCreateCommitmentCertificate({
       db: request.pg,
       reference,
       levy,
       user,
       organisation,
-      answers: {
-        developerFullName,
-        address,
-        amendment,
-        quote: quoteAnswers
-      }
+      answers: { developerFullName, address, amendment, quote: quoteAnswers },
+      reassessImpact
     })
 
-    if (outcome === COMMITMENT_CERTIFICATE_CREATED) {
-      await sendCertificateCreatedEmails({ db: request.pg, reference, levy })
-      return h.response().code(statusCodes.ok)
+    if (outcome !== COMMITMENT_CERTIFICATE_CREATED) {
+      const quote = await dbGetQuote({ db: request.pg, reference })
+      return quote ? Boom.conflict() : Boom.notFound()
     }
 
-    if (outcome === COMMITMENT_CERTIFICATE_NO_RESULTS) {
-      return Boom.conflict('The quote has no levy results to commit to')
+    await sendCertificateCreatedEmails({ db: request.pg, reference, levy })
+    if (impactRequestedAt) {
+      await publishReassessment({
+        request,
+        reference,
+        levy,
+        reassessImpact,
+        impactRequestedAt,
+        traceId: getTraceId()
+      })
     }
-
-    const quote = await dbGetQuote({ db: request.pg, reference })
-    return quote ? Boom.conflict() : Boom.notFound()
+    return h.response().code(statusCodes.ok)
   }
 }

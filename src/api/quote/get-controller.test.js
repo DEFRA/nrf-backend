@@ -5,9 +5,13 @@ import {
   createQuoteWithEdps,
   sendGetRequest
 } from '../../test-utils/quote-request-helpers.js'
-import { unknownReference } from '../../test-utils/fixtures/quotePayloads.js'
+import {
+  quoteLevy,
+  unknownReference
+} from '../../test-utils/fixtures/quotePayloads.js'
 import { setupImpactAssessorMswServer } from '../../test-utils/impact-assessor-handlers.js'
 
+vi.mock('../../services/send-email/notify-client.js')
 vi.mock('../../services/sns/publish-event.js')
 
 setupImpactAssessorMswServer()
@@ -33,8 +37,8 @@ describe('Get quote endpoint', () => {
     const quote = JSON.parse(response.payload)
     expect(quote.edps).toHaveLength(1)
     expect(quote.levyGbp).toEqual({
-      levyAmountExcludingVat: 1000,
-      levyAmountInflationAdjusted: 1122
+      levyAmountExcludingVat: quoteLevy.provisionalAmount,
+      levyAmountInflationAdjusted: quoteLevy.inflationAdjustedAmount
     })
   })
 

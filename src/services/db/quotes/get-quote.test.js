@@ -1,4 +1,5 @@
 import { dbGetQuote } from './get-quote.js'
+import { boundaryFilename } from '../../../test-utils/fixtures/boundaryGeojson.js'
 
 describe('dbGetQuote', () => {
   it('should return the mapped quote with edps when found', async () => {
@@ -10,7 +11,7 @@ describe('dbGetQuote', () => {
       residential_building_count: 10,
       boundary_geodata: '{"type":"Polygon"}',
       boundary_entry_type: 'upload',
-      boundary_filename: 'site-boundary.shp',
+      boundary_filename: boundaryFilename,
       email_address: 'developer@housebuilder.com',
       notify_send_status: 'delivered',
       email_notification_id: '47cbb989-9546-418c-8828-232c3dc57537',
@@ -28,7 +29,7 @@ describe('dbGetQuote', () => {
     const result = await dbGetQuote({ db, reference: 'NRL-000001' })
 
     expect(db.query).toHaveBeenCalledWith(
-      expect.stringContaining('FROM quote_edp_results'),
+      expect.stringContaining('FROM quote_levy_history'),
       ['NRL-000001']
     )
     expect(result).toMatchObject({
@@ -40,7 +41,7 @@ describe('dbGetQuote', () => {
       boundary: {
         geoJsonWgs84: '{"type":"Polygon"}',
         userInputType: 'upload',
-        filename: 'site-boundary.shp'
+        filename: boundaryFilename
       },
       email: {
         address: 'developer@housebuilder.com',

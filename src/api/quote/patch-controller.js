@@ -3,15 +3,43 @@ import Boom from '@hapi/boom'
 import { auditEvents } from '../../common/constants/audit-events.js'
 import { dbGetQuote } from '../../services/db/quotes/get-quote.js'
 import { statusCodes } from '../../common/constants/status-codes.js'
-import { config } from '../../config.js'
 import { patchSchema } from './validation/patch-schema.js'
 import { referenceParamSchema } from './validation/reference-param-schema.js'
-import { sendQuoteEmail } from './helpers/send-quote-email.js'
-import { buildRequestToUseLink } from './helpers/build-request-to-use-link.js'
-import { saveOrUpdateEdpResults } from './helpers/save-or-update-edp-results.js'
-import { withQuoteLock } from '../../services/db/quote_edp_results/with-quote-lock.js'
-import { recordEmailNotification } from './helpers/record-email-notification.js'
-import { EMAIL_TYPE_QUOTE_RESULTS } from '../../common/constants/email-type.js'
+import { withQuoteLock } from '../../services/db/quotes/with-quote-lock.js'
+import { dbApplyImpactAssessment } from '../../services/db/quotes/impact-assessment.js'
+import { createLogger } from '../../common/helpers/logging/logger.js'
+
+const logger = createLogger()
+
+/**
+ * Audits the impact assessment applied to the quote. Only the reference and
+ * the assessed EDPs are sent: a callback can arrive after the commitment
+ * certificate, when the quote also holds the developer's personal details.
+ *
+ * @param {object} params
+ * @param {string} params.reference
+ * @param {import('../../services/db/quote_edp_impacts/queries.js').EdpImpactAssessment[]} params.edps
+ * @returns {void}
+ */
+const auditImpactAssessment = ({ reference, edps }) =>
+  audit({
+    event: {
+      category: auditEvents.quote.category,
+      action: auditEvents.quote.updateQuote,
+      actor: { type: 'impact-assessor' }
+    },
+    context: {
+      quote: {
+        reference,
+        edps: edps.map(({ edpId, edpName, impact, catchments }) => ({
+          edpId,
+          edpName,
+          impact,
+          catchments
+        }))
+      }
+    }
+  })
 
 /**
  * @openapi
@@ -19,10 +47,14 @@ import { EMAIL_TYPE_QUOTE_RESULTS } from '../../common/constants/email-type.js'
  *   patch:
  *     tags:
  *       - Quote
- *     summary: Update a quote by reference
+ *     summary: Apply an impact assessment to a quote
  *     description: >
- *       Appends the EDP results and levy calculation to the quote's history.
- *       A repeat of an unchanged callback writes nothing and sends no email.
+ *       The impact assessor's callback. Replaces the quote's impact assessment
+ *       with the EDPs sent: each is saved, and an EDP the quote had that is not
+ *       sent is removed. A callback whose impactRequestedAt is earlier than the
+ *       quote's latest request has been overtaken, so it changes nothing and
+ *       still returns 200. The levy is not part of the callback and no email
+ *       is sent.
  *     parameters:
  *       - in: path
  *         name: reference
@@ -40,6 +72,10 @@ import { EMAIL_TYPE_QUOTE_RESULTS } from '../../common/constants/email-type.js'
  *             required:
  *               - edps
  *             properties:
+ *               impactRequestedAt:
+ *                 type: string
+ *                 format: date-time
+ *                 description: The request time from the SNS message, echoed back
  *               edps:
  *                 type: array
  *                 items:
@@ -47,17 +83,12 @@ import { EMAIL_TYPE_QUOTE_RESULTS } from '../../common/constants/email-type.js'
  *                   required:
  *                     - edpId
  *                     - edpName
- *                     - edpStartDate
  *                     - impact
- *                     - levyGbp
  *                   properties:
  *                     edpId:
  *                       type: integer
  *                     edpName:
  *                       type: string
- *                     edpStartDate:
- *                       type: string
- *                       format: date
  *                     impact:
  *                       type: object
  *                       required:
@@ -68,41 +99,25 @@ import { EMAIL_TYPE_QUOTE_RESULTS } from '../../common/constants/email-type.js'
  *                           $ref: '#/components/schemas/ImpactMeasurement'
  *                         phosphorusTotal:
  *                           $ref: '#/components/schemas/ImpactMeasurement'
- *                     levyGbp:
+ *                     catchments:
+ *                       type: array
+ *                       items:
+ *                         type: object
+ *                         required:
+ *                           - label
+ *                           - catchmentId
+ *                           - catchmentOverlapPercentage
+ *                         properties:
+ *                           label:
+ *                             type: string
+ *                           catchmentId:
+ *                             type: string
+ *                             nullable: true
+ *                           catchmentOverlapPercentage:
+ *                             type: number
+ *                     fullOutput:
  *                       type: object
- *                       required:
- *                         - amountExcludingVat
- *                         - amountInflationAdjusted
- *                         - baseAmount
- *                         - modelVersion
- *                         - calculationDate
- *                         - originalBaseAmount
- *                         - baseChargePerUnit
- *                         - originalBaseChargePerUnit
- *                         - units
- *                       properties:
- *                         amountExcludingVat:
- *                           type: number
- *                           format: float
- *                         amountInflationAdjusted:
- *                           type: number
- *                           format: float
- *                         baseAmount:
- *                           type: number
- *                           format: float
- *                         modelVersion:
- *                           type: integer
- *                         calculationDate:
- *                           type: string
- *                           format: date-time
- *                         baseChargePerUnit:
- *                           type: number
- *                         units:
- *                           type: integer
- *                         originalBaseAmount:
- *                           type: number
- *                         originalBaseChargePerUnit:
- *                           type: number
+ *                       description: The impact assessor's full output for the EDP
  *     responses:
  *       200:
  *         description: Quote updated
@@ -127,59 +142,31 @@ export const patchController = {
     if (!quote) {
       return Boom.notFound()
     }
-    const {
-      id,
-      reference,
-      email: { address },
-      housingUnits,
-      planningType,
-      disableAnalyticsAudit
-    } = quote
-    const { edps } = request.payload
+    const { id, reference, disableAnalyticsAudit } = quote
+    const { edps, impactRequestedAt } = request.payload
 
-    const anyUpdated = await withQuoteLock({
+    const applied = await withQuoteLock({
       db: request.pg,
       quoteId: id,
       work: (client) =>
-        saveOrUpdateEdpResults({ db: client, quoteId: id, edps })
+        dbApplyImpactAssessment({
+          db: client,
+          quoteId: id,
+          edps,
+          impactRequestedAt
+        })
     })
 
-    if (anyUpdated) {
-      const frontEndBaseUrl = config.get('frontEndBaseUrl')
-      const requestToUseLink = buildRequestToUseLink({ reference })
-
-      const emailResult = await sendQuoteEmail({
-        nrfQuoteReference: reference,
-        nrfServiceUrl: frontEndBaseUrl,
-        recipientEmailAddress: address,
-        edps,
-        housingUnits,
-        planningType,
-        requestToUseLink
-      })
-
-      await recordEmailNotification({
-        db: request.pg,
-        quoteId: id,
-        emailResult,
-        emailType: EMAIL_TYPE_QUOTE_RESULTS
-      })
+    if (!applied) {
+      logger.info(
+        { event: { action: 'impact-assessment-ignored' } },
+        `Ignored the impact assessment for ${reference} requested at ${impactRequestedAt?.toISOString()}: a later request has overtaken it`
+      )
+      return h.response().code(statusCodes.ok)
     }
 
-    const updatedQuote = await dbGetQuote({
-      db: request.pg,
-      reference
-    })
-
     if (!disableAnalyticsAudit) {
-      audit({
-        event: {
-          category: auditEvents.quote.category,
-          action: auditEvents.quote.updateQuote,
-          actor: { type: 'impact-assessor' }
-        },
-        context: { quote: updatedQuote }
-      })
+      auditImpactAssessment({ reference, edps })
     }
 
     return h.response().code(statusCodes.ok)

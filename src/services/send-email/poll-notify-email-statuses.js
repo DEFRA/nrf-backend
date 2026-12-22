@@ -24,7 +24,7 @@ const ADVISORY_LOCK_KEY = "hashtext('nrf-notify-status-poll')"
  * so the client cannot be released during the HTTP calls without also releasing
  * the lock and losing cross-instance mutual exclusion — it is held until `finally`.
  *
- * @param {{ connect: Function, query?: Function }} pool - the `pg` pool (server.pg)
+ * @param {import('../../common/helpers/postgres.js').Pool} pool - the `pg` pool (server.pg)
  */
 export const pollNotifyEmailStatuses = async ({ pool }) => {
   const { batchSize, maxAgeDays } = config.get('notify.retrySendingEmails')

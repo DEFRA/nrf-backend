@@ -6,3 +6,8 @@
  * also writes it for an email it cannot send at all.
  */
 export const PERMANENT_FAILURE_NOTIFY_STATUS = 'permanent-failure'
+
+/**
+ * The id a mocked Notify client gives an email it accepts.
+ */
+export const NOTIFY_NOTIFICATION_ID = 'notify-id'

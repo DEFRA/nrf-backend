@@ -1,6 +1,7 @@
 import { QUOTE_LPA_NAMES } from '../../../test-utils/fixtures/lpas.js'
 import { validQuotePayload } from '../../../test-utils/fixtures/quotePayloads.js'
 import { dbCreateQuote } from './create-quote.js'
+import { boundaryFilename } from '../../../test-utils/fixtures/boundaryGeojson.js'
 
 beforeEach(() => {
   vi.useFakeTimers()
@@ -48,7 +49,7 @@ describe('dbCreateQuote', () => {
         email: 'developer@housebuilder.com',
         boundaryEntryType: 'upload',
         boundaryGeojson: mockBoundaryGeojson,
-        boundaryFilename: 'site-boundary.shp',
+        boundaryFilename,
         housingUnits: 10,
         lpaNames: QUOTE_LPA_NAMES
       }
@@ -66,7 +67,7 @@ describe('dbCreateQuote', () => {
         'upload',
         JSON.stringify(mockBoundaryGeojson.boundaryGeometryOriginal),
         27700,
-        'site-boundary.shp',
+        boundaryFilename,
         10,
         false,
         '2026-03-23T00:00:00.000Z',

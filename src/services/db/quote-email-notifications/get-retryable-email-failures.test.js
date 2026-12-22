@@ -17,6 +17,7 @@ import {
 import { publishEvent } from '../../sns/publish-event.js'
 import { setupImpactAssessorMswServer } from '../../../test-utils/impact-assessor-handlers.js'
 
+vi.mock('../../send-email/notify-client.js')
 vi.mock('../../sns/publish-event.js')
 
 setupImpactAssessorMswServer()
@@ -29,6 +30,12 @@ describe('dbGetRetryableEmailFailures', () => {
     const response = await createQuote(getServer())
     const { reference } = JSON.parse(response.payload)
     const quoteId = await getQuoteId({ server: getServer(), reference })
+    // Each test seeds its own emails, so the quote results email sent on
+    // creating the quote is removed
+    await getServer().pg.query(
+      'DELETE FROM quote_email_notifications WHERE quote_id = $1',
+      [quoteId]
+    )
     createdQuoteIds.push(quoteId)
     return quoteId
   }

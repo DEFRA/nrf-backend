@@ -40,4 +40,142 @@
     </rollback>
   </changeSet>
 
+  <!-- The levy and the impact assessment are stored separately. The impact is the
+       quote's current assessment, one row per EDP, replaced by each new assessment.
+       Each EDP's latest impact is copied from the levy history before the history
+       loses its impact columns; full_output is NULL for those copied rows, as the
+       impact assessor never sent it for them.
+       Liquibase identifies a changeSet by id and author, so this does not clash
+       with engin.gem's 48 above; renumbering would fail the checksums of
+       databases this changeSet has already run on.
+       A levy row with no impact holds '{}', which changeSet 49's rollback
+       writes for a quote still awaiting its assessment; it is not copied, so
+       a re-apply after a rollback does not fail ck_quote_edp_impacts_impact.
+       Skipping those rows changed this changeSet's checksum after it had run
+       on some databases, hence validCheckSum. -->
+  <changeSet id="48" author="jon.wyatt">
+    <validCheckSum>ANY</validCheckSum>
+    <sql>
+      <![CDATA[
+      CREATE TABLE quote_edp_impacts (
+        quote_id INT NOT NULL,
+        edp_id INT NOT NULL,
+        edp_name VARCHAR(255) NOT NULL,
+        impact JSONB NOT NULL,
+        catchments JSONB,
+        full_output JSONB,
+        assessed_at TIMESTAMP WITH TIME ZONE NOT NULL DEFAULT NOW(),
+        CONSTRAINT pk_quote_edp_impacts PRIMARY KEY (quote_id, edp_id),
+        CONSTRAINT fk_quote_edp_impacts_quote_id FOREIGN KEY (quote_id) REFERENCES quotes(id) ON DELETE CASCADE,
+        CONSTRAINT ck_quote_edp_impacts_impact CHECK (
+          jsonb_typeof(impact) = 'object'
+          AND jsonb_path_exists(impact, 'lax $.nitrogenTotal.amount ? (@.type() == "number")')
+          AND jsonb_path_exists(impact, 'lax $.phosphorusTotal.amount ? (@.type() == "number")')
+        ),
+        CONSTRAINT ck_quote_edp_impacts_catchments CHECK (
+          catchments IS NULL
+          OR (
+            jsonb_typeof(catchments) = 'array'
+            AND NOT jsonb_path_exists(catchments, 'strict $[*] ? (@.type() <> "object")')
+            AND NOT jsonb_path_exists(catchments, 'lax $[*] ? (
+                 !exists(@.label) || @.label.type() <> "string"
+              || !exists(@.catchmentId)
+                 || (@.catchmentId.type() <> "string" && @.catchmentId.type() <> "null")
+              || !exists(@.catchmentOverlapPercentage)
+                 || @.catchmentOverlapPercentage.type() <> "number"
+                 || @.catchmentOverlapPercentage < 0
+                 || @.catchmentOverlapPercentage > 100)')
+          )
+        ),
+        CONSTRAINT ck_quote_edp_impacts_full_output CHECK (
+          full_output IS NULL OR jsonb_typeof(full_output) = 'object'
+        )
+      );
+
+      INSERT INTO quote_edp_impacts (quote_id, edp_id, edp_name, impact, catchments, assessed_at)
+      SELECT DISTINCT ON (quote_id, edp_id) quote_id, edp_id, edp_name, impact, catchments, created_at
+        FROM quote_edp_results
+       WHERE impact <> '{}'::jsonb
+       ORDER BY quote_id, edp_id, created_at DESC, id DESC;
+      ]]>
+    </sql>
+
+    <rollback>
+      <sql>DROP TABLE quote_edp_impacts;</sql>
+    </rollback>
+  </changeSet>
+
+  <!-- quote_edp_results becomes quote_levy_history: levy calculations only. The EDP
+       start date is owned by the impact assessor, so it is no longer stored. -->
+  <changeSet id="49" author="jon.wyatt">
+    <sql>
+      <![CDATA[
+      ALTER TABLE quote_edp_results RENAME TO quote_levy_history;
+      ALTER TABLE quote_levy_history DROP COLUMN impact;
+      ALTER TABLE quote_levy_history DROP COLUMN catchments;
+      ALTER TABLE quote_levy_history DROP COLUMN edp_start_date;
+      ALTER TABLE quote_levy_history RENAME CONSTRAINT quote_edp_results_pkey TO pk_quote_levy_history;
+      ALTER TABLE quote_levy_history RENAME CONSTRAINT fk_quote_edp_results_quote_id TO fk_quote_levy_history_quote_id;
+      ALTER TABLE quote_levy_history RENAME CONSTRAINT ck_quote_edp_results_journey TO ck_quote_levy_history_journey;
+      ALTER INDEX ix_quote_edp_results_latest RENAME TO ix_quote_levy_history_latest;
+      ]]>
+    </sql>
+
+    <rollback>
+      <!-- The impact is restored from quote_edp_impacts (the current assessment
+           only, on every row of that EDP). The EDP start date cannot be restored,
+           so edp_start_date comes back nullable and empty. -->
+      <sql>
+        <![CDATA[
+        ALTER INDEX ix_quote_levy_history_latest RENAME TO ix_quote_edp_results_latest;
+        ALTER TABLE quote_levy_history RENAME CONSTRAINT ck_quote_levy_history_journey TO ck_quote_edp_results_journey;
+        ALTER TABLE quote_levy_history RENAME CONSTRAINT fk_quote_levy_history_quote_id TO fk_quote_edp_results_quote_id;
+        ALTER TABLE quote_levy_history RENAME CONSTRAINT pk_quote_levy_history TO quote_edp_results_pkey;
+        ALTER TABLE quote_levy_history ADD COLUMN edp_start_date DATE;
+        ALTER TABLE quote_levy_history ADD COLUMN impact JSONB;
+        ALTER TABLE quote_levy_history ADD COLUMN catchments JSONB;
+        UPDATE quote_levy_history h
+           SET impact = i.impact, catchments = i.catchments
+          FROM quote_edp_impacts i
+         WHERE i.quote_id = h.quote_id AND i.edp_id = h.edp_id;
+        UPDATE quote_levy_history SET impact = '{}'::jsonb WHERE impact IS NULL;
+        ALTER TABLE quote_levy_history ALTER COLUMN impact SET NOT NULL;
+        ALTER TABLE quote_levy_history
+          ADD CONSTRAINT ck_quote_edp_results_catchments CHECK (
+            catchments IS NULL
+            OR (
+              jsonb_typeof(catchments) = 'array'
+              AND NOT jsonb_path_exists(catchments, 'strict $[*] ? (@.type() <> "object")')
+              AND NOT jsonb_path_exists(catchments, 'lax $[*] ? (
+                   !exists(@.label) || @.label.type() <> "string"
+                || !exists(@.catchmentId)
+                   || (@.catchmentId.type() <> "string" && @.catchmentId.type() <> "null")
+                || !exists(@.catchmentOverlapPercentage)
+                   || @.catchmentOverlapPercentage.type() <> "number"
+                   || @.catchmentOverlapPercentage < 0
+                   || @.catchmentOverlapPercentage > 100)')
+            )
+          );
+        ALTER TABLE quote_levy_history RENAME TO quote_edp_results;
+        ]]>
+      </sql>
+    </rollback>
+  </changeSet>
+
+  <!-- When the latest impact assessment was requested, and which request the
+       current assessment answers. A quote's assessment is pending while the two
+       differ; a callback older than impact_requested_at is ignored. Both stay
+       NULL for a quote whose assessment predates them. -->
+  <changeSet id="50" author="jon.wyatt">
+    <addColumn tableName="quotes">
+      <column name="impact_requested_at" type="TIMESTAMP WITH TIME ZONE"/>
+      <column name="impact_assessed_request_at" type="TIMESTAMP WITH TIME ZONE"/>
+    </addColumn>
+
+    <rollback>
+      <dropColumn tableName="quotes" columnName="impact_assessed_request_at"/>
+      <dropColumn tableName="quotes" columnName="impact_requested_at"/>
+    </rollback>
+  </changeSet>
+
 </databaseChangeLog>

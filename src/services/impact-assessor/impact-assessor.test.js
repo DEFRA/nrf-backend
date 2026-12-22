@@ -19,6 +19,8 @@ import {
 import { createLogger } from '../../common/helpers/logging/logger.js'
 import { testEdpCapacity } from '../../test-utils/fixtures/capacity.js'
 import { mockEdpLookup } from '../../test-utils/capacity-test-helpers.js'
+import { mockLevyEndpoint } from '../../test-utils/levy-endpoint.js'
+import { quoteLevy } from '../../test-utils/fixtures/quotePayloads.js'
 
 const mswServer = setupMswServer()
 
@@ -28,7 +30,8 @@ const {
   checkBoundaryGeometry,
   compareBoundaries,
   getBoundaryLpaNames,
-  getEdpCapacity
+  getEdpCapacity,
+  recalculateLevy
 } = await import('./impact-assessor.js')
 
 const CHECK_BOUNDARY_URL = 'http://localhost:8085/check-boundary'
@@ -817,10 +820,109 @@ describe('getEdpCapacity', () => {
     })
   })
 
+  it('should throw a bad gateway when the response is not JSON', async () => {
+    mswServer.use(
+      http.get(edpUrl, () => new HttpResponse('Bad gateway', { status: 200 }))
+    )
+
+    await expect(getEdpCapacity({ edpId })).rejects.toMatchObject({
+      output: { statusCode: statusCodes.badGateway }
+    })
+  })
+
   it('should throw a bad gateway when the impact assessor cannot be reached', async () => {
     mswServer.use(http.get(edpUrl, () => HttpResponse.error()))
 
     await expect(getEdpCapacity({ edpId })).rejects.toMatchObject({
+      output: { statusCode: statusCodes.badGateway }
+    })
+  })
+})
+
+describe('recalculateLevy', () => {
+  const levyRequest = {
+    edpId: quoteLevy.edpId,
+    units: 10,
+    requestDate: new Date('2026-09-14T10:30:00.000Z')
+  }
+
+  it('should price the levy for the EDP, units and date', async () => {
+    const requests = mockLevyEndpoint({ mswServer })
+
+    const levy = await recalculateLevy(levyRequest)
+
+    expect(requests).toEqual([
+      {
+        edpId: quoteLevy.edpId,
+        units: 10,
+        requestDate: '2026-09-14T10:30:00.000Z'
+      }
+    ])
+    expect(levy).toEqual({
+      ...quoteLevy,
+      calculationDate: new Date(quoteLevy.calculationDate)
+    })
+  })
+
+  it.each([
+    ['cannot price the levy', 422],
+    ['has no base price for the EDP', statusCodes.notFound]
+  ])(
+    'should throw a bad gateway when the impact assessor %s',
+    async (_, status) => {
+      mockLevyEndpoint({ mswServer, status })
+
+      await expect(recalculateLevy(levyRequest)).rejects.toMatchObject({
+        output: { statusCode: statusCodes.badGateway }
+      })
+    }
+  )
+
+  it('should throw a bad gateway when the levy has no EDP', async () => {
+    mockLevyEndpoint({ mswServer, levy: { ...quoteLevy, edpId: undefined } })
+
+    await expect(recalculateLevy(levyRequest)).rejects.toMatchObject({
+      output: { statusCode: statusCodes.badGateway }
+    })
+  })
+
+  it('should throw a bad gateway when the impact assessor cannot be reached', async () => {
+    mswServer.use(
+      http.post('http://localhost:8085/levy/recalculate', () =>
+        HttpResponse.error()
+      )
+    )
+
+    await expect(recalculateLevy(levyRequest)).rejects.toMatchObject({
+      output: { statusCode: statusCodes.badGateway }
+    })
+  })
+
+  it('should throw a bad gateway when the response is not JSON', async () => {
+    mswServer.use(
+      http.post(
+        'http://localhost:8085/levy/recalculate',
+        () => new HttpResponse('Bad gateway', { status: 200 })
+      )
+    )
+
+    await expect(recalculateLevy(levyRequest)).rejects.toMatchObject({
+      output: { statusCode: statusCodes.badGateway }
+    })
+  })
+
+  it('should throw a bad gateway when the impact assessor does not answer in time', async () => {
+    vi.spyOn(config, 'get').mockImplementation((key) =>
+      key === 'impactAssessor.levyTimeoutMs' ? 50 : null
+    )
+    delete process.env.ENVIRONMENT
+    mswServer.use(
+      http.post('http://localhost:8085/levy/recalculate', async () => {
+        await delay('infinite')
+      })
+    )
+
+    await expect(recalculateLevy(levyRequest)).rejects.toMatchObject({
       output: { statusCode: statusCodes.badGateway }
     })
   })

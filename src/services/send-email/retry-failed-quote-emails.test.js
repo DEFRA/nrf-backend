@@ -14,7 +14,10 @@ import {
   RETRYABLE_EMAIL_TYPES
 } from '../../common/constants/email-type.js'
 import { config } from '../../config.js'
-import { PERMANENT_FAILURE_NOTIFY_STATUS } from '../../test-utils/fixtures/notify-statuses.js'
+import {
+  NOTIFY_NOTIFICATION_ID,
+  PERMANENT_FAILURE_NOTIFY_STATUS
+} from '../../test-utils/fixtures/notify-statuses.js'
 import { commitmentUser } from '../../test-utils/fixtures/quotePayloads.js'
 import {
   mockNotifyClient,
@@ -85,7 +88,7 @@ describe('retryFailedQuoteEmails', () => {
     dbGetQuoteById.mockImplementation(async ({ id }) => makeQuote(id))
     dbUpdateEmailNotificationForRetry.mockResolvedValue(undefined)
     sendQuoteEmail.mockResolvedValue({
-      notificationId: 'notify-id',
+      notificationId: NOTIFY_NOTIFICATION_ID,
       sentDateTime: '2026-08-18T00:00:00.000Z'
     })
     sendRetrieveQuoteEmailWithFreshToken.mockResolvedValue({
@@ -393,7 +396,7 @@ describe('retryFailedQuoteEmails', () => {
     expect(dbUpdateEmailNotificationForRetry).toHaveBeenCalledWith({
       db: client,
       id: 100,
-      notificationId: 'notify-id'
+      notificationId: NOTIFY_NOTIFICATION_ID
     })
     expect(dbUpdateEmailNotificationForRetry).toHaveBeenCalledWith({
       db: client,
