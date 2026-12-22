@@ -35,7 +35,7 @@ import {
   getUserRowsByDefraId,
   getUserRowsByEmail,
   sendCommitmentCertificateRequest,
-  sendPatchRequest,
+  sendImpactAssessment,
   uniqueCommitmentOrganisation,
   uniqueCommitmentUser,
   uniqueEmail
@@ -70,11 +70,7 @@ describe('Commitment certificate endpoint', () => {
 
   const createQuoteWithResults = async () => {
     const reference = await createReference()
-    await sendPatchRequest({
-      server: getServer(),
-      reference,
-      payload: validEdpsPayload
-    })
+    await sendImpactAssessment({ server: getServer(), reference })
     return reference
   }
 
@@ -672,11 +668,7 @@ describe('Commitment certificate endpoint', () => {
     const createQuoteWithResultsFor = async (email) => {
       const postResponse = await createQuote(getServer(), { email })
       const { reference } = JSON.parse(postResponse.payload)
-      await sendPatchRequest({
-        server: getServer(),
-        reference,
-        payload: validEdpsPayload
-      })
+      await sendImpactAssessment({ server: getServer(), reference })
       return reference
     }
 
@@ -1210,17 +1202,8 @@ describe('Commitment certificate endpoint', () => {
     it('should return the new impact assessment once the re-assessment arrives', async () => {
       const reference = await createQuoteWithResults()
       await complete({ reference, reassessImpact: {} })
-      const { impact_requested_at: impactRequestedAt } =
-        await getQuoteRow(reference)
 
-      await sendPatchRequest({
-        server: getServer(),
-        reference,
-        payload: {
-          ...validEdpsPayload,
-          impactRequestedAt: impactRequestedAt.toISOString()
-        }
-      })
+      await sendImpactAssessment({ server: getServer(), reference })
 
       const { edps } = await getQuote({ server: getServer(), reference })
       expect(edps[0].impact).toEqual(validEdpsPayload.edps[0].impact)

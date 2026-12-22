@@ -2,10 +2,7 @@ import { audit } from '@defra/cdp-auditing'
 import { statusCodes } from '../../common/constants/status-codes.js'
 import { mockNotifyClient } from '../../test-utils/mock-notify-client.js'
 import { setupTestServer } from '../../test-utils/setup-test-server.js'
-import {
-  unknownReference,
-  validEdpsPayload
-} from '../../test-utils/fixtures/quotePayloads.js'
+import { unknownReference } from '../../test-utils/fixtures/quotePayloads.js'
 import {
   buildCommitmentCertificatePayload,
   createQuote,
@@ -15,7 +12,7 @@ import {
   issueAccessToken,
   sendCommitmentCertificateRequest,
   sendDeleteRequest,
-  sendPatchRequest,
+  sendImpactAssessment,
   uniqueCommitmentUser
 } from '../../test-utils/quote-request-helpers.js'
 import { routePath } from '../../routes/quote.js'
@@ -40,7 +37,7 @@ describe('Delete quote endpoint', () => {
     const { reference } = JSON.parse(postResponse.payload)
     const quoteId = await getQuoteId({ server, reference })
 
-    await sendPatchRequest({ server, reference, payload: validEdpsPayload })
+    await sendImpactAssessment({ server, reference })
     await issueAccessToken({ server, reference })
     await insertEmailNotification({
       server,
@@ -105,7 +102,7 @@ describe('Delete quote endpoint', () => {
     const server = getServer()
     const postResponse = await createQuote(server)
     const { reference } = JSON.parse(postResponse.payload)
-    await sendPatchRequest({ server, reference, payload: validEdpsPayload })
+    await sendImpactAssessment({ server, reference })
     await sendCommitmentCertificateRequest({
       server,
       reference,

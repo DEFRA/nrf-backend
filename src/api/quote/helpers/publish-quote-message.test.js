@@ -1,7 +1,6 @@
 import { describe, it, expect, vi } from 'vitest'
 import { publishQuoteMessage } from './publish-quote-message.js'
 import { publishEvent } from '../../../services/sns/publish-event.js'
-
 import { IMPACT_REQUESTED_AT } from '../../../test-utils/fixtures/impact-requests.js'
 
 vi.mock('../../../services/sns/publish-event.js')

@@ -69,17 +69,17 @@ describe('dbApplyImpactAssessment', () => {
     expect(params).toEqual([testQuoteId, requestedAt])
   })
 
-  it('should apply a callback with no echoed time as answering the latest request', async () => {
+  it('should apply the callback for a quote with no request time recorded, as one created before the time was kept', async () => {
     const db = dbReturningStale(null)
 
     const applied = await dbApplyImpactAssessment({
       db,
       quoteId: testQuoteId,
-      edps: validEdpsPayload.edps
+      edps: validEdpsPayload.edps,
+      impactRequestedAt: requestedAt
     })
 
     expect(applied).toBe(true)
-    expect(db.query.mock.calls[0][1]).toEqual([testQuoteId, null])
-    expect(db.query.mock.calls.at(-1)[1]).toEqual([testQuoteId, null])
+    expect(db.query.mock.calls.at(-1)[1]).toEqual([testQuoteId, requestedAt])
   })
 })

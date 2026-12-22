@@ -12,7 +12,6 @@ import { dbGetQuote } from '../db/quotes/get-quote.js'
 import { dbGetQuoteById } from '../db/quotes/get-quote-by-id.js'
 import { setupTestServer } from '../../test-utils/setup-test-server.js'
 import { PERMANENT_FAILURE_NOTIFY_STATUS } from '../../test-utils/fixtures/notify-statuses.js'
-import { validEdpsPayload } from '../../test-utils/fixtures/quotePayloads.js'
 import { mockNotifyClient } from '../../test-utils/mock-notify-client.js'
 import {
   buildCommitmentCertificatePayload,
@@ -24,7 +23,7 @@ import {
   redeemToken,
   sendCommitmentCertificateRequest,
   sendEmailQuoteLinkRequest,
-  sendPatchRequest,
+  sendImpactAssessment,
   tokenFromLastEmail,
   uniqueCommitmentUser
 } from '../../test-utils/quote-request-helpers.js'
@@ -198,7 +197,7 @@ describe('commitment certificate email rows with a real database', () => {
    * @returns {Promise<void>}
    */
   const prepareCommittedQuote = async (server, reference) => {
-    await sendPatchRequest({ server, reference, payload: validEdpsPayload })
+    await sendImpactAssessment({ server, reference })
     const response = await sendCommitmentCertificateRequest({
       server,
       reference,
