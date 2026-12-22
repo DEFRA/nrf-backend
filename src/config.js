@@ -28,6 +28,7 @@ const localStack = 'http://localhost:4566'
 const bytesPerMb = 1024 * 1024
 const zipSafetyDefaultMaxMb = 20
 const zipSafetyDefaultMaxBytes = zipSafetyDefaultMaxMb * bytesPerMb
+const notifySendRetryIntervalMsDefault = 5000
 
 // The team's shared test mailbox, already on the Notify guest list, so outside
 // production the operations team inbox never receives an email
@@ -210,7 +211,7 @@ const config = convict({
       retryIntervalMs: {
         doc: 'Delay between Notify API call retries in milliseconds',
         format: Number,
-        default: isTest ? 0 : 5000,
+        default: isTest ? 0 : notifySendRetryIntervalMsDefault,
         env: 'NOTIFY_SEND_RETRY_INTERVAL_MS'
       }
     },
