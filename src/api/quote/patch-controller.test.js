@@ -137,6 +137,31 @@ describe('Patch quote endpoint', () => {
     expect(times.impact_assessed_request_at).toEqual(times.impact_requested_at)
   })
 
+  it('should save the impact for a quote with no request time, as one created before the time was kept', async () => {
+    const reference = await createQuoteReference()
+    await getServer().pg.query(
+      'UPDATE quotes SET impact_requested_at = NULL WHERE reference = $1',
+      [reference]
+    )
+
+    const response = await patch({ reference, payload: validImpactCallback })
+
+    expect(response.statusCode).toBe(200)
+    expect(await getImpactRows({ server: getServer(), reference })).toEqual([
+      expect.objectContaining({ edp_id: validEdp.edpId })
+    ])
+    expect(
+      await getImpactRequestTimes({ server: getServer(), reference })
+    ).toEqual(
+      expect.objectContaining({
+        impact_requested_at: null,
+        impact_assessed_request_at: new Date(
+          validImpactCallback.impactRequestedAt
+        )
+      })
+    )
+  })
+
   it('should return 400 and change nothing for a callback with no echoed time', async () => {
     const reference = await createQuoteReference()
 
@@ -251,10 +276,31 @@ describe('Patch quote endpoint', () => {
 
   it('should return 400 when edps is missing', async () => {
     const reference = await createQuoteReference()
+    const { impact_requested_at: impactRequestedAt } =
+      await getImpactRequestTimes({ server: getServer(), reference })
 
-    const response = await patch({ reference, payload: {} })
+    const response = await patch({ reference, payload: { impactRequestedAt } })
 
     expect(response.statusCode).toBe(400)
+    expect(response.result.message).toBe('"edps" is required')
+  })
+
+  it('should return 400 and keep the saved impact when edps is empty', async () => {
+    const reference = await createQuoteReference()
+    await sendImpactAssessment({ server: getServer(), reference })
+    const { impact_requested_at: impactRequestedAt } =
+      await getImpactRequestTimes({ server: getServer(), reference })
+
+    const response = await patch({
+      reference,
+      payload: { edps: [], impactRequestedAt }
+    })
+
+    expect(response.statusCode).toBe(400)
+    expect(response.result.message).toBe('"edps" must contain at least 1 items')
+    expect(
+      await getImpactRows({ server: getServer(), reference })
+    ).toHaveLength(1)
   })
 
   it('should return 400 when the reference format is invalid', async () => {

@@ -74,13 +74,16 @@ describe('patchSchema', () => {
 
   describe('edps', () => {
     it('is required', () => {
-      const { error } = validate({})
-      expect(error).toBeDefined()
+      const { error } = validate({ impactRequestedAt: IMPACT_REQUESTED_AT })
+      expect(error?.details.map(({ path }) => path)).toEqual([['edps']])
     })
 
     it('rejects an empty list', () => {
-      const { error } = validate({ edps: [] })
-      expect(error).toBeDefined()
+      const { error } = validate({
+        edps: [],
+        impactRequestedAt: IMPACT_REQUESTED_AT
+      })
+      expect(error?.details.map(({ path }) => path)).toEqual([['edps']])
     })
 
     it('accepts multiple EDPs', () => {
