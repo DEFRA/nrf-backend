@@ -1,13 +1,20 @@
 import { http, HttpResponse } from 'msw'
 import { mockNotifyClient } from '../../test-utils/mock-notify-client.js'
 import {
+  coveredUnits,
+  originalUnits
+} from '../../test-utils/fixtures/capacity.js'
+import {
+  testReference,
   unknownReference,
-  validEdpsPayload
+  validEdpsPayload,
+  validQuotePayload
 } from '../../test-utils/fixtures/quotePayloads.js'
 import { setupImpactAssessorMswServer } from '../../test-utils/impact-assessor-handlers.js'
 import { setupTestServer } from '../../test-utils/setup-test-server.js'
 import { boundaryGeometryWgs84 } from '../../test-utils/fixtures/boundaryGeojson.js'
 import {
+  createCommittedQuote,
   createQuote,
   sendPatchRequest,
   sendCommitmentCertificateRequest
@@ -19,6 +26,7 @@ vi.mock('../../services/sns/publish-event.js')
 
 const COMPARE_URL = 'http://localhost:8085/compare-boundaries'
 const currentBoundaryGeoJson = boundaryGeometryWgs84
+const originalHousingUnits = validQuotePayload.housingUnits
 
 describe('Compare boundaries endpoint', () => {
   const getServer = setupTestServer()
@@ -70,11 +78,91 @@ describe('Compare boundaries endpoint', () => {
     })
 
     expect(response.statusCode).toBe(200)
-    expect(JSON.parse(response.payload)).toEqual({ boundariesMatch: true })
+    expect(JSON.parse(response.payload)).toEqual({
+      boundariesMatch: true,
+      originalHousingUnits
+    })
     expect(compareRequests).toHaveLength(1)
     expect(compareRequests[0]).toEqual({
       boundaryOriginal: expect.objectContaining({ type: expect.any(String) }),
       boundaryNew: currentBoundaryGeoJson
+    })
+  })
+
+  it('should leave out whether the original certificate covers the quote when the current housing units are not sent', async () => {
+    const originalReference = await createQuoteReference()
+
+    const response = await compare({
+      originalReference,
+      currentBoundaryGeoJson
+    })
+
+    expect(JSON.parse(response.payload)).toEqual({
+      boundariesMatch: true,
+      originalHousingUnits
+    })
+  })
+
+  it.each([
+    {
+      scenario: 'the original certificate is for more units',
+      certificateUnits: originalUnits,
+      currentUnits: coveredUnits,
+      covers: true
+    },
+    {
+      scenario: 'the original certificate is for the same number of units',
+      certificateUnits: coveredUnits,
+      currentUnits: coveredUnits,
+      covers: true
+    },
+    {
+      scenario: 'the original certificate is for fewer units',
+      certificateUnits: coveredUnits,
+      currentUnits: originalUnits,
+      covers: false
+    }
+  ])(
+    'should say whether the original certificate covers the quote when $scenario',
+    async ({ certificateUnits, currentUnits, covers }) => {
+      const originalReference = await createCommittedQuote({
+        server: getServer(),
+        units: certificateUnits
+      })
+
+      const response = await compare({
+        originalReference,
+        currentBoundaryGeoJson,
+        currentHousingUnits: currentUnits
+      })
+
+      expect(response.statusCode).toBe(200)
+      expect(JSON.parse(response.payload)).toEqual({
+        boundariesMatch: true,
+        originalHousingUnits: certificateUnits,
+        originalCoversUnits: covers
+      })
+    }
+  )
+
+  it('should report 0 housing units when the original quote has none', async () => {
+    const originalReference = await createQuoteReference()
+    await getServer().pg.query(
+      'UPDATE quotes SET residential_building_count = NULL WHERE reference = $1',
+      [originalReference]
+    )
+
+    const response = await compare({
+      originalReference,
+      currentBoundaryGeoJson,
+      currentHousingUnits: coveredUnits
+    })
+
+    expect(response.statusCode).toBe(200)
+    expect(JSON.parse(response.payload)).toEqual({
+      boundariesMatch: true,
+      originalHousingUnits: 0,
+      originalCoversUnits: false
     })
   })
 
@@ -87,7 +175,10 @@ describe('Compare boundaries endpoint', () => {
       currentBoundaryGeoJson
     })
 
-    expect(JSON.parse(response.payload)).toEqual({ boundariesMatch: false })
+    expect(JSON.parse(response.payload)).toEqual({
+      boundariesMatch: false,
+      originalHousingUnits
+    })
   })
 
   it('should return 404 when the original quote is unknown', async () => {
@@ -125,7 +216,10 @@ describe('Compare boundaries endpoint', () => {
     })
 
     expect(response.statusCode).toBe(200)
-    expect(JSON.parse(response.payload)).toEqual({ boundariesMatch: false })
+    expect(JSON.parse(response.payload)).toEqual({
+      boundariesMatch: false,
+      originalHousingUnits
+    })
     expect(compareRequests).toEqual([])
   })
 
@@ -173,6 +267,14 @@ describe('Compare boundaries endpoint', () => {
     {
       scenario: 'the reference is in the wrong format',
       payload: { originalReference: 'bad', currentBoundaryGeoJson }
+    },
+    {
+      scenario: 'the housing units are not a number',
+      payload: {
+        originalReference: testReference,
+        currentBoundaryGeoJson,
+        currentHousingUnits: 'ten'
+      }
     }
   ])('should return 400 when $scenario', async ({ payload }) => {
     const response = await compare(payload)

@@ -1,6 +1,7 @@
 import { assessCapacity } from './assess-capacity.js'
 import {
   capacityOutcome,
+  coveredUnits,
   originalUnits,
   testEdpCapacity as edpCapacity
 } from '../../test-utils/fixtures/capacity.js'
@@ -69,7 +70,7 @@ describe('assessCapacity', () => {
   it('should report the original covers the units even when no capacity remains', () => {
     expect(
       assessCapacity({
-        housingUnits: 800,
+        housingUnits: coveredUnits,
         originalUnits,
         capacityHeld: edpCapacity,
         edpCapacity
