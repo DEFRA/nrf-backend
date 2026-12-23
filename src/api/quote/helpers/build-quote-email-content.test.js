@@ -1,6 +1,8 @@
 import {
   edpWithLevy,
   expectedQuoteEmail,
+  housingUnitsInThousands,
+  housingUnitsInThousandsText,
   QUOTE_EMAIL_SUBJECT_WORDING,
   SECOND_NRL_REFERENCE,
   UNDER_MINIMUM_LEVY_EMAIL_LINES,
@@ -48,13 +50,16 @@ describe('buildQuoteEmailContent', () => {
     expect(content).toContain(bullet)
   })
 
-  it('states the number of housing units the development is planned to have', () => {
+  it.each([
+    [25, '25'],
+    [housingUnitsInThousands, housingUnitsInThousandsText]
+  ])('shows %j housing units as "%s"', (housingUnits, text) => {
     const { content } = buildQuoteEmailContent({
       ...validQuoteEmailInput,
-      housingUnits: 25
+      housingUnits
     })
 
-    expect(content).toContain('- housing with a total of 25 unit(s)')
+    expect(content).toContain(`- housing with a total of ${text} unit(s)`)
   })
 
   it.each([

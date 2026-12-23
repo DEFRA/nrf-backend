@@ -1,6 +1,8 @@
 import {
   COMMITMENT_CERTIFICATE_EMAIL_SUBJECT_WORDING,
   expectedCommitmentCertificateEmail,
+  housingUnitsInThousands,
+  housingUnitsInThousandsText,
   SECOND_NRL_REFERENCE,
   validCommitmentCertificateEmailInput
 } from '../../../test-utils/fixtures/emails.js'
@@ -36,20 +38,18 @@ describe('buildCommitmentCertificateEmailContent', () => {
 
   it.each([
     [1, '1 unit'],
-    [10, '10 units']
-  ])(
-    'states that the development is planned to have housing with a total of %s',
-    (housingUnits, residentialUnits) => {
-      const { content } = buildCommitmentCertificateEmailContent({
-        ...validCommitmentCertificateEmailInput,
-        housingUnits
-      })
+    [10, '10 units'],
+    [housingUnitsInThousands, `${housingUnitsInThousandsText} units`]
+  ])('shows %j housing units as "%s"', (housingUnits, residentialUnits) => {
+    const { content } = buildCommitmentCertificateEmailContent({
+      ...validCommitmentCertificateEmailInput,
+      housingUnits
+    })
 
-      expect(content).toContain(
-        `The relevant development is planned to have housing with a total of ${residentialUnits}.`
-      )
-    }
-  )
+    expect(content).toContain(
+      `The relevant development is planned to have housing with a total of ${residentialUnits}.`
+    )
+  })
 
   it.each([
     [1100, 1122, '£1,100', '£1,122'],
