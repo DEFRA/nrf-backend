@@ -39,7 +39,7 @@ jobs:
 
       - run: npm ci --ignore-scripts && npm run security-audit && npm test
       - name: SonarCloud Scan
-        uses: SonarSource/sonarqube-scan-action@v8 #  (or check latest version on https://github.com/marketplace/actions/official-sonarqube-scan)
+        uses: SonarSource/sonarqube-scan-action@v9 #  (or check latest version on https://github.com/marketplace/actions/official-sonarqube-scan)
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           SONAR_TOKEN: ${{ secrets.SONAR_TOKEN }}
