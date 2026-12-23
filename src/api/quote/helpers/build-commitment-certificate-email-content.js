@@ -1,4 +1,4 @@
-import { formatCurrency } from '@defra/nrf-library'
+import { formatCurrency, formatNumber } from '@defra/nrf-library'
 
 import { fillEmailTemplate } from './fill-email-template.js'
 import {
@@ -35,7 +35,7 @@ export const buildCommitmentCertificateEmailContent = ({
     startPageUrl,
     certificateUrl,
     edpNames: edpNames.join(', '),
-    residentialUnits: `${housingUnits} unit${housingUnits === 1 ? '' : 's'}`,
+    residentialUnits: `${formatNumber(housingUnits)} unit${housingUnits === 1 ? '' : 's'}`,
     levyAmount: formatCurrency(levyAmount, { hideZeroPence: true }),
     levyAmountInflationAdjusted: formatCurrency(levyAmountInflationAdjusted, {
       hideZeroPence: true

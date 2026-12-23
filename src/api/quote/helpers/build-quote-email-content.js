@@ -1,4 +1,4 @@
-import { formatCurrency } from '@defra/nrf-library'
+import { formatCurrency, formatNumber } from '@defra/nrf-library'
 
 import { sumEdpLevyAmount } from '../../../common/helpers/sum-edp-levy-amount.js'
 import { fillEmailTemplate } from './fill-email-template.js'
@@ -45,7 +45,7 @@ export const buildQuoteEmailContent = ({
   const values = {
     nrfQuoteReference,
     edpNames: edps.map(({ edpName }) => edpName).join(', '),
-    housingUnits,
+    housingUnits: formatNumber(housingUnits),
     planningType: getPlanningTypeDisplay(planningType),
     levyAmount: formatCurrency(
       sumEdpLevyAmount({ edps, amount: 'baseAmount' }),

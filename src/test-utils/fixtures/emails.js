@@ -33,6 +33,13 @@ export const NE_OPERATIONS_CERTIFICATE_EMAIL_SUBJECT_WORDING =
 export const SERVICE_URL = 'http://localhost:3000'
 
 /**
+ * Housing units of a thousand or more, and the figure as an email shows it,
+ * with a comma between the thousands.
+ */
+export const housingUnitsInThousands = 1200
+export const housingUnitsInThousandsText = '1,200'
+
+/**
  * @param {{ edpName: string, baseAmount: number | string, amountInflationAdjusted: number | string, amountExcludingVat?: number }} params
  */
 export const edpWithLevy = ({ edpName, ...levyGbp }) => ({
