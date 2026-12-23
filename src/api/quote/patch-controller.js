@@ -15,13 +15,15 @@ const logger = createLogger()
  * Audits the impact assessment applied to the quote. Only the reference and
  * the assessed EDPs are sent: a callback can arrive after the commitment
  * certificate, when the quote also holds the developer's personal details.
+ * It is flagged internal when the quote turns analytics and audit off.
  *
  * @param {object} params
  * @param {string} params.reference
+ * @param {boolean} params.internal
  * @param {import('../../services/db/quote_edp_impacts/queries.js').EdpImpactAssessment[]} params.edps
  * @returns {void}
  */
-const auditImpactAssessment = ({ reference, edps }) =>
+const auditImpactAssessment = ({ reference, internal, edps }) =>
   audit({
     event: {
       category: auditEvents.quote.category,
@@ -29,6 +31,7 @@ const auditImpactAssessment = ({ reference, edps }) =>
       actor: { type: 'impact-assessor' }
     },
     context: {
+      internal,
       quote: {
         reference,
         edps: edps.map(({ edpId, edpName, impact, catchments }) => ({
@@ -169,9 +172,11 @@ export const patchController = {
       return h.response().code(statusCodes.ok)
     }
 
-    if (!disableAnalyticsAudit) {
-      auditImpactAssessment({ reference, edps })
-    }
+    auditImpactAssessment({
+      reference,
+      internal: disableAnalyticsAudit,
+      edps
+    })
 
     return h.response().code(statusCodes.ok)
   }

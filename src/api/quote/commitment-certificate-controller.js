@@ -6,6 +6,7 @@ import {
 } from '../../services/db/quotes/create-commitment-certificate.js'
 import { dbGetQuote } from '../../services/db/quotes/get-quote.js'
 import { sendCertificateCreatedEmails } from './helpers/send-certificate-created-emails.js'
+import { auditCommitmentCertificate } from './helpers/audit-commitment-certificate.js'
 import { publishReassessment } from './helpers/publish-reassessment.js'
 import { commitmentCertificateSchema } from './validation/commitment-certificate-schema.js'
 import { statusCodes } from '../../common/constants/status-codes.js'
@@ -42,7 +43,14 @@ import { referenceParamSchema } from './validation/reference-param-schema.js'
  *       ID, that user is merged into theirs: its quotes move to the Defra ID
  *       user and it is deleted.
  *
- *       Once everything is saved, the request to use confirmation email is
+ *       Once everything is saved, a create-commitment-certificate audit event
+ *       is sent, with the user and organisation, the quote's request to use
+ *       answers, the accepted levy and the stored certificate time. It is
+ *       flagged internal when the quote was created with analytics and audit
+ *       turned off. A failure to send it is logged and does not fail the
+ *       request. No event is sent for a request that saves nothing.
+ *
+ *       Then the request to use confirmation email is
  *       sent to the email address of the Defra ID account that completed
  *       request to use, with a link to the quote's commitment certificate, and
  *       its notification is recorded. That is the only account that can open
@@ -251,20 +259,27 @@ export const commitmentCertificateController = {
       reassessImpact
     } = request.payload
 
-    const { outcome, impactRequestedAt } = await dbCreateCommitmentCertificate({
-      db: request.pg,
-      reference,
-      levy,
-      user,
-      organisation,
-      answers: { developerFullName, address, amendment, quote: quoteAnswers },
-      reassessImpact
-    })
+    const { outcome, certificate, impactRequestedAt } =
+      await dbCreateCommitmentCertificate({
+        db: request.pg,
+        reference,
+        levy,
+        user,
+        organisation,
+        answers: { developerFullName, address, amendment, quote: quoteAnswers },
+        reassessImpact
+      })
 
     if (outcome !== COMMITMENT_CERTIFICATE_CREATED) {
       const quote = await dbGetQuote({ db: request.pg, reference })
       return quote ? Boom.conflict() : Boom.notFound()
     }
+
+    auditCommitmentCertificate({
+      reference,
+      payload: request.payload,
+      certificate
+    })
 
     await sendCertificateCreatedEmails({ db: request.pg, reference, levy })
     if (impactRequestedAt) {

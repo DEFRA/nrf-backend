@@ -331,6 +331,18 @@ export const uniqueCommitmentUser = () => ({
   email: uniqueEmail()
 })
 
+/**
+ * A valid commitment certificate payload for a user no other test has used,
+ * with any fields overridden.
+ * @param {Record<string, unknown>} [overrides]
+ * @returns {Record<string, unknown>} the payload for PATCH /quotes/{reference}/commitment-certificate
+ */
+export const uniqueUserCommitmentCertificatePayload = (overrides = {}) =>
+  buildCommitmentCertificatePayload({
+    user: uniqueCommitmentUser(),
+    ...overrides
+  })
+
 export const uniqueCommitmentOrganisation = () => ({
   ...commitmentOrganisation,
   defraId: `org-${randomUUID()}`

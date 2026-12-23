@@ -19,6 +19,8 @@ import {
   sendCommitmentCertificateRequest
 } from '../../test-utils/quote-request-helpers.js'
 import { setupTestServer } from '../../test-utils/setup-test-server.js'
+import { auditedEvents } from '../../test-utils/audited-events.js'
+import { auditUnavailableError } from '../../test-utils/fixtures/service-errors.js'
 
 vi.mock('@defra/cdp-auditing')
 vi.mock('../../services/send-email/notify-client.js')
@@ -58,11 +60,6 @@ describe('LPAs on completing request to use', () => {
   const operationsEmailContent = () =>
     notifySendEmail.mock.calls[1][2].personalisation.content
 
-  const updateQuoteEvents = () =>
-    vi
-      .mocked(audit)
-      .mock.calls.filter(([{ event }]) => event.action === UPDATE_QUOTE)
-
   it('should save the LPAs found at submit, and email them without looking them up again', async () => {
     const reference = await createQuoteWithResults({
       handler: boundaryLpasHandler()
@@ -74,7 +71,7 @@ describe('LPAs on completing request to use', () => {
 
     expect(operationsEmailContent()).toContain(lpasEmailLine(QUOTE_LPA_NAMES))
     expect(requests).toEqual([])
-    expect(updateQuoteEvents()).toEqual([])
+    expect(auditedEvents(UPDATE_QUOTE)).toEqual([])
   })
 
   it('should look up LPAs missing since submit, save them, email them and audit them', async () => {
@@ -96,13 +93,14 @@ describe('LPAs on completing request to use', () => {
     expect(
       (await getQuote({ server: getServer(), reference })).lpaNames
     ).toEqual(RECOVERED_LPA_NAMES)
-    expect(updateQuoteEvents()).toEqual([
-      [
-        {
-          event: { category: 'quote', action: UPDATE_QUOTE },
-          context: { quote: { reference, lpaNames: RECOVERED_LPA_NAMES } }
+    expect(auditedEvents(UPDATE_QUOTE)).toEqual([
+      {
+        event: { category: 'quote', action: UPDATE_QUOTE },
+        context: {
+          internal: false,
+          quote: { reference, lpaNames: RECOVERED_LPA_NAMES }
         }
-      ]
+      }
     ])
   })
 
@@ -146,11 +144,11 @@ describe('LPAs on completing request to use', () => {
       expect(
         (await getQuote({ server: getServer(), reference })).lpaNames
       ).toEqual([])
-      expect(updateQuoteEvents()).toEqual([])
+      expect(auditedEvents(UPDATE_QUOTE)).toEqual([])
     }
   )
 
-  it('should save the recovered LPAs without auditing them when the quote has auditing turned off', async () => {
+  it('should audit the recovered LPAs flagged internal when the quote has auditing turned off', async () => {
     const reference = await createQuoteWithResults({
       overrides: { disableAnalyticsAudit: true }
     })
@@ -161,7 +159,11 @@ describe('LPAs on completing request to use', () => {
     expect(
       (await getQuote({ server: getServer(), reference })).lpaNames
     ).toEqual(RECOVERED_LPA_NAMES)
-    expect(updateQuoteEvents()).toEqual([])
+    expect(auditedEvents(UPDATE_QUOTE)).toEqual([
+      expect.objectContaining({
+        context: expect.objectContaining({ internal: true })
+      })
+    ])
   })
 
   it('should still complete request to use and keep the recovered LPAs when auditing them fails', async () => {
@@ -169,7 +171,7 @@ describe('LPAs on completing request to use', () => {
     mswServer.use(boundaryLpasHandler(RECOVERED_LPA_NAMES))
     vi.mocked(audit).mockImplementation(({ event }) => {
       if (event.action === UPDATE_QUOTE) {
-        throw new Error('Audit unavailable')
+        throw auditUnavailableError()
       }
     })
 

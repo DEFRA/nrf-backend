@@ -92,8 +92,26 @@ describe('Delete quote endpoint', () => {
           actor: { type: 'user', id: quoteCreatorUserId }
         },
         context: {
+          internal: false,
           quote: { reference }
         }
+      })
+    )
+  })
+
+  it('should audit the delete-quote event flagged internal when the quote has analytics and audit turned off', async () => {
+    const server = getServer()
+    const postResponse = await createQuote(server, {
+      disableAnalyticsAudit: true
+    })
+    const { reference } = JSON.parse(postResponse.payload)
+
+    await sendDeleteRequest({ server, reference })
+
+    expect(vi.mocked(audit)).toHaveBeenCalledWith(
+      expect.objectContaining({
+        event: expect.objectContaining({ action: 'delete-quote' }),
+        context: { internal: true, quote: { reference } }
       })
     )
   })
