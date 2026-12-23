@@ -60,6 +60,66 @@ describe('patchSchema', () => {
   })
 
   describe('fullOutput', () => {
+    it("accepts a complete result shaped like the impact assessor's ImpactAssessmentResult", () => {
+      const fullOutput = {
+        rlb_id: 1,
+        development: {
+          id: 'dev-1',
+          name: 'Example development',
+          dwelling_category: 'House',
+          source: 'quote',
+          dwellings: 10,
+          area_ha: 1.25
+        },
+        spatial: {
+          wwtw_id: 42,
+          wwtw_name: 'Example WwTW',
+          wwtw_subcatchment: 'Upper Wensum',
+          lpa_name: 'Broadland',
+          dev_subcatchment: 'Upper Wensum',
+          area_in_nn_catchment_ha: 1.25
+        },
+        land_use: {
+          nitrogen_kg_yr: 12.5,
+          phosphorus_kg_yr: 0.8,
+          nitrogen_post_suds_kg_yr: 10.1,
+          phosphorus_post_suds_kg_yr: 0.6
+        },
+        wastewater: {
+          occupancy_rate: 2.4,
+          water_usage_L_per_person_day: 110,
+          daily_water_usage_L: 2640,
+          nitrogen_conc_2025_2030_mg_L: 9,
+          phosphorus_conc_2025_2030_mg_L: 0.5,
+          nitrogen_conc_2030_onwards_mg_L: 9,
+          phosphorus_conc_2030_onwards_mg_L: 0.25,
+          nitrogen_temp_kg_yr: 8.7,
+          phosphorus_temp_kg_yr: 0.48,
+          nitrogen_perm_kg_yr: 8.7,
+          phosphorus_perm_kg_yr: 0.24
+        },
+        total: { nitrogen_total_kg_yr: 18.8, phosphorus_total_kg_yr: 0.84 },
+        catchment_impacts: [
+          {
+            catchment_id: '1001',
+            catchment_name: 'River Wensum',
+            nitrogen_total_kg_yr: 18.8,
+            phosphorus_total_kg_yr: 0.84
+          }
+        ],
+        provenance: {
+          tables: {
+            nn_catchments: {
+              data_version: '2025-01',
+              data_sync_run_id: '3f1c2b9e-6d4a-4c1e-9b7a-2e5f8d0c1a3b'
+            }
+          }
+        }
+      }
+
+      expect(validateEdp({ fullOutput }).error).toBeUndefined()
+    })
+
     it("accepts the impact assessor's result, including keys it doesn't type", () => {
       const { error } = validateEdp({
         fullOutput: { rlb_id: 1, anything: { nested: [1] } }

@@ -85,7 +85,7 @@ async function getFileFromUpload(uploadId, h) {
         event: {
           action: boundaryUploadRejectedAction,
           outcome: 'failure',
-          reason: 'upload-file-missing'
+          reason: BOUNDARY_ERRORS.UPLOAD.UPLOAD_FILE_MISSING
         }
       },
       message
@@ -122,7 +122,13 @@ async function validateZipUpload(buffer, { uploadId, filename }) {
   const safety = await validateZipSafety(buffer)
   if (!safety.ok) {
     logger.warn(
-      { event: { action: boundaryUploadRejectedAction, reason: safety.code } },
+      {
+        event: {
+          action: boundaryUploadRejectedAction,
+          outcome: 'failure',
+          reason: safety.code
+        }
+      },
       `Zip safety check rejected upload - uploadId: ${uploadId}, code: ${safety.code}, filename: ${filename}`
     )
     return safety
@@ -132,7 +138,11 @@ async function validateZipUpload(buffer, { uploadId, filename }) {
   if (!contents.ok) {
     logger.warn(
       {
-        event: { action: boundaryUploadRejectedAction, reason: contents.code }
+        event: {
+          action: boundaryUploadRejectedAction,
+          outcome: 'failure',
+          reason: contents.code
+        }
       },
       `Zip contents check rejected upload - uploadId: ${uploadId}, code: ${contents.code}, filename: ${filename}`
     )
@@ -154,7 +164,13 @@ async function resolveBoundaryFilename(
     const safe = validateSafeFilename(filename)
     if (!safe.ok) {
       logger.warn(
-        { event: { action: boundaryUploadRejectedAction, reason: safe.code } },
+        {
+          event: {
+            action: boundaryUploadRejectedAction,
+            outcome: 'failure',
+            reason: safe.code
+          }
+        },
         `Upload filename rejected by safe-filename check - uploadId: ${uploadId}, code: ${safe.code}`
       )
       return {
@@ -172,7 +188,11 @@ async function resolveBoundaryFilename(
   if (!outerSafe.ok) {
     logger.warn(
       {
-        event: { action: boundaryUploadRejectedAction, reason: outerSafe.code }
+        event: {
+          action: boundaryUploadRejectedAction,
+          outcome: 'failure',
+          reason: outerSafe.code
+        }
       },
       `Upload filename rejected by safe-filename check - uploadId: ${uploadId}, code: ${outerSafe.code}`
     )
@@ -355,6 +375,22 @@ const GEOJSON_GEOMETRY_TYPES = [
   'GeometryCollection'
 ]
 
+const featureGeometrySchema = joi
+  .object({
+    type: joi
+      .string()
+      .valid(...GEOJSON_GEOMETRY_TYPES)
+      .required()
+  })
+  .unknown(true)
+
+const featureSchema = joi
+  .object({
+    type: joi.string().valid('Feature').required(),
+    geometry: featureGeometrySchema.required()
+  })
+  .unknown(true)
+
 const geometrySchema = joi
   .object({
     type: joi
@@ -365,14 +401,11 @@ const geometrySchema = joi
       is: joi.valid(...GEOJSON_GEOMETRY_TYPES),
       then: joi.required()
     }),
-    geometry: joi
-      .object({ type: joi.string().valid(...GEOJSON_GEOMETRY_TYPES) })
-      .unknown(true)
-      .when('type', {
-        is: 'Feature',
-        then: joi.required()
-      }),
-    features: joi.array().when('type', {
+    geometry: featureGeometrySchema.when('type', {
+      is: 'Feature',
+      then: joi.required()
+    }),
+    features: joi.array().items(featureSchema).when('type', {
       is: 'FeatureCollection',
       then: joi.required()
     })

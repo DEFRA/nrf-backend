@@ -20,7 +20,7 @@ import { addPayloadSchema } from './validation/schemas.js'
  *           description: Name of the person who asked for them to be invited
  *         jiraTicket:
  *           type: string
- *           description: Jira ticket of the request, such as PROJ-1234
+ *           description: Jira ticket of the request, NRF2- followed by 1 to 10 digits
  *         createdByEmail:
  *           type: string
  *           description: Entra ID email of the admin who added them

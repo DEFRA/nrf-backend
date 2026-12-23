@@ -836,17 +836,59 @@ describe('Boundary routes', () => {
       expect(response.statusCode).toBe(502)
     })
 
-    it("should reject a Feature whose geometry type isn't a geometry", async () => {
+    it.each([
+      [
+        "a Feature whose geometry type isn't a geometry",
+        { type: 'Feature', geometry: { type: 'Feature' } }
+      ],
+      [
+        'a Feature whose geometry has no type',
+        { type: 'Feature', geometry: {} }
+      ],
+      [
+        "a FeatureCollection with a Feature whose geometry type isn't a geometry",
+        {
+          type: 'FeatureCollection',
+          features: [{ type: 'Feature', geometry: { type: 'Feature' } }]
+        }
+      ],
+      [
+        'a FeatureCollection with a Feature whose geometry has no type',
+        {
+          type: 'FeatureCollection',
+          features: [{ type: 'Feature', geometry: {} }]
+        }
+      ],
+      [
+        'a FeatureCollection with an item that is not a Feature',
+        { type: 'FeatureCollection', features: [validGeometry] }
+      ]
+    ])('should reject %s', async (_, geometry) => {
       const response = await getServer().inject({
         method: 'POST',
         url: '/boundary/check',
-        payload: {
-          geometry: { type: 'Feature', geometry: { type: 'Feature' } }
-        }
+        payload: { geometry }
       })
 
       expect(response.statusCode).toBe(400)
       expect(checkBoundaryGeometry).not.toHaveBeenCalled()
+    })
+
+    it('should accept a FeatureCollection of Features', async () => {
+      vi.mocked(checkBoundaryGeometry).mockResolvedValue({ geojson: {} })
+      const geometry = {
+        type: 'FeatureCollection',
+        features: [{ type: 'Feature', geometry: validGeometry }]
+      }
+
+      const response = await getServer().inject({
+        method: 'POST',
+        url: '/boundary/check',
+        payload: { geometry }
+      })
+
+      expect(response.statusCode).toBe(200)
+      expect(checkBoundaryGeometry).toHaveBeenCalledWith(geometry)
     })
 
     it('should reject a request with no geometry', async () => {

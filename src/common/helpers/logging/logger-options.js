@@ -4,8 +4,8 @@ import { getTraceId } from '@defra/hapi-tracing'
 import { structureErrorForECS } from '@defra/nrf-library'
 
 /**
- * Builds the pino options from config, read when called.
- * @returns {import('pino').LoggerOptions} The logger options, with hapi-pino's request settings
+ * Builds the logger options from config, read when called.
+ * @returns {import('hapi-pino').Options} The pino options and hapi-pino's request settings
  */
 export const getLoggerOptions = () => {
   const logConfig = config.get('log')
