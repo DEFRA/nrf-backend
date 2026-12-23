@@ -221,7 +221,7 @@ describe('Delete quote endpoint', () => {
       expect(await getLevyRows({ server, reference })).toEqual(levyRowsBefore)
     })
 
-    it('keeps a quote that is given a commitment certificate while a delete is under way', async () => {
+    it('never deletes a quote that is given a commitment certificate while a delete is under way', async () => {
       const server = getServer()
       const { reference } = JSON.parse((await createQuote(server)).payload)
       await sendImpactAssessment({ server, reference })
@@ -243,6 +243,18 @@ describe('Delete quote endpoint', () => {
         [204, 404],
         [409, 200]
       ]).toContainEqual([deletion.statusCode, certificate.statusCode])
+
+      if (deletion.statusCode === 204) {
+        expect((await sendGetRequest({ server, reference })).statusCode).toBe(
+          404
+        )
+      } else {
+        const { commitmentCertificateCreatedAt } = await getQuote({
+          server,
+          reference
+        })
+        expect(commitmentCertificateCreatedAt).not.toBeNull()
+      }
     })
 
     it('still deletes a quote that has no commitment certificate', async () => {
