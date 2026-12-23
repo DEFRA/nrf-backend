@@ -4,7 +4,26 @@ import { dbGetQuote } from '../../services/db/quotes/get-quote.js'
 import { dbDeleteQuote } from '../../services/db/quotes/delete-quote.js'
 import { auditEvents } from '../../common/constants/audit-events.js'
 import { statusCodes } from '../../common/constants/status-codes.js'
+import { isCommittedQuoteDeletionBlocked } from '../../common/helpers/is-committed-quote-deletion-blocked.js'
 import { referenceParamSchema } from './validation/reference-param-schema.js'
+
+/**
+ * The error for a delete that removed no row: a quote still there was given a
+ * commitment certificate after it was read, so it was kept; one gone was
+ * deleted by another request.
+ *
+ * @param {object} params
+ * @param {import('../../common/helpers/postgres.js').Db} params.db
+ * @param {string} params.reference
+ * @returns {Promise<import('@hapi/boom').Boom>} the error to throw
+ */
+const notDeletedError = async ({ db, reference }) => {
+  const kept = await dbGetQuote({ db, reference })
+
+  return kept
+    ? Boom.conflict(`Quote ${reference} has a commitment certificate`)
+    : Boom.notFound(`No quote found with reference ${reference}`)
+}
 
 /**
  * @openapi
@@ -17,6 +36,14 @@ import { referenceParamSchema } from './validation/reference-param-schema.js'
  *       Deletes the quote and its joined records (EDP results, access tokens,
  *       email notification records) via cascade. An audit event records the
  *       deletion with the quote reference only.
+ *
+ *       A quote that has a commitment certificate is kept, and nothing is
+ *       deleted, where committed quotes are protected: that is on in
+ *       production and can be switched on in another environment with
+ *       QUOTE_DELETE_BLOCK_COMMITTED_QUOTES. Such a quote answers 409 and an
+ *       unknown one 404. The two are distinct because the callers are the
+ *       frontend and admin services, which send a reference they already hold,
+ *       so no end user can probe which references exist.
  *     parameters:
  *       - in: path
  *         name: reference
@@ -32,6 +59,8 @@ import { referenceParamSchema } from './validation/reference-param-schema.js'
  *         description: Reference format is invalid
  *       404:
  *         description: Quote not found
+ *       409:
+ *         description: The quote has a commitment certificate, and committed quotes are protected
  */
 export const deleteController = {
   options: {
@@ -47,11 +76,16 @@ export const deleteController = {
       throw Boom.notFound(`No quote found with reference ${reference}`)
     }
 
-    const deleted = await dbDeleteQuote({ db: request.pg, id: quote.id })
+    // The certificate is checked in the delete itself, so a quote given one
+    // after it was read is kept as well
+    const deleted = await dbDeleteQuote({
+      db: request.pg,
+      id: quote.id,
+      refuseCommitted: isCommittedQuoteDeletionBlocked()
+    })
 
     if (!deleted) {
-      // The quote vanished between the fetch and the delete
-      throw Boom.notFound(`No quote found with reference ${reference}`)
+      throw await notDeletedError({ db: request.pg, reference })
     }
 
     // The deleted quote's personal data must not survive in the audit trail,

@@ -361,13 +361,16 @@ export const getUserOrganisationRows = async ({ server, organisationId }) => {
 }
 
 /**
- * Creates a quote and its commitment certificate for the given housing units.
+ * Creates a quote and its commitment certificate.
  * @param {object} params
  * @param {import('@hapi/hapi').Server} params.server
- * @param {number} params.units
+ * @param {number} [params.units] the certificate's housing units, the shared commitment levy's when left out
  * @returns {Promise<string>} the committed quote's reference
  */
-export const createCommittedQuote = async ({ server, units }) => {
+export const createCommittedQuote = async ({
+  server,
+  units = commitmentLevy.units
+}) => {
   const { reference } = JSON.parse((await createQuote(server)).payload)
   await sendImpactAssessment({ server, reference })
   await sendCommitmentCertificateRequest({

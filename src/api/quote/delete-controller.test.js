@@ -1,17 +1,21 @@
 import { audit } from '@defra/cdp-auditing'
+import { config } from '../../config.js'
 import { statusCodes } from '../../common/constants/status-codes.js'
 import { mockNotifyClient } from '../../test-utils/mock-notify-client.js'
 import { setupTestServer } from '../../test-utils/setup-test-server.js'
 import { unknownReference } from '../../test-utils/fixtures/quotePayloads.js'
 import {
   buildCommitmentCertificatePayload,
+  createCommittedQuote,
   createQuote,
+  getLevyRows,
   getQuote,
   getQuoteId,
   insertEmailNotification,
   issueAccessToken,
   sendCommitmentCertificateRequest,
   sendDeleteRequest,
+  sendGetRequest,
   sendImpactAssessment,
   uniqueCommitmentUser
 } from '../../test-utils/quote-request-helpers.js'
@@ -23,6 +27,30 @@ vi.mock('../../services/send-email/notify-client.js')
 vi.mock('../../services/sns/publish-event.js')
 
 setupImpactAssessorMswServer()
+
+/**
+ * What the quotes list says about deleting a committed quote and a quote
+ * without a certificate.
+ * @param {{ server: import('@hapi/hapi').Server }} params
+ * @returns {Promise<{ committed: boolean, uncommitted: boolean }>} each quote's deleteEligible
+ */
+const loadDeleteEligibility = async ({ server }) => {
+  const committedReference = await createCommittedQuote({ server })
+  const { reference } = JSON.parse((await createQuote(server)).payload)
+
+  const listResponse = await server.inject({ method: 'GET', url: '/quotes' })
+  const deleteEligible = new Map(
+    JSON.parse(listResponse.payload).map((quote) => [
+      quote.reference,
+      quote.deleteEligible
+    ])
+  )
+
+  return {
+    committed: deleteEligible.get(committedReference),
+    uncommitted: deleteEligible.get(reference)
+  }
+}
 
 describe('Delete quote endpoint', () => {
   const getServer = setupTestServer()
@@ -155,5 +183,68 @@ describe('Delete quote endpoint', () => {
     const quote = quotes.find((item) => item.reference === reference)
 
     expect(quote.deleteEligible).toBe(true)
+  })
+
+  it('deletes a committed quote when committed quotes are not protected', async () => {
+    const server = getServer()
+    const reference = await createCommittedQuote({ server })
+
+    const response = await sendDeleteRequest({ server, reference })
+
+    expect(response.statusCode).toBe(204)
+    expect((await sendGetRequest({ server, reference })).statusCode).toBe(404)
+  })
+
+  it('lists a committed quote as deletable when committed quotes are not protected', async () => {
+    const eligibility = await loadDeleteEligibility({ server: getServer() })
+
+    expect(eligibility.committed).toBe(true)
+  })
+
+  describe('while committed quotes are protected', () => {
+    const blockSetting = 'quoteDelete.blockCommittedQuotes'
+    const originalBlock = config.get(blockSetting)
+
+    beforeEach(() => {
+      config.set(blockSetting, true)
+    })
+
+    afterAll(() => {
+      config.set(blockSetting, originalBlock)
+    })
+
+    it('keeps a quote that has a commitment certificate, with its certificate and its levy rows', async () => {
+      const server = getServer()
+      const reference = await createCommittedQuote({ server })
+      const levyRowsBefore = await getLevyRows({ server, reference })
+
+      const response = await sendDeleteRequest({ server, reference })
+
+      expect(response.statusCode).toBe(409)
+      const { commitmentCertificateCreatedAt } = await getQuote({
+        server,
+        reference
+      })
+      expect(commitmentCertificateCreatedAt).not.toBeNull()
+      expect(levyRowsBefore).not.toEqual([])
+      expect(await getLevyRows({ server, reference })).toEqual(levyRowsBefore)
+    })
+
+    it('still deletes a quote that has no commitment certificate', async () => {
+      const server = getServer()
+      const { reference } = JSON.parse((await createQuote(server)).payload)
+
+      const response = await sendDeleteRequest({ server, reference })
+
+      expect(response.statusCode).toBe(204)
+      expect((await sendGetRequest({ server, reference })).statusCode).toBe(404)
+    })
+
+    it('lists a committed quote as not deletable and another quote as deletable', async () => {
+      const eligibility = await loadDeleteEligibility({ server: getServer() })
+
+      expect(eligibility.committed).toBe(false)
+      expect(eligibility.uncommitted).toBe(true)
+    })
   })
 })
