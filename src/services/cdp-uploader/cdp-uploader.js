@@ -10,6 +10,8 @@ import {
 import { config } from '../../config.js'
 import { createLogger } from '../../common/helpers/logging/logger.js'
 
+const getTraceHeaderName = () => config.get('tracing.header')
+
 const logger = createLogger()
 
 /**
@@ -60,7 +62,7 @@ export async function initiateUpload({
 
     const { payload } = await Wreck.post(url, {
       payload: JSON.stringify(body),
-      headers: withTraceId(config.get('tracing.header'), {
+      headers: withTraceId(getTraceHeaderName(), {
         'Content-Type': 'application/json'
       }),
       json: true
@@ -104,7 +106,7 @@ export async function getUploadStatus(uploadId) {
   try {
     const { payload } = await Wreck.get(url, {
       json: true,
-      headers: withTraceId(config.get('tracing.header'))
+      headers: withTraceId(getTraceHeaderName())
     })
 
     return {
@@ -140,7 +142,7 @@ export async function getUploadDetails(uploadId) {
   try {
     const { payload } = await Wreck.get(url, {
       json: true,
-      headers: withTraceId(config.get('tracing.header'))
+      headers: withTraceId(getTraceHeaderName())
     })
 
     return payload

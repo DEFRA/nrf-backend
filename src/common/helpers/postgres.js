@@ -86,6 +86,7 @@ export const postgres = {
 
 // Postgres identifiers, such as user and database names, are at most 63 bytes
 const maxIdentifierLength = 63
+const maxPasswordLength = 1024
 
 const optionsSchema = Joi.object({
   user: Joi.string()
@@ -105,7 +106,7 @@ const optionsSchema = Joi.object({
     .required()
     .description('Authenticate with the database using IAM credentials'),
   localPassword: Joi.string()
-    .max(1024)
+    .max(maxPasswordLength)
     .min(0)
     .empty(true)
     .optional()

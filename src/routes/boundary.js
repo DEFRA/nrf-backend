@@ -14,6 +14,8 @@ import { config } from '../config.js'
 import { statusCodes } from '../common/constants/status-codes.js'
 import { createLogger } from '../common/helpers/logging/logger.js'
 
+const boundaryUploadRejectedAction = 'boundary-upload-rejected'
+
 const logger = createLogger()
 
 // CDP Uploader's rejection message is third-party text we don't control, so
@@ -81,7 +83,7 @@ async function getFileFromUpload(uploadId, h) {
     logger.warn(
       {
         event: {
-          action: 'boundary-upload-rejected',
+          action: boundaryUploadRejectedAction,
           outcome: 'failure',
           reason: 'upload-file-missing'
         }
@@ -120,7 +122,7 @@ async function validateZipUpload(buffer, { uploadId, filename }) {
   const safety = await validateZipSafety(buffer)
   if (!safety.ok) {
     logger.warn(
-      { event: { action: 'boundary-upload-rejected', reason: safety.code } },
+      { event: { action: boundaryUploadRejectedAction, reason: safety.code } },
       `Zip safety check rejected upload - uploadId: ${uploadId}, code: ${safety.code}, filename: ${filename}`
     )
     return safety
@@ -129,7 +131,9 @@ async function validateZipUpload(buffer, { uploadId, filename }) {
   const contents = await validateShapefileZipContents(buffer)
   if (!contents.ok) {
     logger.warn(
-      { event: { action: 'boundary-upload-rejected', reason: contents.code } },
+      {
+        event: { action: boundaryUploadRejectedAction, reason: contents.code }
+      },
       `Zip contents check rejected upload - uploadId: ${uploadId}, code: ${contents.code}, filename: ${filename}`
     )
     return contents
@@ -150,7 +154,7 @@ async function resolveBoundaryFilename(
     const safe = validateSafeFilename(filename)
     if (!safe.ok) {
       logger.warn(
-        { event: { action: 'boundary-upload-rejected', reason: safe.code } },
+        { event: { action: boundaryUploadRejectedAction, reason: safe.code } },
         `Upload filename rejected by safe-filename check - uploadId: ${uploadId}, code: ${safe.code}`
       )
       return {
@@ -167,7 +171,9 @@ async function resolveBoundaryFilename(
   const outerSafe = validateSafeFilename(filename)
   if (!outerSafe.ok) {
     logger.warn(
-      { event: { action: 'boundary-upload-rejected', reason: outerSafe.code } },
+      {
+        event: { action: boundaryUploadRejectedAction, reason: outerSafe.code }
+      },
       `Upload filename rejected by safe-filename check - uploadId: ${uploadId}, code: ${outerSafe.code}`
     )
     return {
