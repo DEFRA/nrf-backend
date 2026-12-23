@@ -11,6 +11,7 @@ import {
 } from '../../test-utils/fixtures/quotePayloads.js'
 import {
   createQuoteWithEdps,
+  createQuoteWithEdpsPastItsEmail,
   getQuote,
   sendCommitmentCertificateRequest,
   uniqueCommitmentOrganisation,
@@ -211,6 +212,27 @@ describe('Commitment certificate audit event', () => {
 
     expect(response.statusCode).toBe(500)
     expect(certificateEvents()).toEqual([])
+  })
+
+  it('should send the event once both emails have been sent', async () => {
+    const reference = await createQuoteWithEdpsPastItsEmail({
+      server: getServer(),
+      notifySendEmail
+    })
+
+    await complete({ reference })
+
+    const auditCalls = vi.mocked(audit).mock
+    const eventOrder =
+      auditCalls.invocationCallOrder[
+        auditCalls.calls.findIndex(
+          ([{ event }]) => event.action === CREATE_COMMITMENT_CERTIFICATE
+        )
+      ]
+    expect(notifySendEmail.mock.invocationCallOrder).toHaveLength(2)
+    expect(Math.max(...notifySendEmail.mock.invocationCallOrder)).toBeLessThan(
+      eventOrder
+    )
   })
 
   it('should send the event when the emails fail', async () => {

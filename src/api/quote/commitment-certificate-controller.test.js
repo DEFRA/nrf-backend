@@ -30,6 +30,7 @@ import {
 import {
   buildCommitmentCertificatePayload,
   createQuote,
+  createQuoteWithEdpsPastItsEmail,
   getImpactRequestTimes,
   getQuote,
   getUserOrganisationRows,
@@ -188,13 +189,8 @@ describe('Commitment certificate endpoint', () => {
     const firstSentEmail = () => sentEmail(0)
     const operationsEmail = () => sentEmail(1)
 
-    // Saving the quote's results emails the quote first, so forget that send:
-    // each test then sees only what the request to use caused
-    const createQuoteWithResultsPastItsEmail = async () => {
-      const reference = await createQuoteWithResults()
-      notifySendEmail.mockClear()
-      return reference
-    }
+    const createQuoteWithResultsPastItsEmail = () =>
+      createQuoteWithEdpsPastItsEmail({ server: getServer(), notifySendEmail })
 
     const QUOTE_RESULTS = 'quote_results'
 

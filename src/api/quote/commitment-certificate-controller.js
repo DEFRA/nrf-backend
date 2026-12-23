@@ -43,14 +43,7 @@ import { referenceParamSchema } from './validation/reference-param-schema.js'
  *       ID, that user is merged into theirs: its quotes move to the Defra ID
  *       user and it is deleted.
  *
- *       Once everything is saved, a create-commitment-certificate audit event
- *       is sent, with the user and organisation, the quote's request to use
- *       answers, the accepted levy and the stored certificate time. It is
- *       flagged internal when the quote was created with analytics and audit
- *       turned off. A failure to send it is logged and does not fail the
- *       request. No event is sent for a request that saves nothing.
- *
- *       Then the request to use confirmation email is
+ *       Once everything is saved, the request to use confirmation email is
  *       sent to the email address of the Defra ID account that completed
  *       request to use, with a link to the quote's commitment certificate, and
  *       its notification is recorded. That is the only account that can open
@@ -62,6 +55,14 @@ import { referenceParamSchema } from './validation/reference-param-schema.js'
  *       send Notify refuses, such as one to an address its key cannot deliver
  *       to, is not retried, so it does not hold up the response. The
  *       quote stays committed either way.
+ *
+ *       Once the emails have been sent or have failed, a
+ *       create-commitment-certificate audit event is sent, confirming request
+ *       to use is complete, with the user and organisation, the quote's
+ *       request to use answers, the accepted levy and the stored certificate
+ *       time. It is flagged internal when the quote was created with analytics
+ *       and audit turned off. A failure to send it is logged and does not fail
+ *       the request. No event is sent for a request that saves nothing.
  *
  *       When reassessImpact is sent (the user changed the boundary or the
  *       housing units), its boundary, if any, replaces the quote's boundary in
@@ -275,13 +276,12 @@ export const commitmentCertificateController = {
       return quote ? Boom.conflict() : Boom.notFound()
     }
 
+    await sendCertificateCreatedEmails({ db: request.pg, reference, levy })
     auditCommitmentCertificate({
       reference,
       payload: request.payload,
       certificate
     })
-
-    await sendCertificateCreatedEmails({ db: request.pg, reference, levy })
     if (impactRequestedAt) {
       await publishReassessment({
         request,
