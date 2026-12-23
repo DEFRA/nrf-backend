@@ -2,6 +2,7 @@ import Boom from '@hapi/boom'
 import { dbGetQuote } from '../../services/db/quotes/get-quote.js'
 import { compareBoundaries } from '../../services/impact-assessor/impact-assessor.js'
 import { statusCodes } from '../../common/constants/status-codes.js'
+import { originalCoversUnits } from '../capacity/assess-capacity.js'
 import { compareBoundariesPayloadSchema } from './validation/compare-boundaries-payload-schema.js'
 
 /**
@@ -10,6 +11,24 @@ import { compareBoundariesPayloadSchema } from './validation/compare-boundaries-
  */
 const getBoundary = (quote) =>
   quote?.boundary.geoJsonWgs84 ? JSON.parse(quote.boundary.geoJsonWgs84) : null
+
+/**
+ * The original certificate's housing units, and whether they cover the current
+ * quote's. The cover is only decided when the caller sends its units.
+ * @param {object} params
+ * @param {number | null} params.originalUnits the original quote's housing units
+ * @param {number | undefined} params.currentUnits the current quote's housing units, when the caller sent them
+ * @returns {{ originalHousingUnits: number, originalCoversUnits?: boolean }}
+ */
+const compareUnits = ({ originalUnits, currentUnits }) => ({
+  originalHousingUnits: originalUnits ?? 0,
+  ...(currentUnits !== undefined && {
+    originalCoversUnits: originalCoversUnits({
+      housingUnits: currentUnits,
+      originalUnits
+    })
+  })
+})
 
 /**
  * @openapi
@@ -27,6 +46,8 @@ const getBoundary = (quote) =>
  *       Responds boundariesMatch false when the original quote has no boundary.
  *       The 404 reveals whether the original reference has a committed quote;
  *       the caller needs the distinction to send the user to the right page.
+ *       The response also carries the original quote's housing units, and
+ *       originalCoversUnits when the request sends currentHousingUnits.
  *     requestBody:
  *       required: true
  *       content:
@@ -43,9 +64,13 @@ const getBoundary = (quote) =>
  *               currentBoundaryGeoJson:
  *                 type: object
  *                 description: WGS84 GeoJSON geometry of the current boundary
+ *               currentHousingUnits:
+ *                 type: integer
+ *                 minimum: 1
+ *                 description: The current quote's housing units, supplied by the caller for the same reason as its boundary. Optional so that a caller released before it sent them keeps working; the response then leaves out originalCoversUnits
  *     responses:
  *       200:
- *         description: Whether the boundaries match
+ *         description: Whether the boundaries match, and whether the original certificate covers the current housing units
  *         content:
  *           application/json:
  *             schema:
@@ -53,6 +78,12 @@ const getBoundary = (quote) =>
  *               properties:
  *                 boundariesMatch:
  *                   type: boolean
+ *                 originalHousingUnits:
+ *                   type: integer
+ *                   description: The original quote's housing units, 0 when it has none
+ *                 originalCoversUnits:
+ *                   type: boolean
+ *                   description: Only when the request sent currentHousingUnits. Whether the original commitment certificate is for at least that many units
  *       400:
  *         description: Reference format or body is invalid
  *       404:
@@ -69,8 +100,11 @@ export const compareBoundariesController = {
     }
   },
   async handler(request, h) {
-    const { originalReference, currentBoundaryGeoJson: boundaryNew } =
-      request.payload
+    const {
+      originalReference,
+      currentBoundaryGeoJson: boundaryNew,
+      currentHousingUnits
+    } = request.payload
     const original = await dbGetQuote({
       db: request.pg,
       reference: originalReference
@@ -80,10 +114,16 @@ export const compareBoundariesController = {
         `No committed quote found with reference ${originalReference}`
       )
     }
+    const units = compareUnits({
+      originalUnits: original.housingUnits,
+      currentUnits: currentHousingUnits
+    })
     const boundaryOriginal = getBoundary(original)
 
     if (!boundaryOriginal) {
-      return h.response({ boundariesMatch: false }).code(statusCodes.ok)
+      return h
+        .response({ boundariesMatch: false, ...units })
+        .code(statusCodes.ok)
     }
 
     const result = await compareBoundaries({ boundaryOriginal, boundaryNew })
@@ -93,7 +133,7 @@ export const compareBoundariesController = {
     }
 
     return h
-      .response({ boundariesMatch: result.boundariesMatch })
+      .response({ boundariesMatch: result.boundariesMatch, ...units })
       .code(statusCodes.ok)
   }
 }

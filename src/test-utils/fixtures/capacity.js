@@ -11,6 +11,9 @@ export const levyAmendment = { isAmendment: true, isOriginalNrl: true }
 // The units already held in an EDP, leaving 780 of the test capacity
 export const heldUnits = 15000
 
+// The units of a new quote that an original certificate for originalUnits covers
+export const coveredUnits = 800
+
 export const capacityOutcome = {
   enough: 'enough_capacity',
   notEnough: 'not_enough_capacity',
