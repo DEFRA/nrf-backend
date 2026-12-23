@@ -384,6 +384,31 @@ export const createCommittedQuote = async ({
 }
 
 /**
+ * What the quotes list says about deleting a committed quote and a quote
+ * without a certificate.
+ * @param {object} params
+ * @param {import('@hapi/hapi').Server} params.server
+ * @returns {Promise<{ committed: boolean, uncommitted: boolean }>} each quote's deleteEligible
+ */
+export const getDeleteEligibility = async ({ server }) => {
+  const committedReference = await createCommittedQuote({ server })
+  const { reference } = JSON.parse((await createQuote(server)).payload)
+
+  const listResponse = await server.inject({ method: 'GET', url: routePath })
+  const deleteEligible = new Map(
+    JSON.parse(listResponse.payload).map((quote) => [
+      quote.reference,
+      quote.deleteEligible
+    ])
+  )
+
+  return {
+    committed: deleteEligible.get(committedReference),
+    uncommitted: deleteEligible.get(reference)
+  }
+}
+
+/**
  * A capacity check payload, loosely typed so tests can send invalid values.
  * @typedef {object} CapacityCheckTestPayload
  * @property {unknown} [housingUnits]

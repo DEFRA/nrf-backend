@@ -8,6 +8,7 @@ import {
   buildCommitmentCertificatePayload,
   createCommittedQuote,
   createQuote,
+  getDeleteEligibility,
   getLevyRows,
   getQuote,
   getQuoteId,
@@ -27,30 +28,6 @@ vi.mock('../../services/send-email/notify-client.js')
 vi.mock('../../services/sns/publish-event.js')
 
 setupImpactAssessorMswServer()
-
-/**
- * What the quotes list says about deleting a committed quote and a quote
- * without a certificate.
- * @param {{ server: import('@hapi/hapi').Server }} params
- * @returns {Promise<{ committed: boolean, uncommitted: boolean }>} each quote's deleteEligible
- */
-const loadDeleteEligibility = async ({ server }) => {
-  const committedReference = await createCommittedQuote({ server })
-  const { reference } = JSON.parse((await createQuote(server)).payload)
-
-  const listResponse = await server.inject({ method: 'GET', url: '/quotes' })
-  const deleteEligible = new Map(
-    JSON.parse(listResponse.payload).map((quote) => [
-      quote.reference,
-      quote.deleteEligible
-    ])
-  )
-
-  return {
-    committed: deleteEligible.get(committedReference),
-    uncommitted: deleteEligible.get(reference)
-  }
-}
 
 describe('Delete quote endpoint', () => {
   const getServer = setupTestServer()
@@ -196,7 +173,7 @@ describe('Delete quote endpoint', () => {
   })
 
   it('lists a committed quote as deletable when committed quotes are not protected', async () => {
-    const eligibility = await loadDeleteEligibility({ server: getServer() })
+    const eligibility = await getDeleteEligibility({ server: getServer() })
 
     expect(eligibility.committed).toBe(true)
   })
@@ -241,7 +218,7 @@ describe('Delete quote endpoint', () => {
     })
 
     it('lists a committed quote as not deletable and another quote as deletable', async () => {
-      const eligibility = await loadDeleteEligibility({ server: getServer() })
+      const eligibility = await getDeleteEligibility({ server: getServer() })
 
       expect(eligibility.committed).toBe(false)
       expect(eligibility.uncommitted).toBe(true)

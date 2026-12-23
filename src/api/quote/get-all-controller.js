@@ -6,12 +6,13 @@ import { isCommittedQuoteDeletionBlocked } from '../../common/helpers/is-committ
  * for every caller: it keeps a quote that has a commitment certificate where
  * committed quotes are protected.
  *
- * @param {import('../../services/db/quotes/quote-row-mapper.js').MappedQuote} quote
+ * @param {object} params
+ * @param {import('../../services/db/quotes/quote-row-mapper.js').MappedQuote} params.quote
+ * @param {boolean} params.committedQuotesKept - whether the delete endpoint keeps committed quotes here
  * @returns {boolean}
  */
-const isDeleteRefused = (quote) =>
-  isCommittedQuoteDeletionBlocked() &&
-  quote.commitmentCertificateCreatedAt !== null
+const isDeleteRefused = ({ quote, committedQuotesKept }) =>
+  committedQuotesKept && quote.commitmentCertificateCreatedAt !== null
 
 /**
  * @openapi
@@ -47,9 +48,10 @@ const isDeleteRefused = (quote) =>
  */
 export const getAllController = {
   async handler(request, h) {
+    const committedQuotesKept = isCommittedQuoteDeletionBlocked()
     const quotes = (await dbGetAllQuotes({ db: request.pg })).map((quote) => ({
       ...quote,
-      deleteEligible: !isDeleteRefused(quote)
+      deleteEligible: !isDeleteRefused({ quote, committedQuotesKept })
     }))
 
     return h.response(quotes)
