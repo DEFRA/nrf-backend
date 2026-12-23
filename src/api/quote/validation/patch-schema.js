@@ -1,8 +1,6 @@
 import joi from 'joi'
 import { maxEdpNameLength, positiveIntegerSchema } from '@defra/nrf-library'
 
-const bandSchema = joi.number().integer().min(1).max(4).required()
-
 const catchmentSchema = joi.object({
   label: joi.string().max(maxEdpNameLength).required(),
   catchmentId: joi.string().required().allow(null),
@@ -11,11 +9,7 @@ const catchmentSchema = joi.object({
 
 const impactMeasurementSchema = joi.object({
   amount: joi.number().precision(2).required(),
-  unit: joi.string().valid('mg/I TP').required(),
-  band: joi.object({
-    min: bandSchema,
-    max: bandSchema
-  })
+  unit: joi.string().valid('kg/yr').required()
 })
 
 export const patchSchema = joi.object({
