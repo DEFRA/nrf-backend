@@ -361,13 +361,16 @@ export const getUserOrganisationRows = async ({ server, organisationId }) => {
 }
 
 /**
- * Creates a quote and its commitment certificate for the given housing units.
+ * Creates a quote and its commitment certificate.
  * @param {object} params
  * @param {import('@hapi/hapi').Server} params.server
- * @param {number} params.units
+ * @param {number} [params.units] the certificate's housing units, the shared commitment levy's when left out
  * @returns {Promise<string>} the committed quote's reference
  */
-export const createCommittedQuote = async ({ server, units }) => {
+export const createCommittedQuote = async ({
+  server,
+  units = commitmentLevy.units
+}) => {
   const { reference } = JSON.parse((await createQuote(server)).payload)
   await sendImpactAssessment({ server, reference })
   await sendCommitmentCertificateRequest({
@@ -378,6 +381,31 @@ export const createCommittedQuote = async ({ server, units }) => {
     })
   })
   return reference
+}
+
+/**
+ * What the quotes list says about deleting a committed quote and a quote
+ * without a certificate.
+ * @param {object} params
+ * @param {import('@hapi/hapi').Server} params.server
+ * @returns {Promise<{ committed: boolean, uncommitted: boolean }>} each quote's deleteEligible
+ */
+export const getDeleteEligibility = async ({ server }) => {
+  const committedReference = await createCommittedQuote({ server })
+  const { reference } = JSON.parse((await createQuote(server)).payload)
+
+  const listResponse = await server.inject({ method: 'GET', url: routePath })
+  const deleteEligible = new Map(
+    JSON.parse(listResponse.payload).map((quote) => [
+      quote.reference,
+      quote.deleteEligible
+    ])
+  )
+
+  return {
+    committed: deleteEligible.get(committedReference),
+    uncommitted: deleteEligible.get(reference)
+  }
 }
 
 /**
