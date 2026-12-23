@@ -6,13 +6,13 @@ import {
 } from '../../../test-utils/capacity-test-helpers.js'
 import {
   amendedUnits,
+  levyAmendment,
   originalUnits
 } from '../../../test-utils/fixtures/capacity.js'
 
 vi.mock('../../sns/publish-event.js')
 
 const edpId = 1
-const levyAmendment = { isAmendment: true, isOriginalNrl: true }
 
 describe('dbGetCapacityHeld', () => {
   const getServer = setupTestServer()
