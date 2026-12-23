@@ -19,8 +19,7 @@ import {
   sendCommitmentCertificateRequest
 } from '../../test-utils/quote-request-helpers.js'
 import { setupTestServer } from '../../test-utils/setup-test-server.js'
-import { auditedEvents } from '../../test-utils/audited-events.js'
-import { auditUnavailableError } from '../../test-utils/fixtures/service-errors.js'
+import { auditedEvents, failAuditOf } from '../../test-utils/audited-events.js'
 
 vi.mock('@defra/cdp-auditing')
 vi.mock('../../services/send-email/notify-client.js')
@@ -169,11 +168,7 @@ describe('LPAs on completing request to use', () => {
   it('should still complete request to use and keep the recovered LPAs when auditing them fails', async () => {
     const reference = await createQuoteWithResults()
     mswServer.use(boundaryLpasHandler(RECOVERED_LPA_NAMES))
-    vi.mocked(audit).mockImplementation(({ event }) => {
-      if (event.action === UPDATE_QUOTE) {
-        throw auditUnavailableError()
-      }
-    })
+    failAuditOf(UPDATE_QUOTE)
 
     const response = await sendCommitmentCertificateRequest({
       server: getServer(),

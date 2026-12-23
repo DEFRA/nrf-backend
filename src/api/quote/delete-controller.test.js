@@ -139,6 +139,7 @@ describe('Delete quote endpoint', () => {
     expect(vi.mocked(audit)).toHaveBeenCalledWith(
       expect.objectContaining({
         event: expect.objectContaining({
+          action: 'delete-quote',
           actor: { type: 'user', id: userId }
         })
       })

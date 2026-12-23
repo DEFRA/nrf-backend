@@ -72,7 +72,7 @@ export const createQuoteWithEdps = async (server, overrides) => {
 
 /**
  * Creates a quote with levy results and forgets the quote results email that
- * saving them sends, so a test sees only the emails sent after it.
+ * creating the quote sends, so a test sees only the emails sent after it.
  * @param {object} params
  * @param {import('@hapi/hapi').Server} params.server - test server
  * @param {import('vitest').Mock} params.notifySendEmail - the mocked Notify client's sendEmail

@@ -1,6 +1,8 @@
+import { randomUUID } from 'node:crypto'
+
 import { audit } from '@defra/cdp-auditing'
 
-import { auditedEvents } from '../../test-utils/audited-events.js'
+import { auditedEvents, failAuditOf } from '../../test-utils/audited-events.js'
 import { setupImpactAssessorMswServer } from '../../test-utils/impact-assessor-handlers.js'
 import { mockNotifyClient } from '../../test-utils/mock-notify-client.js'
 import {
@@ -19,16 +21,14 @@ import {
   uniqueUserCommitmentCertificatePayload
 } from '../../test-utils/quote-request-helpers.js'
 import { setupTestServer } from '../../test-utils/setup-test-server.js'
-import {
-  auditUnavailableError,
-  notifyRejectedError
-} from '../../test-utils/fixtures/service-errors.js'
+import { notifyRejectedError } from '../../test-utils/fixtures/service-errors.js'
 
 vi.mock('@defra/cdp-auditing')
 vi.mock('../../services/send-email/notify-client.js')
 vi.mock('../../services/sns/publish-event.js')
 
 const CREATE_COMMITMENT_CERTIFICATE = 'create-commitment-certificate'
+const EMAIL_SENT = 'email-sent'
 
 describe('Commitment certificate audit event', () => {
   const getServer = setupTestServer()
@@ -175,6 +175,20 @@ describe('Commitment certificate audit event', () => {
     expect(certificateEvents()).toHaveLength(1)
   })
 
+  it('should send one event when two calls arrive together', async () => {
+    const reference = await createQuoteWithResults()
+
+    const responses = await Promise.all([
+      complete({ reference }),
+      complete({ reference })
+    ])
+
+    expect(responses.map(({ statusCode }) => statusCode).sort()).toEqual([
+      200, 409
+    ])
+    expect(certificateEvents()).toHaveLength(1)
+  })
+
   it('should send no event for an unknown quote', async () => {
     const response = await complete({ reference: unknownReference })
 
@@ -220,19 +234,25 @@ describe('Commitment certificate audit event', () => {
       notifySendEmail
     })
 
+    // Each send finishes a tick after it starts, so the event is only recorded
+    // after both if the endpoint waits for them to finish
+    const finished = []
+    notifySendEmail.mockImplementation(async () => {
+      await new Promise((resolve) => setImmediate(resolve))
+      finished.push(EMAIL_SENT)
+      return { data: { id: randomUUID() } }
+    })
+    vi.mocked(audit).mockImplementation(({ event }) => {
+      finished.push(event.action)
+    })
+
     await complete({ reference })
 
-    const auditCalls = vi.mocked(audit).mock
-    const eventOrder =
-      auditCalls.invocationCallOrder[
-        auditCalls.calls.findIndex(
-          ([{ event }]) => event.action === CREATE_COMMITMENT_CERTIFICATE
-        )
-      ]
-    expect(notifySendEmail.mock.invocationCallOrder).toHaveLength(2)
-    expect(Math.max(...notifySendEmail.mock.invocationCallOrder)).toBeLessThan(
-      eventOrder
-    )
+    expect(
+      finished.filter((step) =>
+        [EMAIL_SENT, CREATE_COMMITMENT_CERTIFICATE].includes(step)
+      )
+    ).toEqual([EMAIL_SENT, EMAIL_SENT, CREATE_COMMITMENT_CERTIFICATE])
   })
 
   it('should send the event when the emails fail', async () => {
@@ -247,11 +267,7 @@ describe('Commitment certificate audit event', () => {
 
   it('should still create the certificate when the event cannot be sent', async () => {
     const reference = await createQuoteWithResults()
-    vi.mocked(audit).mockImplementation(({ event }) => {
-      if (event.action === CREATE_COMMITMENT_CERTIFICATE) {
-        throw auditUnavailableError()
-      }
-    })
+    failAuditOf(CREATE_COMMITMENT_CERTIFICATE)
 
     const response = await complete({ reference })
 

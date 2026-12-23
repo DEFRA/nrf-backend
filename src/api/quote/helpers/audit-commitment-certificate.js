@@ -61,11 +61,31 @@ const auditedQuote = ({ reference, payload }) => {
 }
 
 /**
+ * The user who completed request to use, and the organisation they completed
+ * it for, if any. The event is legal proof, so it keeps their personal details.
+ * @param {CommitmentCertificateParties} parties
+ */
+const auditedParties = ({ user, organisation }) => ({
+  user: {
+    defraId: user.defraId,
+    email: user.email,
+    firstName: user.firstName,
+    lastName: user.lastName
+  },
+  ...(organisation && {
+    organisation: {
+      defraId: organisation.defraId,
+      name: organisation.name,
+      relationshipType: organisation.relationshipType
+    }
+  })
+})
+
+/**
  * Records the commitment certificate in the audit trail: who committed to the
- * levy, for which development, on what terms and when. The event is legal
- * proof, so it keeps the user's personal details. The certificate is saved
- * and cannot be repeated, so a failure to audit is logged, without the event,
- * rather than failing the request.
+ * levy, for which development, on what terms and when. The certificate is
+ * saved and cannot be repeated, so a failure to audit is logged, without the
+ * event, rather than failing the request.
  *
  * @param {object} params
  * @param {string} params.reference
@@ -78,7 +98,6 @@ export const auditCommitmentCertificate = ({
   payload,
   certificate
 }) => {
-  const { user, organisation, levy } = payload
   try {
     audit({
       event: {
@@ -88,22 +107,10 @@ export const auditCommitmentCertificate = ({
       },
       context: {
         internal: certificate.disableAnalyticsAudit,
-        user: {
-          defraId: user.defraId,
-          email: user.email,
-          firstName: user.firstName,
-          lastName: user.lastName
-        },
-        ...(organisation && {
-          organisation: {
-            defraId: organisation.defraId,
-            name: organisation.name,
-            relationshipType: organisation.relationshipType
-          }
-        }),
+        ...auditedParties(payload),
         commitmentCertificate: { createdAt: certificate.createdAt },
         quote: auditedQuote({ reference, payload }),
-        levy: auditedLevy(levy)
+        levy: auditedLevy(payload.levy)
       }
     })
   } catch (error) {
