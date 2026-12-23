@@ -5,7 +5,7 @@ describe('dbDeleteQuote', () => {
     { refuseCommitted: true, bound: true },
     { refuseCommitted: undefined, bound: false }
   ])(
-    'sends the delete with the guard that keeps a committed quote, bound to $bound, and reports a row was removed',
+    'sends a delete that keeps a committed quote only when refuseCommitted is $bound, and reports a row was removed',
     async ({ refuseCommitted, bound }) => {
       const db = { query: vi.fn().mockResolvedValue({ rowCount: 1 }) }
 

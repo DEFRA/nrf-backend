@@ -178,11 +178,25 @@ describe('Delete quote endpoint', () => {
     expect(eligibility.committed).toBe(true)
   })
 
+  it('lets only one of two deletes sent together remove a quote', async () => {
+    const server = getServer()
+    const { reference } = JSON.parse((await createQuote(server)).payload)
+
+    const responses = await Promise.all([
+      sendDeleteRequest({ server, reference }),
+      sendDeleteRequest({ server, reference })
+    ])
+
+    expect(responses.map((response) => response.statusCode).sort()).toEqual([
+      204, 404
+    ])
+  })
+
   describe('while committed quotes are protected', () => {
     const blockSetting = 'quoteDelete.blockCommittedQuotes'
     const originalBlock = config.get(blockSetting)
 
-    beforeEach(() => {
+    beforeAll(() => {
       config.set(blockSetting, true)
     })
 
@@ -205,6 +219,30 @@ describe('Delete quote endpoint', () => {
       expect(commitmentCertificateCreatedAt).not.toBeNull()
       expect(levyRowsBefore).not.toEqual([])
       expect(await getLevyRows({ server, reference })).toEqual(levyRowsBefore)
+    })
+
+    it('keeps a quote that is given a commitment certificate while a delete is under way', async () => {
+      const server = getServer()
+      const { reference } = JSON.parse((await createQuote(server)).payload)
+      await sendImpactAssessment({ server, reference })
+
+      const [deletion, certificate] = await Promise.all([
+        sendDeleteRequest({ server, reference }),
+        sendCommitmentCertificateRequest({
+          server,
+          reference,
+          payload: buildCommitmentCertificatePayload({
+            user: uniqueCommitmentUser()
+          })
+        })
+      ])
+
+      // Either the delete wins and the certificate finds no quote, or the
+      // certificate wins and the delete is refused
+      expect([
+        [204, 404],
+        [409, 200]
+      ]).toContainEqual([deletion.statusCode, certificate.statusCode])
     })
 
     it('still deletes a quote that has no commitment certificate', async () => {
