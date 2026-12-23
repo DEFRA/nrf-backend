@@ -1,4 +1,3 @@
-import { statusCodes } from '../../common/constants/status-codes.js'
 import { setupTestServer } from '../../test-utils/setup-test-server.js'
 import {
   createQuote,
@@ -25,7 +24,7 @@ describe('Get quote endpoint', () => {
 
     const response = await sendGetRequest({ server: getServer(), reference })
 
-    expect(response.statusCode).toBe(statusCodes.ok)
+    expect(response.statusCode).toBe(200)
     expect(JSON.parse(response.payload).reference).toBe(reference)
   })
 
@@ -48,7 +47,7 @@ describe('Get quote endpoint', () => {
       reference: unknownReference
     })
 
-    expect(response.statusCode).toBe(statusCodes.notFound)
+    expect(response.statusCode).toBe(404)
   })
 
   it('should return 400 when the reference format is invalid', async () => {
@@ -57,6 +56,6 @@ describe('Get quote endpoint', () => {
       reference: 'INVALID'
     })
 
-    expect(response.statusCode).toBe(statusCodes.badRequest)
+    expect(response.statusCode).toBe(400)
   })
 })

@@ -18,8 +18,14 @@ const logger = createLogger()
 const COMPARE_BOUNDARIES_PATH = '/compare-boundaries'
 const BOUNDARY_LPAS_PATH = '/boundary-lpas'
 
+// Local planning authority names are well within this limit
+const maxLpaNameLength = 255
+
 const boundaryLpasResponseSchema = Joi.object({
-  lpaNames: Joi.array().items(Joi.string().min(1)).unique().required()
+  lpaNames: Joi.array()
+    .items(Joi.string().min(1).max(maxLpaNameLength))
+    .unique()
+    .required()
 }).unknown(true)
 
 /**
@@ -154,6 +160,7 @@ async function postBoundaryCheck(
 ) {
   const url = `${getImpactAssessorUrl()}/check-boundary`
   logger.info(
+    { event: { action: 'boundary-check-request' } },
     `Sending boundary check - url: ${url}, filename: ${filename}, size: ${size}, boundaryFilename: ${boundaryFilename ?? '(n/a)'}`
   )
   const formData = new FormData()
@@ -197,8 +204,16 @@ async function postBoundaryCheck(
     const geojson = await response.json()
 
     if (!isBoundaryCheckResponse(geojson)) {
-      logger.error(
-        `Impact assessor returned unexpected response structure - url: ${url}`
+      const message = `Impact assessor returned unexpected response structure - url: ${url}`
+      logger.warn(
+        {
+          event: {
+            action: 'boundary-check-request',
+            outcome: 'failure',
+            reason: 'unexpected-response'
+          }
+        },
+        message
       )
       return {
         error: BOUNDARY_ERRORS.SERVICE.IMPACT_ASSESSOR_BAD_RESPONSE

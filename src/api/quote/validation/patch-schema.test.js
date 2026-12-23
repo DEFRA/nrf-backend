@@ -60,11 +60,31 @@ describe('patchSchema', () => {
   })
 
   describe('fullOutput', () => {
-    it('accepts any object', () => {
+    it("accepts the impact assessor's result, including keys it doesn't type", () => {
       const { error } = validateEdp({
-        fullOutput: { anything: { nested: [1] } }
+        fullOutput: { rlb_id: 1, anything: { nested: [1] } }
       })
       expect(error).toBeUndefined()
+    })
+
+    it('accepts a null wastewater and provenance', () => {
+      const { error } = validateEdp({
+        fullOutput: { wastewater: null, provenance: null }
+      })
+      expect(error).toBeUndefined()
+    })
+
+    it.each([
+      ['an rlb_id that is not a number', { rlb_id: 'x' }],
+      ['an rlb_id below 1', { rlb_id: 0 }],
+      [
+        'a total that is not a number',
+        { total: { nitrogen_total_kg_yr: 'x' } }
+      ],
+      ['a wastewater that is not an object', { wastewater: 'x' }],
+      ['catchment impacts that are not objects', { catchment_impacts: ['x'] }]
+    ])('rejects %s', (_, fullOutput) => {
+      expect(validateEdp({ fullOutput }).error).toBeDefined()
     })
 
     it('rejects a value that is not an object', () => {
@@ -201,6 +221,16 @@ describe('patchSchema', () => {
     it('rejects an edpName over 255 characters', () => {
       expect(validateEdp({ edpName: 'a'.repeat(256) }).error).toBeDefined()
       expect(validateEdp({ edpName: 'a'.repeat(255) }).error).toBeUndefined()
+    })
+
+    it('rejects a catchment id over 255 characters', () => {
+      const catchment = (catchmentId) => ({ ...validCatchment, catchmentId })
+      expect(
+        validateEdp({ catchments: [catchment('1'.repeat(256))] }).error
+      ).toBeDefined()
+      expect(
+        validateEdp({ catchments: [catchment('1'.repeat(255))] }).error
+      ).toBeUndefined()
     })
 
     it('rejects a catchment label over 255 characters', () => {

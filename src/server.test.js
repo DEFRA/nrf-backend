@@ -25,11 +25,15 @@ vi.mock('./plugins/sscl-sftp.js', () => ({
 }))
 
 vi.mock('./common/helpers/logging/request-logger.js', () => ({
-  requestLogger: { plugin: { name: 'requestLogger', register: vi.fn() } }
+  getRequestLogger: () => ({
+    plugin: { name: 'requestLogger', register: vi.fn() }
+  })
 }))
 
 vi.mock('./common/helpers/request-tracing.js', () => ({
-  requestTracing: { plugin: { name: 'requestTracing', register: vi.fn() } }
+  getRequestTracing: () => ({
+    plugin: { name: 'requestTracing', register: vi.fn() }
+  })
 }))
 
 vi.mock('@defra/hapi-secure-context', () => ({

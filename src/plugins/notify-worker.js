@@ -8,7 +8,7 @@ import { retryFailedQuoteEmails } from '../services/send-email/retry-failed-quot
 const logger = createLogger()
 
 /**
- * Schedules a single combined job (NRF2-849) that, on each tick:
+ * Schedules a single combined job that, on each tick:
  *   1. Polls GOV.UK Notify for delivery-status updates on pending notifications
  *   2. Re-sends any quote, retrieve-quote-link or commitment certificate
  *      emails that came back as retryable failures
@@ -23,7 +23,10 @@ const notifyWorker = {
     register: (server) => {
       const { enabled, schedule } = config.get('notify.retrySendingEmails')
       if (!enabled) {
-        logger.info('Notify worker is disabled')
+        logger.info(
+          { event: { action: 'notify-worker-disabled' } },
+          'Notify worker is disabled'
+        )
         return
       }
 

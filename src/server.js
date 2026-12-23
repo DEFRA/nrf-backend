@@ -7,10 +7,10 @@ import { auth } from './plugins/auth.js'
 import { router } from './plugins/router.js'
 import { notifyWorker } from './plugins/notify-worker.js'
 import { ssclSftp } from './plugins/sscl-sftp.js'
-import { requestLogger } from './common/helpers/logging/request-logger.js'
+import { getRequestLogger } from './common/helpers/logging/request-logger.js'
 import { failAction } from './common/helpers/fail-action.js'
 import { pulse } from './common/helpers/pulse.js'
-import { requestTracing } from './common/helpers/request-tracing.js'
+import { getRequestTracing } from './common/helpers/request-tracing.js'
 import { setupProxy } from './common/helpers/proxy/setup-proxy.js'
 import { postgres } from './common/helpers/postgres.js'
 
@@ -51,8 +51,8 @@ async function createServer() {
   // router         - routes used in the app
   // ssclSftp       - SSCL file exchange over SFTP (test route behind a flag)
   await server.register([
-    requestLogger,
-    requestTracing,
+    getRequestLogger(),
+    getRequestTracing(),
     secureContext,
     pulse,
     auth,

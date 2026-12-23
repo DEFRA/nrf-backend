@@ -11,7 +11,6 @@ import { config } from '../../config.js'
 import { createLogger } from '../../common/helpers/logging/logger.js'
 
 const logger = createLogger()
-const traceHeaderName = config.get('tracing.header')
 
 /**
  * Get the CDP Uploader base URL
@@ -46,6 +45,7 @@ export async function initiateUpload({
   const url = `${baseUrl}/initiate`
 
   logger.info(
+    { event: { action: 'initiate-upload' } },
     `Initiating upload - url: ${url}, s3Bucket: ${s3Bucket}, s3Path: ${s3Path}, maxFileSize: ${maxFileSize}`
   )
 
@@ -60,7 +60,7 @@ export async function initiateUpload({
 
     const { payload } = await Wreck.post(url, {
       payload: JSON.stringify(body),
-      headers: withTraceId(traceHeaderName, {
+      headers: withTraceId(config.get('tracing.header'), {
         'Content-Type': 'application/json'
       }),
       json: true
@@ -96,12 +96,15 @@ export async function getUploadStatus(uploadId) {
   const baseUrl = getCdpUploaderUrl()
   const url = `${baseUrl}/status/${uploadId}`
 
-  logger.info(`Fetching upload status - url: ${url}, uploadId: ${uploadId}`)
+  logger.info(
+    { event: { action: 'fetch-upload-status' } },
+    `Fetching upload status - url: ${url}, uploadId: ${uploadId}`
+  )
 
   try {
     const { payload } = await Wreck.get(url, {
       json: true,
-      headers: withTraceId(traceHeaderName)
+      headers: withTraceId(config.get('tracing.header'))
     })
 
     return {
@@ -129,12 +132,15 @@ export async function getUploadDetails(uploadId) {
   const baseUrl = getCdpUploaderUrl()
   const url = `${baseUrl}/status/${uploadId}`
 
-  logger.info(`Fetching upload details - url: ${url}, uploadId: ${uploadId}`)
+  logger.info(
+    { event: { action: 'fetch-upload-details' } },
+    `Fetching upload details - url: ${url}, uploadId: ${uploadId}`
+  )
 
   try {
     const { payload } = await Wreck.get(url, {
       json: true,
-      headers: withTraceId(traceHeaderName)
+      headers: withTraceId(config.get('tracing.header'))
     })
 
     return payload

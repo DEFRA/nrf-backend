@@ -7,7 +7,7 @@ describe('setupProxy', () => {
     config.set('httpProxy', null)
   })
 
-  test('Should not setup proxy if the environment variable is not set', () => {
+  it('Should not setup proxy if the environment variable is not set', () => {
     config.set('httpProxy', null)
     setupProxy()
 
@@ -18,7 +18,7 @@ describe('setupProxy', () => {
     expect(undiciDispatcher).not.toBeInstanceOf(ProxyAgent)
   })
 
-  test('Should setup proxy if the environment variable is set', () => {
+  it('Should setup proxy if the environment variable is set', () => {
     config.set('httpProxy', 'http://localhost:8080')
     setupProxy()
     expect(global?.GLOBAL_AGENT?.HTTP_PROXY).toBe('http://localhost:8080')

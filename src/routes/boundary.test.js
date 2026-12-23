@@ -26,7 +26,7 @@ async function uploadFileAndWaitUntilReady(server, fileBuffer, filename) {
     }
   })
 
-  expect(initiateRes.statusCode).toBe(statusCodes.ok)
+  expect(initiateRes.statusCode).toBe(200)
   const { uploadId, uploadUrl } = JSON.parse(initiateRes.payload)
 
   // Upload the file directly to the CDP Uploader test container
@@ -93,7 +93,7 @@ describe('Boundary routes', () => {
         url: `/boundary/check/${uploadId}`
       })
 
-      expect(response.statusCode).toBe(statusCodes.ok)
+      expect(response.statusCode).toBe(200)
       const body = JSON.parse(response.payload)
       expect(body.type).toBe('FeatureCollection')
       expect(body.boundaryFilename).toBe('test-boundary.geojson')
@@ -114,7 +114,7 @@ describe('Boundary routes', () => {
         url: `/boundary/check/${nonExistentUploadId}`
       })
 
-      expect(response.statusCode).toBe(statusCodes.notFound)
+      expect(response.statusCode).toBe(404)
     })
 
     it('should return 400 when upload is not ready', async () => {
@@ -134,7 +134,7 @@ describe('Boundary routes', () => {
         url: `/boundary/check/${uploadId}`
       })
 
-      expect(response.statusCode).toBe(statusCodes.badRequest)
+      expect(response.statusCode).toBe(400)
       const body = JSON.parse(response.payload)
       expect(body.error).toBe('upload_not_ready')
     })
@@ -156,7 +156,7 @@ describe('Boundary routes', () => {
         url: `/boundary/check/${uploadId}`
       })
 
-      expect(response.statusCode).toBe(statusCodes.badRequest)
+      expect(response.statusCode).toBe(400)
       const body = JSON.parse(response.payload)
       expect(body.error).toBe('unsupported_file_type')
     }, 30_000)
@@ -226,7 +226,7 @@ describe('Boundary routes', () => {
         url: `/boundary/check/${uploadId}`
       })
 
-      expect(response.statusCode).toBe(statusCodes.badRequest)
+      expect(response.statusCode).toBe(400)
       const body = JSON.parse(response.payload)
       expect(body.error).toBe('Invalid geometry')
       expect(body.boundaryGeometryOriginal).toEqual(mockOriginalGeometry)
@@ -250,7 +250,7 @@ describe('Boundary routes', () => {
         url: `/boundary/check/${uploadId}`
       })
 
-      expect(response.statusCode).toBe(statusCodes.badGateway)
+      expect(response.statusCode).toBe(502)
       const body = JSON.parse(response.payload)
       expect(body.error).toBe('Service unavailable')
     }, 30_000)
@@ -266,7 +266,7 @@ describe('Boundary routes', () => {
         url: '/boundary/check/f6b667d8-998f-4f55-8a20-204c0c289147'
       })
 
-      expect(response.statusCode).toBe(statusCodes.notFound)
+      expect(response.statusCode).toBe(404)
       const body = JSON.parse(response.payload)
       expect(body.error).toBe('upload_file_missing')
 
@@ -347,7 +347,7 @@ describe('Boundary routes', () => {
         url: '/boundary/check/f6b667d8-998f-4f55-8a20-204c0c289147'
       })
 
-      expect(response.statusCode).toBe(statusCodes.badRequest)
+      expect(response.statusCode).toBe(400)
       const body = JSON.parse(response.payload)
       expect(body.error).toBe('file_rejected_by_uploader')
 
@@ -375,7 +375,7 @@ describe('Boundary routes', () => {
         url: '/boundary/check/f6b667d8-998f-4f55-8a20-204c0c289147'
       })
 
-      expect(response.statusCode).toBe(statusCodes.badGateway)
+      expect(response.statusCode).toBe(502)
       const body = JSON.parse(response.payload)
       expect(body.error).toBe('s3_download_failed')
 
@@ -408,7 +408,7 @@ describe('Boundary routes', () => {
         url: '/boundary/check/f6b667d8-998f-4f55-8a20-204c0c289147'
       })
 
-      expect(response.statusCode).toBe(statusCodes.ok)
+      expect(response.statusCode).toBe(200)
       expect(s3Client.downloadFromS3).toHaveBeenCalledWith(
         'boundaries',
         'uploads/test.geojson'
@@ -447,7 +447,7 @@ describe('Boundary routes', () => {
         url: '/boundary/check/f6b667d8-998f-4f55-8a20-204c0c289147'
       })
 
-      expect(response.statusCode).toBe(statusCodes.badRequest)
+      expect(response.statusCode).toBe(400)
       const body = JSON.parse(response.payload)
       expect(body.error).toBe('zip_too_many_files')
       expect(checkBoundary).not.toHaveBeenCalled()
@@ -482,7 +482,7 @@ describe('Boundary routes', () => {
         url: '/boundary/check/f6b667d8-998f-4f55-8a20-204c0c289147'
       })
 
-      expect(response.statusCode).toBe(statusCodes.badRequest)
+      expect(response.statusCode).toBe(400)
       const body = JSON.parse(response.payload)
       expect(body.error).toBe('zip_entry_too_large')
       expect(checkBoundary).not.toHaveBeenCalled()
@@ -520,7 +520,7 @@ describe('Boundary routes', () => {
         url: '/boundary/check/f6b667d8-998f-4f55-8a20-204c0c289147'
       })
 
-      expect(response.statusCode).toBe(statusCodes.badRequest)
+      expect(response.statusCode).toBe(400)
       const body = JSON.parse(response.payload)
       expect(body.error).toBe('zip_missing_shapefile_parts')
       expect(checkBoundary).not.toHaveBeenCalled()
@@ -562,7 +562,7 @@ describe('Boundary routes', () => {
         url: '/boundary/check/f6b667d8-998f-4f55-8a20-204c0c289147'
       })
 
-      expect(response.statusCode).toBe(statusCodes.ok)
+      expect(response.statusCode).toBe(200)
       expect(checkBoundary).toHaveBeenCalledWith(
         expect.any(Buffer),
         'clean.zip',
@@ -615,7 +615,7 @@ describe('Boundary routes', () => {
         url: '/boundary/check/f6b667d8-998f-4f55-8a20-204c0c289147'
       })
 
-      expect(response.statusCode).toBe(statusCodes.ok)
+      expect(response.statusCode).toBe(200)
       const body = JSON.parse(response.payload)
       expect(body.boundaryFilename).toBe('alpha.shp')
       expect(checkBoundary).toHaveBeenCalled()
@@ -715,7 +715,7 @@ describe('Boundary routes', () => {
         url: '/boundary/check/f6b667d8-998f-4f55-8a20-204c0c289147'
       })
 
-      expect(response.statusCode).toBe(statusCodes.badRequest)
+      expect(response.statusCode).toBe(400)
       const body = JSON.parse(response.payload)
       expect(body.error).toBe('unsafe_filename')
       expect(checkBoundary).not.toHaveBeenCalled()
@@ -755,7 +755,7 @@ describe('Boundary routes', () => {
         url: '/boundary/check/f6b667d8-998f-4f55-8a20-204c0c289147'
       })
 
-      expect(response.statusCode).toBe(statusCodes.badRequest)
+      expect(response.statusCode).toBe(400)
       const body = JSON.parse(response.payload)
       expect(body.error).toBe('unsafe_filename')
       expect(checkBoundary).not.toHaveBeenCalled()
@@ -795,7 +795,7 @@ describe('Boundary routes', () => {
         payload: { geometry: validGeometry }
       })
 
-      expect(response.statusCode).toBe(statusCodes.ok)
+      expect(response.statusCode).toBe(200)
       expect(JSON.parse(response.payload)).toEqual(mockGeojson)
       expect(checkBoundaryGeometry).toHaveBeenCalledWith(validGeometry)
     })
@@ -814,7 +814,7 @@ describe('Boundary routes', () => {
         payload: { geometry: validGeometry }
       })
 
-      expect(response.statusCode).toBe(statusCodes.badRequest)
+      expect(response.statusCode).toBe(400)
       expect(JSON.parse(response.payload)).toEqual({
         error: 'Invalid geometry',
         boundaryGeometryOriginal: { type: 'Polygon', coordinates: [] },
@@ -833,7 +833,20 @@ describe('Boundary routes', () => {
         payload: { geometry: validGeometry }
       })
 
-      expect(response.statusCode).toBe(statusCodes.badGateway)
+      expect(response.statusCode).toBe(502)
+    })
+
+    it("should reject a Feature whose geometry type isn't a geometry", async () => {
+      const response = await getServer().inject({
+        method: 'POST',
+        url: '/boundary/check',
+        payload: {
+          geometry: { type: 'Feature', geometry: { type: 'Feature' } }
+        }
+      })
+
+      expect(response.statusCode).toBe(400)
+      expect(checkBoundaryGeometry).not.toHaveBeenCalled()
     })
 
     it('should reject a request with no geometry', async () => {
@@ -843,7 +856,7 @@ describe('Boundary routes', () => {
         payload: {}
       })
 
-      expect(response.statusCode).toBe(statusCodes.badRequest)
+      expect(response.statusCode).toBe(400)
       expect(checkBoundaryGeometry).not.toHaveBeenCalled()
     })
 
@@ -858,7 +871,7 @@ describe('Boundary routes', () => {
         payload: { geometry: validGeometry }
       })
 
-      expect(response.statusCode).toBe(statusCodes.badGateway)
+      expect(response.statusCode).toBe(502)
       const body = JSON.parse(response.payload)
       expect(body.error).toBeDefined()
     })
