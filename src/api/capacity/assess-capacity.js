@@ -5,15 +5,30 @@ import { CAPACITY_OUTCOMES } from '@defra/nrf-library'
  */
 
 /**
+ * The housing units of a quote and of the original commitment certificate it
+ * amends.
+ * @typedef {object} QuoteAndOriginalUnits
+ * @property {number} housingUnits the units on the quote
+ * @property {number | null} originalUnits the original certificate's units, or null when the request is not an amendment of one
+ */
+
+/**
+ * Whether an original commitment certificate covers all of a quote's housing
+ * units: it is for at least as many. A quote that is not an amendment of a
+ * committed original is never covered.
+ *
+ * @param {QuoteAndOriginalUnits} params
+ * @returns {boolean}
+ */
+export const originalCoversUnits = ({ housingUnits, originalUnits }) =>
+  originalUnits !== null && housingUnits <= originalUnits
+
+/**
  * Whether the EDP has capacity left for a request to use. An amendment of a
  * committed original only needs capacity for the units it adds, and needs none
  * when the original certificate already covers all its units.
  *
- * @param {object} params
- * @param {number} params.housingUnits the units on the quote
- * @param {number | null} params.originalUnits the original certificate's units, or null when the request is not an amendment of one
- * @param {number} params.capacityHeld
- * @param {number} params.edpCapacity
+ * @param {QuoteAndOriginalUnits & { capacityHeld: number, edpCapacity: number }} params
  * @returns {CapacityOutcome}
  */
 export const assessCapacity = ({
@@ -22,7 +37,7 @@ export const assessCapacity = ({
   capacityHeld,
   edpCapacity
 }) => {
-  if (originalUnits !== null && housingUnits <= originalUnits) {
+  if (originalCoversUnits({ housingUnits, originalUnits })) {
     return CAPACITY_OUTCOMES.originalCoversUnits
   }
   const unitsNeeded = housingUnits - (originalUnits ?? 0)

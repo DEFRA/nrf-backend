@@ -5,6 +5,9 @@ export const testEdpCapacity = 15780
 export const originalUnits = 1000
 export const amendedUnits = 1200
 
+// The units of a new quote that an original certificate for originalUnits covers
+export const coveredUnits = 800
+
 export const capacityOutcome = {
   enough: 'enough_capacity',
   notEnough: 'not_enough_capacity',
