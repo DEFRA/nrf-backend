@@ -393,6 +393,21 @@ export const createCommittedQuote = async ({ server, units }) => {
 }
 
 /**
+ * A response's status and its body parsed from JSON.
+ * @template T
+ * @typedef {{ statusCode: number, body: T }} ParsedResponse
+ */
+
+/**
+ * @param {import('@hapi/hapi').ServerInjectResponse} response
+ * @returns {ParsedResponse<any>}
+ */
+const parseResponse = (response) => ({
+  statusCode: response.statusCode,
+  body: JSON.parse(response.payload)
+})
+
+/**
  * A capacity check payload, loosely typed so tests can send invalid values.
  * @typedef {object} CapacityCheckTestPayload
  * @property {unknown} [housingUnits]
@@ -404,7 +419,7 @@ export const createCommittedQuote = async ({ server, units }) => {
  * @param {object} params
  * @param {import('@hapi/hapi').Server} params.server
  * @param {CapacityCheckTestPayload} params.payload
- * @returns {Promise<{ statusCode: number, body: { outcome?: string } }>} the response status and parsed body
+ * @returns {Promise<ParsedResponse<{ outcome?: string }>>}
  */
 export const checkCapacity = async ({ server, payload }) => {
   const response = await server.inject({
@@ -412,7 +427,21 @@ export const checkCapacity = async ({ server, payload }) => {
     url: '/capacity/check',
     payload
   })
-  return { statusCode: response.statusCode, body: JSON.parse(response.payload) }
+  return parseResponse(response)
+}
+
+/**
+ * @param {object} params
+ * @param {import('@hapi/hapi').Server} params.server
+ * @param {number | string} params.edpId a string only to send an invalid id
+ * @returns {Promise<ParsedResponse<{ capacityHeld?: number }>>}
+ */
+export const getCapacityHeld = async ({ server, edpId }) => {
+  const response = await server.inject({
+    method: 'GET',
+    url: `/edps/${edpId}/capacity-held`
+  })
+  return parseResponse(response)
 }
 
 /**

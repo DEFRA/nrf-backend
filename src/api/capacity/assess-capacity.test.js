@@ -1,6 +1,7 @@
 import { assessCapacity } from './assess-capacity.js'
 import {
   capacityOutcome,
+  heldUnits,
   coveredUnits,
   originalUnits,
   testEdpCapacity as edpCapacity
@@ -24,7 +25,7 @@ describe('assessCapacity', () => {
         assessCapacity({
           housingUnits,
           originalUnits: null,
-          capacityHeld: 15000,
+          capacityHeld: heldUnits,
           edpCapacity
         })
       ).toBe(expected)
