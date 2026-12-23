@@ -152,6 +152,36 @@ function toFeatureCollection(input) {
   }
 }
 
+/**
+ * Turns a failed boundary check reply into the error result, keeping any
+ * geometry and metadata the impact assessor sent so the page can show them.
+ * @param {Response} response - The impact assessor's non-2xx reply
+ * @param {string} url - The URL that was called, for the log
+ * @returns {Promise<{ error: string, statusCode: number, boundaryGeometryOriginal?: GeoJson, boundaryGeometryWgs84?: GeoJson, boundaryMetadata?: unknown }>} The error result
+ */
+async function boundaryCheckFailure(response, url) {
+  const errorBody = await response.json().catch(() => ({}))
+  const code =
+    errorBody.error ?? errorBody.detail ?? BOUNDARY_ERRORS.SERVICE.CHECK_FAILED
+  logger.error(
+    { url, statusCode: response.status, code },
+    'Boundary check failed'
+  )
+  return {
+    error: code,
+    statusCode: response.status,
+    ...(errorBody.boundaryGeometryOriginal && {
+      boundaryGeometryOriginal: errorBody.boundaryGeometryOriginal
+    }),
+    ...(errorBody.boundaryGeometryWgs84 && {
+      boundaryGeometryWgs84: errorBody.boundaryGeometryWgs84
+    }),
+    ...(errorBody.boundaryMetadata && {
+      boundaryMetadata: errorBody.boundaryMetadata
+    })
+  }
+}
+
 async function postBoundaryCheck(
   blob,
   filename,
@@ -177,28 +207,7 @@ async function postBoundaryCheck(
     })
 
     if (!response.ok) {
-      const errorBody = await response.json().catch(() => ({}))
-      const code =
-        errorBody.error ??
-        errorBody.detail ??
-        BOUNDARY_ERRORS.SERVICE.CHECK_FAILED
-      logger.error(
-        { url, statusCode: response.status, code },
-        'Boundary check failed'
-      )
-      return {
-        error: code,
-        statusCode: response.status,
-        ...(errorBody.boundaryGeometryOriginal && {
-          boundaryGeometryOriginal: errorBody.boundaryGeometryOriginal
-        }),
-        ...(errorBody.boundaryGeometryWgs84 && {
-          boundaryGeometryWgs84: errorBody.boundaryGeometryWgs84
-        }),
-        ...(errorBody.boundaryMetadata && {
-          boundaryMetadata: errorBody.boundaryMetadata
-        })
-      }
+      return boundaryCheckFailure(response, url)
     }
 
     const geojson = await response.json()
