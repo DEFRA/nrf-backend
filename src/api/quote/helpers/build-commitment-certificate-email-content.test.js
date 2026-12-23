@@ -40,19 +40,16 @@ describe('buildCommitmentCertificateEmailContent', () => {
     [1, '1 unit'],
     [10, '10 units'],
     [housingUnitsInThousands, `${housingUnitsInThousandsText} units`]
-  ])(
-    'states that the development is planned to have housing with a total of %j units, shown as %s',
-    (housingUnits, residentialUnits) => {
-      const { content } = buildCommitmentCertificateEmailContent({
-        ...validCommitmentCertificateEmailInput,
-        housingUnits
-      })
+  ])('shows %j housing units as "%s"', (housingUnits, residentialUnits) => {
+    const { content } = buildCommitmentCertificateEmailContent({
+      ...validCommitmentCertificateEmailInput,
+      housingUnits
+    })
 
-      expect(content).toContain(
-        `The relevant development is planned to have housing with a total of ${residentialUnits}.`
-      )
-    }
-  )
+    expect(content).toContain(
+      `The relevant development is planned to have housing with a total of ${residentialUnits}.`
+    )
+  })
 
   it.each([
     [1100, 1122, '£1,100', '£1,122'],

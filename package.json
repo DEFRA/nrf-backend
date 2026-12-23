@@ -38,7 +38,7 @@
     "@defra/cdp-auditing": "^0.7.0",
     "@defra/hapi-secure-context": "^0.4.2",
     "@defra/hapi-tracing": "^1.30.2",
-    "@defra/nrf-library": "github:DEFRA/nrf-library#3e56bea81088a93bc152e343cc929adce09f40dc",
+    "@defra/nrf-library": "github:DEFRA/nrf-library#v5.1.0",
     "@elastic/ecs-pino-format": "^1.5.0",
     "@hapi/boom": "^10.0.1",
     "@hapi/hapi": "^21.4.14",
