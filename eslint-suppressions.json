@@ -1,0 +1,205 @@
+{
+  "src/api/private-beta-users/add-controller.js": {
+    "local/no-path-or-ticket-in-comment": {
+      "count": 1
+    }
+  },
+  "src/api/quote/delete-controller.test.js": {
+    "no-restricted-syntax": {
+      "count": 3
+    }
+  },
+  "src/api/quote/email-quote-link-controller.test.js": {
+    "no-restricted-syntax": {
+      "count": 5
+    }
+  },
+  "src/api/quote/get-all-controller.test.js": {
+    "no-restricted-syntax": {
+      "count": 4
+    }
+  },
+  "src/api/quote/get-controller.test.js": {
+    "no-restricted-syntax": {
+      "count": 3
+    }
+  },
+  "src/api/quote/redeem-token-controller.test.js": {
+    "no-restricted-syntax": {
+      "count": 1
+    }
+  },
+  "src/api/quote/resend-link-controller.test.js": {
+    "no-restricted-syntax": {
+      "count": 6
+    }
+  },
+  "src/api/quote/validation/compare-boundaries-payload-schema.js": {
+    "local/joi-bounded": {
+      "count": 1
+    }
+  },
+  "src/api/quote/validation/patch-schema.js": {
+    "local/joi-bounded": {
+      "count": 2
+    }
+  },
+  "src/common/constants/notify-status.js": {
+    "local/no-path-or-ticket-in-comment": {
+      "count": 1
+    }
+  },
+  "src/common/constants/status-codes.js": {
+    "local/no-path-or-ticket-in-comment": {
+      "count": 1
+    }
+  },
+  "src/common/helpers/cdp-uploader-health.js": {
+    "no-restricted-syntax": {
+      "count": 3
+    }
+  },
+  "src/common/helpers/fail-action.test.js": {
+    "no-restricted-syntax": {
+      "count": 1
+    }
+  },
+  "src/common/helpers/logging/logger-options.js": {
+    "no-restricted-syntax": {
+      "count": 4
+    }
+  },
+  "src/common/helpers/logging/logger-options.test.js": {
+    "no-restricted-syntax": {
+      "count": 10
+    }
+  },
+  "src/common/helpers/postgres.js": {
+    "local/joi-bounded": {
+      "count": 5
+    }
+  },
+  "src/common/helpers/postgres.test.js": {
+    "no-restricted-syntax": {
+      "count": 12
+    }
+  },
+  "src/common/helpers/proxy/setup-proxy.js": {
+    "no-restricted-syntax": {
+      "count": 1
+    }
+  },
+  "src/common/helpers/proxy/setup-proxy.test.js": {
+    "no-restricted-syntax": {
+      "count": 2
+    }
+  },
+  "src/common/helpers/start-server.js": {
+    "no-restricted-syntax": {
+      "count": 2
+    }
+  },
+  "src/common/helpers/start-server.test.js": {
+    "no-restricted-properties": {
+      "count": 1
+    },
+    "no-restricted-syntax": {
+      "count": 4
+    }
+  },
+  "src/index.js": {
+    "no-restricted-syntax": {
+      "count": 1
+    }
+  },
+  "src/plugins/notify-worker.js": {
+    "local/no-path-or-ticket-in-comment": {
+      "count": 1
+    },
+    "no-restricted-syntax": {
+      "count": 1
+    }
+  },
+  "src/routes/boundary.js": {
+    "local/joi-bounded": {
+      "count": 1
+    },
+    "local/no-path-or-ticket-in-comment": {
+      "count": 2
+    },
+    "no-restricted-syntax": {
+      "count": 6
+    }
+  },
+  "src/routes/boundary.test.js": {
+    "no-restricted-syntax": {
+      "count": 23
+    }
+  },
+  "src/routes/upload.integration.test.js": {
+    "no-restricted-syntax": {
+      "count": 3
+    }
+  },
+  "src/routes/upload.test.js": {
+    "no-restricted-syntax": {
+      "count": 3
+    }
+  },
+  "src/routes/version.test.js": {
+    "no-restricted-syntax": {
+      "count": 1
+    }
+  },
+  "src/services/cdp-uploader/cdp-uploader.js": {
+    "no-restricted-syntax": {
+      "count": 4
+    }
+  },
+  "src/services/db/private-beta-users/columns.js": {
+    "local/no-path-or-ticket-in-comment": {
+      "count": 1
+    }
+  },
+  "src/services/impact-assessor/impact-assessor.js": {
+    "local/joi-bounded": {
+      "count": 1
+    },
+    "no-restricted-syntax": {
+      "count": 3
+    }
+  },
+  "src/services/s3/s3-client.js": {
+    "no-restricted-syntax": {
+      "count": 1
+    }
+  },
+  "src/services/send-email/notify-client.test.js": {
+    "no-restricted-syntax": {
+      "count": 2
+    }
+  },
+  "src/services/send-email/poll-notify-email-statuses.js": {
+    "no-restricted-syntax": {
+      "count": 1
+    }
+  },
+  "src/services/send-email/retry-failed-quote-emails.js": {
+    "local/no-path-or-ticket-in-comment": {
+      "count": 1
+    },
+    "no-restricted-syntax": {
+      "count": 1
+    }
+  },
+  "src/services/sns/publish-event.js": {
+    "no-restricted-syntax": {
+      "count": 1
+    }
+  },
+  "src/test-utils/mock-logger.js": {
+    "local/no-path-or-ticket-in-comment": {
+      "count": 1
+    }
+  }
+}
