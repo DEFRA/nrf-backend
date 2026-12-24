@@ -24,6 +24,18 @@ export const COMMITMENT_CERTIFICATE_UNAVAILABLE = 'unavailable'
  */
 
 /**
+ * The quote's certificate, as written by the transaction.
+ * @typedef {object} CreatedCommitmentCertificate
+ * @property {string} userId the users.id of the user who completed request to use
+ * @property {Date} createdAt the stored commitment_certificate_created_at
+ * @property {boolean} disableAnalyticsAudit whether the quote was created with analytics and audit turned off
+ */
+
+/**
+ * @typedef {Omit<CreatedCommitmentCertificate, 'userId'> & { quoteId: number }} ClaimedCertificate
+ */
+
+/**
  * Saves the user, and the organisation and relationship if any, that request
  * to use was completed under, and records them on the quote.
  *
@@ -32,7 +44,7 @@ export const COMMITMENT_CERTIFICATE_UNAVAILABLE = 'unavailable'
  * @param {number} params.quoteId
  * @param {RequestToUseUser} params.user
  * @param {RequestToUseOrganisation} [params.organisation] absent for an individual
- * @returns {Promise<void>}
+ * @returns {Promise<string>} the user's id
  */
 const saveRequestToUseUser = async ({ db, quoteId, user, organisation }) => {
   const userId = await dbSaveRequestToUseUser({ db, user })
@@ -46,6 +58,7 @@ const saveRequestToUseUser = async ({ db, quoteId, user, organisation }) => {
     userId,
     organisationDefraId: organisation?.defraId
   })
+  return userId
 }
 
 /**
@@ -76,7 +89,7 @@ const requestReassessment = async ({ db, quoteId, reassessImpact }) => {
  * @param {object} params
  * @param {import('../../../common/helpers/postgres.js').Db} params.db
  * @param {string} params.reference
- * @returns {Promise<number | undefined>} the quote's id, or undefined when unavailable
+ * @returns {Promise<ClaimedCertificate | undefined>} undefined when unavailable
  */
 const claimCertificate = async ({ db, reference }) => {
   const { rows } = await db.query(
@@ -84,10 +97,17 @@ const claimCertificate = async ({ db, reference }) => {
      SET commitment_certificate_created_at = now()
      WHERE reference = $1
        AND commitment_certificate_created_at IS NULL
-     RETURNING id`,
+     RETURNING id, commitment_certificate_created_at, disable_analytics_audit`,
     [reference]
   )
-  return rows[0]?.id
+  const [row] = rows
+  return (
+    row && {
+      quoteId: row.id,
+      createdAt: row.commitment_certificate_created_at,
+      disableAnalyticsAudit: row.disable_analytics_audit ?? false
+    }
+  )
 }
 
 /**
@@ -109,7 +129,7 @@ const claimCertificate = async ({ db, reference }) => {
  * @param {RequestToUseOrganisation} [params.organisation] absent for an individual
  * @param {import('./save-request-to-use-answers.js').RequestToUseAnswers} params.answers
  * @param {ReassessImpact} [params.reassessImpact] present when the impact must be assessed again
- * @returns {Promise<{ outcome: 'created' | 'unavailable', impactRequestedAt?: Date }>} `unavailable` when the quote is unknown or already has a certificate; impactRequestedAt when a re-assessment was requested
+ * @returns {Promise<{ outcome: 'created' | 'unavailable', certificate?: CreatedCommitmentCertificate, impactRequestedAt?: Date }>} `unavailable`, with no certificate, when the quote is unknown or already has a certificate; impactRequestedAt when a re-assessment was requested
  */
 export const dbCreateCommitmentCertificate = ({
   db,
@@ -124,10 +144,11 @@ export const dbCreateCommitmentCertificate = ({
     db,
     work: async (client) => {
       await dbLockRequestToUseUser({ db: client, defraId: user.defraId })
-      const quoteId = await claimCertificate({ db: client, reference })
-      if (quoteId === undefined) {
+      const claimed = await claimCertificate({ db: client, reference })
+      if (!claimed) {
         return { outcome: COMMITMENT_CERTIFICATE_UNAVAILABLE }
       }
+      const { quoteId, createdAt, disableAnalyticsAudit } = claimed
 
       await dbSaveLevyCalculation({
         db: client,
@@ -138,7 +159,12 @@ export const dbCreateCommitmentCertificate = ({
       // The user is locked before the quote row is updated again: a second
       // update re-runs the quote's foreign key checks, which share-lock the
       // creator's users row, and two requests for that user would deadlock.
-      await saveRequestToUseUser({ db: client, quoteId, user, organisation })
+      const userId = await saveRequestToUseUser({
+        db: client,
+        quoteId,
+        user,
+        organisation
+      })
       await dbSaveRequestToUseAnswers({
         db: client,
         quoteId,
@@ -148,6 +174,10 @@ export const dbCreateCommitmentCertificate = ({
       const impactRequestedAt = reassessImpact
         ? await requestReassessment({ db: client, quoteId, reassessImpact })
         : undefined
-      return { outcome: COMMITMENT_CERTIFICATE_CREATED, impactRequestedAt }
+      return {
+        outcome: COMMITMENT_CERTIFICATE_CREATED,
+        certificate: { userId, createdAt, disableAnalyticsAudit },
+        impactRequestedAt
+      }
     }
   })

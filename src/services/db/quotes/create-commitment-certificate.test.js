@@ -16,6 +16,8 @@ import {
   otherDefraId,
   otherUserId,
   savedUserId,
+  testCertificateCreatedAt,
+  testCreatedCertificate,
   testQuoteId,
   testReference
 } from '../../../test-utils/fixtures/quotePayloads.js'
@@ -24,14 +26,20 @@ import { fakePool, statements } from '../../../test-utils/fake-pool.js'
 describe('dbCreateCommitmentCertificate', () => {
   const reference = testReference
   const userLock = 'pg_advisory_xact_lock'
-  const stamped = [{ id: testQuoteId }]
+  const stamped = [
+    {
+      id: testQuoteId,
+      commitment_certificate_created_at: testCertificateCreatedAt,
+      disable_analytics_audit: false
+    }
+  ]
 
   const impactRequestedAt = new Date(IMPACT_REQUESTED_AT)
 
   /**
    * A pool whose client answers each statement as the database would.
    * @param {object} params
-   * @param {Array<{ id: number }>} params.stampRows - the quotes the commitment certificate stamp updates
+   * @param {Array<Record<string, unknown>>} params.stampRows - the quotes the commitment certificate stamp updates
    * @param {Array<Record<string, unknown>>} [params.usersByEmail] - the users found by email
    * @param {Array<Record<string, unknown>>} [params.usersByDefraId] - the users found by Defra ID
    * @returns {ReturnType<typeof fakePool>}
@@ -90,6 +98,26 @@ describe('dbCreateCommitmentCertificate', () => {
     expect(params).toEqual([reference])
   })
 
+  it.each([
+    [true, true],
+    [false, false],
+    [null, false]
+  ])(
+    'returns the stored certificate time and audit opt-out of the stamped quote (stored %s, returned %s)',
+    async (stored, disableAnalyticsAudit) => {
+      const { db } = setup({
+        stampRows: [{ ...stamped[0], disable_analytics_audit: stored }]
+      })
+
+      const { certificate: returned } = await commit(db)
+
+      expect(returned).toEqual({
+        ...testCreatedCertificate,
+        disableAnalyticsAudit
+      })
+    }
+  )
+
   it('locks the Defra ID user before it stamps the quote', async () => {
     const { client, db } = setup({ stampRows: stamped })
 
@@ -109,6 +137,7 @@ describe('dbCreateCommitmentCertificate', () => {
 
     expect(result).toEqual({
       outcome: COMMITMENT_CERTIFICATE_CREATED,
+      certificate: testCreatedCertificate,
       impactRequestedAt: undefined
     })
     expect(statements(client)).toEqual([
@@ -207,6 +236,7 @@ describe('dbCreateCommitmentCertificate', () => {
 
     expect(result).toEqual({
       outcome: COMMITMENT_CERTIFICATE_CREATED,
+      certificate: testCreatedCertificate,
       impactRequestedAt
     })
     expect(statements(client).slice(-3)).toEqual([

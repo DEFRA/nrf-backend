@@ -22,7 +22,12 @@ vi.mock('../../../common/helpers/logging/logger.js', async () =>
 )
 
 const { id, reference } = commitmentCertificateEmailQuoteRow
-const quoteWithoutLpas = { id, reference, lpaNames: [] }
+const quoteWithoutLpas = {
+  id,
+  reference,
+  lpaNames: [],
+  disableAnalyticsAudit: false
+}
 
 describe('recoverQuoteLpaNames', () => {
   const mswServer = setupImpactAssessorMswServer()
@@ -63,7 +68,10 @@ describe('recoverQuoteLpaNames', () => {
     ])
     expect(audit).toHaveBeenCalledWith(
       expect.objectContaining({
-        context: { quote: { reference, lpaNames: QUOTE_LPA_NAMES } }
+        context: {
+          internal: false,
+          quote: { reference, lpaNames: QUOTE_LPA_NAMES }
+        }
       })
     )
     expect(lpaNames).toEqual(QUOTE_LPA_NAMES)
