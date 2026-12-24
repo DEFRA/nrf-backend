@@ -1,4 +1,6 @@
 import { randomInt } from 'node:crypto'
+import { mockNotifyClient } from '../../test-utils/mock-notify-client.js'
+import { setupImpactAssessorMswServer } from '../../test-utils/impact-assessor-handlers.js'
 import { setupTestServer } from '../../test-utils/setup-test-server.js'
 import { insertQuoteRow } from '../../test-utils/capacity-test-helpers.js'
 import {
@@ -8,9 +10,17 @@ import {
   originalUnits
 } from '../../test-utils/fixtures/capacity.js'
 import { INVALID_IDS } from '../../test-utils/fixtures/invalid-inputs.js'
-import { getCapacityHeld } from '../../test-utils/quote-request-helpers.js'
+import {
+  createCommittedQuote,
+  getCapacityHeld
+} from '../../test-utils/quote-request-helpers.js'
+
+vi.mock('@defra/cdp-auditing')
+vi.mock('../../services/send-email/notify-client.js')
+vi.mock('../../services/sns/publish-event.js')
 
 describe('Capacity held endpoint', () => {
+  setupImpactAssessorMswServer()
   const getServer = setupTestServer()
   let server
   let db
@@ -52,28 +62,53 @@ describe('Capacity held endpoint', () => {
     })
   })
 
-  it('should go up by the units of each request to use submitted', async () => {
-    await insertQuote({ units: heldUnits })
-    expect((await getCapacityHeld({ server, edpId })).body).toEqual({
-      capacityHeld: heldUnits
+  describe('when requests to use are submitted', () => {
+    beforeEach(() => {
+      mockNotifyClient()
     })
 
-    await insertQuote({ units: 100 })
-    expect((await getCapacityHeld({ server, edpId })).body).toEqual({
-      capacityHeld: heldUnits + 100
-    })
-  })
+    /**
+     * Submits a request to use in the test's EDP, to be deleted after the test.
+     * @param {Omit<Parameters<typeof createCommittedQuote>[0], 'server' | 'edpId'>} answers
+     * @returns {Promise<string>} the quote's reference
+     */
+    const submitRequestToUse = async (answers) => {
+      const reference = await createCommittedQuote({
+        server,
+        edpId,
+        ...answers
+      })
+      insertedReferences.push(reference)
+      return reference
+    }
 
-  it('should go up by only the additional units of an amendment', async () => {
-    const originalNrlReference = await insertQuote({ units: originalUnits })
-    await insertQuote({
-      units: amendedUnits,
-      originalNrlReference,
-      ...levyAmendment
+    it('should go up by the units submitted', async () => {
+      await submitRequestToUse({ units: heldUnits })
+      expect((await getCapacityHeld({ server, edpId })).body).toEqual({
+        capacityHeld: heldUnits
+      })
+
+      await submitRequestToUse({ units: 100 })
+      expect((await getCapacityHeld({ server, edpId })).body).toEqual({
+        capacityHeld: heldUnits + 100
+      })
     })
 
-    expect((await getCapacityHeld({ server, edpId })).body).toEqual({
-      capacityHeld: amendedUnits
+    it('should go up by only the additional units when an amendment is submitted', async () => {
+      const originalNrlReference = await submitRequestToUse({
+        units: originalUnits
+      })
+      expect((await getCapacityHeld({ server, edpId })).body).toEqual({
+        capacityHeld: originalUnits
+      })
+
+      await submitRequestToUse({
+        units: amendedUnits,
+        amendment: { ...levyAmendment, originalNrlReference }
+      })
+      expect((await getCapacityHeld({ server, edpId })).body).toEqual({
+        capacityHeld: amendedUnits
+      })
     })
   })
 
