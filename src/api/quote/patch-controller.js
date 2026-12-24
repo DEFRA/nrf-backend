@@ -46,6 +46,21 @@ const auditImpactAssessment = ({ reference, internal, edps }) =>
 
 /**
  * @openapi
+ * components:
+ *   schemas:
+ *     ImpactMeasurement:
+ *       type: object
+ *       additionalProperties: false
+ *       required:
+ *         - amount
+ *         - unit
+ *       properties:
+ *         amount:
+ *           type: number
+ *         unit:
+ *           type: string
+ *           enum:
+ *             - kg/yr
  * /quotes/{reference}:
  *   patch:
  *     tags:

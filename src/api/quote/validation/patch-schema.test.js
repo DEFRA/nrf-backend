@@ -210,7 +210,7 @@ describe('patchSchema', () => {
       })
 
       it.each([
-        ['a unit other than kg/yr', { unit: 'mg/I TP' }],
+        ['a unit other than kg/yr', { unit: 'kg/ha' }],
         ['a missing unit', { unit: undefined }],
         ['a band', { band: { min: 1, max: 4 } }]
       ])('rejects %s', (_, fields) => {
