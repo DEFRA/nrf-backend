@@ -22,7 +22,7 @@ import { setupImpactAssessorMswServer } from '../../test-utils/impact-assessor-h
 import { mockNotifyClient } from '../../test-utils/mock-notify-client.js'
 import {
   addLevyCalculation,
-  commitQuote,
+  completeRequestToUse,
   createQuoteWithEdps,
   getLevyRows,
   getQuote,
@@ -55,7 +55,8 @@ describe('What a commitment certificate committed to', () => {
    * @param {Record<string, unknown>} [payload] - fields of the certificate request to add or override
    * @returns {Promise<string>} the quote's reference
    */
-  const commit = (payload) => commitQuote({ server: getServer(), payload })
+  const commit = (payload) =>
+    completeRequestToUse({ server: getServer(), payload })
 
   /**
    * Gives a committed quote a later calculation, worth `laterLevy`, which

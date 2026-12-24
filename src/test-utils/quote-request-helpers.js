@@ -394,6 +394,33 @@ export const getUserOrganisationRows = async ({ server, organisationId }) => {
 }
 
 /**
+ * Sends the request that completes request to use, throwing with the response
+ * when the certificate is refused, so a test reports why instead of failing
+ * later on a quote that has no certificate.
+ * @param {object} params
+ * @param {import('@hapi/hapi').Server} params.server
+ * @param {string} params.reference
+ * @param {Record<string, unknown>} params.payload
+ * @returns {Promise<void>}
+ */
+export const sendCommitmentCertificateOrThrow = async ({
+  server,
+  reference,
+  payload
+}) => {
+  const response = await sendCommitmentCertificateRequest({
+    server,
+    reference,
+    payload
+  })
+  if (response.statusCode !== statusCodes.ok) {
+    throw new Error(
+      `Committing ${reference} failed with ${response.statusCode}: ${response.payload}`
+    )
+  }
+}
+
+/**
  * Creates a quote and its commitment certificate for the given housing units,
  * throwing with the response when the certificate is refused.
  * @param {object} params
@@ -411,7 +438,7 @@ export const createCommittedQuote = async ({
 }) => {
   const { reference } = JSON.parse((await createQuote(server)).payload)
   await sendImpactAssessment({ server, reference })
-  const response = await sendCommitmentCertificateRequest({
+  await sendCommitmentCertificateOrThrow({
     server,
     reference,
     payload: uniqueUserCommitmentCertificatePayload({
@@ -419,11 +446,6 @@ export const createCommittedQuote = async ({
       amendment
     })
   })
-  if (response.statusCode !== statusCodes.ok) {
-    throw new Error(
-      `Committing ${reference} failed with ${response.statusCode}: ${response.payload}`
-    )
-  }
   return reference
 }
 
@@ -436,9 +458,9 @@ export const createCommittedQuote = async ({
  * @param {Record<string, unknown>} [params.payload] - fields of the certificate request to add or override
  * @returns {Promise<string>} the committed quote's reference
  */
-export const commitQuote = async ({ server, payload }) => {
+export const completeRequestToUse = async ({ server, payload }) => {
   const reference = await createQuoteWithEdps(server)
-  const response = await sendCommitmentCertificateRequest({
+  await sendCommitmentCertificateOrThrow({
     server,
     reference,
     payload: uniqueUserCommitmentCertificatePayload({
@@ -446,11 +468,6 @@ export const commitQuote = async ({ server, payload }) => {
       ...payload
     })
   })
-  if (response.statusCode !== statusCodes.ok) {
-    throw new Error(
-      `Committing ${reference} failed with ${response.statusCode}: ${response.payload}`
-    )
-  }
   return reference
 }
 
