@@ -31,10 +31,10 @@
   "author": "Defra DDTS",
   "license": "OGL-UK-3.0",
   "dependencies": {
-    "@aws-sdk/client-s3": "^3.1189.0",
-    "@aws-sdk/client-sns": "^3.1189.0",
-    "@aws-sdk/credential-providers": "^3.1189.0",
-    "@aws-sdk/rds-signer": "^3.1189.0",
+    "@aws-sdk/client-s3": "^3.1194.0",
+    "@aws-sdk/client-sns": "^3.1194.0",
+    "@aws-sdk/credential-providers": "^3.1194.0",
+    "@aws-sdk/rds-signer": "^3.1194.0",
     "@defra/cdp-auditing": "^0.7.0",
     "@defra/hapi-secure-context": "^0.4.2",
     "@defra/hapi-tracing": "^1.30.2",
@@ -64,7 +64,7 @@
     "yauzl": "^3.4.0"
   },
   "devDependencies": {
-    "@babel/core": "^8.1.7",
+    "@babel/core": "^8.1.9",
     "@babel/preset-env": "^8.1.5",
     "@vitest/coverage-v8": "^5.1.2",
     "autoprefixer": "^10.7.1",
@@ -72,7 +72,7 @@
     "eslint": "^9.39.5",
     "eslint-plugin-no-secrets": "^2.3.3",
     "husky": "^9.1.7",
-    "msw": "^3.0.10",
+    "msw": "^3.0.13",
     "neostandard": "^0.14.2",
     "nodemon": "^3.1.14",
     "npm-run-all": "^4.1.5",
