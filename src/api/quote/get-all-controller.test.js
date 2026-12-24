@@ -1,5 +1,4 @@
 import { routePath } from '../../routes/quote.js'
-import { statusCodes } from '../../common/constants/status-codes.js'
 import { setupTestServer } from '../../test-utils/setup-test-server.js'
 import { boundaryGeojson } from '../../test-utils/fixtures/boundaryGeojson.js'
 import { levyEndpointHandler } from '../../test-utils/levy-endpoint.js'
@@ -36,7 +35,7 @@ describe('Get all quotes endpoint', () => {
   it('returns 200 with an array', async () => {
     const response = await sendGetAllRequest({ server: getServer() })
 
-    expect(response.statusCode).toBe(statusCodes.ok)
+    expect(response.statusCode).toBe(200)
     expect(Array.isArray(JSON.parse(response.payload))).toBe(true)
   })
 
@@ -45,7 +44,7 @@ describe('Get all quotes endpoint', () => {
 
     const response = await sendGetAllRequest({ server: getServer() })
 
-    expect(response.statusCode).toBe(statusCodes.ok)
+    expect(response.statusCode).toBe(200)
     const quotes = JSON.parse(response.payload)
     expect(quotes.length).toBeGreaterThan(0)
     expect(quotes[0]).toMatchObject({
@@ -63,8 +62,8 @@ describe('Get all quotes endpoint', () => {
   it('includes newly created quotes in the response', async () => {
     const postResponse1 = await sendPostRequest({ server: getServer() })
     const postResponse2 = await sendPostRequest({ server: getServer() })
-    expect(postResponse1.statusCode).toBe(statusCodes.created)
-    expect(postResponse2.statusCode).toBe(statusCodes.created)
+    expect(postResponse1.statusCode).toBe(201)
+    expect(postResponse2.statusCode).toBe(201)
     const { reference: ref1 } = JSON.parse(postResponse1.payload)
     const { reference: ref2 } = JSON.parse(postResponse2.payload)
 

@@ -7,10 +7,15 @@ async function checkCdpUploaderHealth(logger) {
   try {
     const response = await fetch(url)
     if (response.ok) {
-      logger.info(`CDP Uploader health check passed - url: ${url}`)
+      logger.info(
+        { event: { action: 'cdp-uploader-health-check' } },
+        `CDP Uploader health check passed - url: ${url}`
+      )
     } else {
-      logger.error(
-        `CDP Uploader health check failed - url: ${url}, status: ${response.status}`
+      const message = `CDP Uploader health check failed - url: ${url}, status: ${response.status}`
+      logger.warn(
+        { event: { action: 'cdp-uploader-health-check', outcome: 'failure' } },
+        message
       )
     }
   } catch (error) {
