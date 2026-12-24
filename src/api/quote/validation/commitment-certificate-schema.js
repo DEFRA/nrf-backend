@@ -1,5 +1,8 @@
 import joi from 'joi'
-import { commitmentCertificateSchema as sharedCommitmentCertificateSchema } from '@defra/nrf-library'
+import {
+  commitmentCertificateSchema as sharedCommitmentCertificateSchema,
+  positiveIntegerSchema
+} from '@defra/nrf-library'
 
 const BOUNDARY = 'reassessImpact.boundary'
 
@@ -27,12 +30,15 @@ export const boundaryGeometrySchema = joi
   .required()
 
 /**
- * The shared commitment certificate payload, with a new boundary's geometry
- * held to the shape PostGIS can save, and to one EDP, as POST /quotes is: the
- * impact assessor assesses a boundary in one EDP only.
+ * The shared commitment certificate payload, with the number of the
+ * certificate's wording the frontend rendered (1 unless it sends one), and
+ * with a new boundary's geometry held to the shape PostGIS can save, and to
+ * one EDP, as POST /quotes is: the impact assessor assesses a boundary in one
+ * EDP only.
  * @type {import('joi').ObjectSchema}
  */
 export const commitmentCertificateSchema = sharedCommitmentCertificateSchema
+  .keys({ templateVersion: positiveIntegerSchema.default(1) })
   .fork(
     `${BOUNDARY}.boundaryGeojson.boundaryGeometryOriginal`,
     () => boundaryGeometrySchema

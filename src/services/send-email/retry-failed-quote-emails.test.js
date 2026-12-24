@@ -18,12 +18,18 @@ import {
   NOTIFY_NOTIFICATION_ID,
   PERMANENT_FAILURE_NOTIFY_STATUS
 } from '../../test-utils/fixtures/notify-statuses.js'
-import { commitmentUser } from '../../test-utils/fixtures/quotePayloads.js'
+import {
+  committedLevy,
+  committedLevyStoredAmounts,
+  commitmentUser,
+  testEdp
+} from '../../test-utils/fixtures/quotePayloads.js'
 import {
   mockNotifyClient,
   sentNotificationId
 } from '../../test-utils/mock-notify-client.js'
 import {
+  committedLevyAmountText,
   lpasEmailLine,
   NE_OPERATIONS_TEST_EMAIL_ADDRESS
 } from '../../test-utils/fixtures/emails.js'
@@ -56,6 +62,35 @@ const makePool = (locked = true) => {
   return { pool: { connect: vi.fn().mockResolvedValue(client) }, client }
 }
 
+// The quote's current calculation, which is a later one than its certificate
+const currentEdps = [
+  {
+    edpName: testEdp.edpName,
+    levyGbp: {
+      amountExcludingVat: 1100,
+      amountInflationAdjusted: 1122,
+      baseAmount: 1000,
+      modelVersion: 1,
+      units: 5
+    }
+  }
+]
+
+// The calculation the quote's commitment certificate committed to: other figures
+const committedEdps = [
+  {
+    edpId: testEdp.edpId,
+    edpName: testEdp.edpName,
+    levyGbp: {
+      amountExcludingVat: committedLevyStoredAmounts.amountExcludingVat,
+      amountInflationAdjusted:
+        committedLevyStoredAmounts.amountInflationAdjusted,
+      baseAmount: committedLevyStoredAmounts.amountExcludingVat,
+      units: committedLevy.units
+    }
+  }
+]
+
 const makeQuote = (id) => ({
   id,
   reference: `NRF-00000${id}`,
@@ -66,18 +101,23 @@ const makeQuote = (id) => ({
   // The account that completed request to use, whose email address differs
   // from the quote's: the certificate email goes to this one
   user: commitmentUser,
-  edps: [
-    {
-      edpName: 'Norfolk Fens east',
-      levyGbp: {
-        amountExcludingVat: 1100,
-        amountInflationAdjusted: 1122,
-        baseAmount: 1000,
-        modelVersion: 1,
-        units: 5
-      }
-    }
-  ]
+  edps: currentEdps,
+  commitmentCertificate: null
+})
+
+/**
+ * A quote that has a commitment certificate, which committed to
+ * `committedEdps`; its current calculation is a later one.
+ * @param {number} id
+ */
+const makeCommittedQuote = (id) => ({
+  ...makeQuote(id),
+  commitmentCertificate: {
+    templateVersion: 1,
+    expiresOn: '2027-01-01',
+    organisationName: null,
+    edps: committedEdps
+  }
 })
 
 describe('retryFailedQuoteEmails', () => {
@@ -376,6 +416,10 @@ describe('retryFailedQuoteEmails', () => {
         email_type: EMAIL_TYPE_COMMITMENT_CERTIFICATE_LINK
       }
     ])
+    // Only a committed quote has a certificate email to re-send
+    dbGetQuoteById.mockImplementation(async ({ id }) =>
+      id === 44 ? makeCommittedQuote(id) : makeQuote(id)
+    )
 
     await retryFailedQuoteEmails({ pool })
 
@@ -420,6 +464,8 @@ describe('retryFailedQuoteEmails', () => {
         email_type: EMAIL_TYPE_COMMITMENT_CERTIFICATE_LINK
       }
     ])
+    // A committed quote whose later calculation is worth more
+    dbGetQuoteById.mockImplementation(async ({ id }) => makeCommittedQuote(id))
 
     await retryFailedQuoteEmails({ pool })
 
@@ -432,19 +478,57 @@ describe('retryFailedQuoteEmails', () => {
     expect(templateId).toBe(
       config.get('notify.templateIds.commitmentCertificate')
     )
-    expect(recipient).toBe(makeQuote(42).user.email)
-    expect(recipient).not.toBe(makeQuote(42).email.address)
+    expect(recipient).toBe(makeCommittedQuote(42).user.email)
+    expect(recipient).not.toBe(makeCommittedQuote(42).email.address)
     expect(options.reference).toBe('NRF-0000042-retry-1')
-    // Rebuilt from the quote's stored calculation
-    expect(options.personalisation.content).toContain('£1,100 (plus VAT)')
-    expect(options.personalisation.content).toContain('£1,122 (plus VAT)')
-    expect(options.personalisation.content).toContain('total of 5 units.')
+    // Rebuilt from what the certificate committed to: its amounts and units,
+    // not those of the quote's later calculation
+    expect(options.personalisation.content).toContain(
+      `${committedLevyAmountText} (plus VAT)`
+    )
+    expect(options.personalisation.content).toContain('£4,725.50 (plus VAT)')
+    expect(options.personalisation.content).toContain('total of 120 units.')
     expect(dbUpdateEmailNotificationForRetry).toHaveBeenCalledTimes(1)
     expect(dbUpdateEmailNotificationForRetry).toHaveBeenCalledWith({
       db: client,
       id: 300,
       notificationId: await sentNotificationId(notifySendEmail)
     })
+  })
+
+  /**
+   * Runs the worker over one failed quote results email of the stored quote
+   * that `makeStoredQuote` builds.
+   * @param {(id: number) => import('../db/quotes/quote-row-mapper.js').MappedQuote} makeStoredQuote
+   */
+  const retryQuoteResultsEmailOf = async (makeStoredQuote) => {
+    const { pool } = makePool(true)
+    dbGetRetryableEmailFailures.mockResolvedValue([
+      {
+        id: 301,
+        quote_id: 42,
+        retry_count: 0,
+        email_type: EMAIL_TYPE_QUOTE_RESULTS
+      }
+    ])
+    dbGetQuoteById.mockImplementation(async ({ id }) => makeStoredQuote(id))
+
+    await retryFailedQuoteEmails({ pool })
+
+    return sendQuoteEmail.mock.calls[0][0].edps
+  }
+
+  it('re-sends a failed quote results email from the current calculation while the quote has no certificate', async () => {
+    const edps = await retryQuoteResultsEmailOf(makeQuote)
+
+    expect(edps).toEqual(currentEdps)
+  })
+
+  it('re-sends a failed quote results email from the calculation the certificate committed to, not a later one', async () => {
+    const edps = await retryQuoteResultsEmailOf(makeCommittedQuote)
+
+    expect(edps).toEqual(committedEdps)
+    expect(edps).not.toEqual(currentEdps)
   })
 
   it('bumps retry_count without a new notification id when Notify rejects a commitment certificate email retry', async () => {
@@ -457,6 +541,8 @@ describe('retryFailedQuoteEmails', () => {
         email_type: EMAIL_TYPE_COMMITMENT_CERTIFICATE_LINK
       }
     ])
+    // Only a committed quote has a certificate email to re-send
+    dbGetQuoteById.mockImplementation(async ({ id }) => makeCommittedQuote(id))
     notifySendEmail.mockRejectedValue(new Error('Rejected'))
 
     await retryFailedQuoteEmails({ pool })
@@ -482,9 +568,10 @@ describe('retryFailedQuoteEmails', () => {
         email_type: EMAIL_TYPE_COMMITMENT_CERTIFICATE_LINK
       }
     ])
+    // A certificate created before its calculation was saved: nothing is committed to show
     dbGetQuoteById.mockImplementation(async ({ id }) => ({
-      ...makeQuote(id),
-      edps: []
+      ...makeCommittedQuote(id),
+      commitmentCertificate: { edps: [] }
     }))
 
     await retryFailedQuoteEmails({ pool })
@@ -542,6 +629,10 @@ describe('retryFailedQuoteEmails', () => {
       dbGetRetryableEmailFailures.mockResolvedValue([
         { id: 100, quote_id: 42, retry_count: 0, email_type: emailType }
       ])
+      // A committed quote can have failed emails of every type
+      dbGetQuoteById.mockImplementation(async ({ id }) =>
+        makeCommittedQuote(id)
+      )
 
       await retryFailedQuoteEmails({ pool })
 

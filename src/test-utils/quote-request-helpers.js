@@ -3,6 +3,7 @@ import { randomUUID } from 'node:crypto'
 import { statusCodes } from '../common/constants/status-codes.js'
 import { routePath } from '../routes/quote.js'
 import { generateToken } from '../common/helpers/token/generate-token.js'
+import { dbSaveLevyCalculation } from '../services/db/quote_levy_history/queries.js'
 import {
   commitmentLevy,
   commitmentOrganisation,
@@ -530,6 +531,28 @@ export const getLevyRows = async ({ server, reference }) => {
     [reference]
   )
   return rows
+}
+
+/**
+ * Adds a levy calculation to a quote's history, as only the pricing of a new
+ * quote and the certificate request do. No journey can add one to a committed
+ * quote, so this is how a test gives a committed quote a later calculation,
+ * or tries to add a second committed row.
+ * @param {object} params
+ * @param {import('@hapi/hapi').Server} params.server - test server with a real pg pool
+ * @param {string} params.reference
+ * @param {import('../common/constants/journey.js').Journey} params.journey
+ * @param {import('../services/db/quote_levy_history/queries.js').LevyCalculation} params.levy
+ * @returns {Promise<void>}
+ */
+export const addLevyCalculation = async ({
+  server,
+  reference,
+  journey,
+  levy
+}) => {
+  const quoteId = await getQuoteId({ server, reference })
+  await dbSaveLevyCalculation({ db: server.pg, quoteId, journey, levy })
 }
 
 /**

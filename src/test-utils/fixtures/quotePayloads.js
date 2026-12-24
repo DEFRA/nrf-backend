@@ -131,6 +131,40 @@ export const commitmentLevy = {
   units: 10
 }
 
+// The levy a commitment certificate commits to in tests of what the
+// certificate keeps: 4,500 for 120 units
+export const committedLevy = {
+  ...testEdp,
+  calculationDate: commitmentLevy.calculationDate,
+  provisionalAmount: 4500,
+  inflationAdjustedAmount: 4725.5,
+  originalBaseAmount: 4500,
+  baseChargePerUnit: 37.5,
+  originalBaseChargePerUnit: 37.5,
+  calculatorVersion: 1,
+  units: 120
+}
+
+// committedLevy's amounts as the get quote endpoint returns them: NUMERIC
+// columns arrive as strings
+export const committedLevyStoredAmounts = {
+  amountExcludingVat: '4500.00',
+  amountInflationAdjusted: '4725.50'
+}
+
+// A calculation of a quote that arrives after its commitment certificate, with
+// other amounts for the same EDP and units
+export const laterLevy = {
+  ...committedLevy,
+  provisionalAmount: 5000,
+  inflationAdjustedAmount: 5250,
+  originalBaseAmount: 5000
+}
+
+// The template version a request sends in tests: not the default, so a test
+// proves the version sent is the one kept
+export const templateVersionSent = 2
+
 export const commitmentUser = {
   defraId: 'defra-id-1383-individual',
   email: 'signed.in@housebuilder.com',
@@ -142,6 +176,13 @@ export const commitmentOrganisation = {
   defraId: 'defra-org-1383',
   name: 'Housebuilder Ltd',
   relationshipType: 'employee'
+}
+
+// The organisation as a later request to use gives it: renamed, with the user
+// now its agent
+export const renamedCommitmentOrganisation = {
+  name: 'Renamed Ltd',
+  relationshipType: 'agent'
 }
 
 export const commitmentRequestToUse = {

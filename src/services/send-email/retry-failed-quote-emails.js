@@ -48,6 +48,17 @@ const ADVISORY_LOCK_KEY = "hashtext('nrf-notify-email-retry')"
  */
 
 /**
+ * The EDPs a re-sent quote email shows the levy of: the rows the commitment
+ * certificate committed to once the quote has one, which a later calculation
+ * cannot change, and the quote's current calculation until then.
+ *
+ * @param {ResendParams['quote']} quote
+ * @returns {import('../../api/quote/helpers/build-quote-email-content.js').QuoteEmailEdp[]}
+ */
+const levyRowsToShow = (quote) =>
+  quote.commitmentCertificate?.edps ?? quote.edps
+
+/**
  * @type {ResendEmail}
  */
 const resendQuoteEmail = ({ quote, retryNo }) =>
@@ -56,7 +67,7 @@ const resendQuoteEmail = ({ quote, retryNo }) =>
     nrfQuoteReference: quote.reference,
     emailReference: `${quote.reference}-retry-${retryNo}`,
     nrfServiceUrl: config.get('frontEndBaseUrl'),
-    edps: quote.edps,
+    edps: levyRowsToShow(quote),
     housingUnits: quote.housingUnits,
     planningType: quote.planningType,
     requestToUseLink: buildRequestToUseLink({
@@ -88,14 +99,16 @@ const RESENDERS = new Map([
  *
  * The send goes out with the sender for the row's email type: the quote
  * results email (its Notify reference suffixed so the re-send can never be
- * deduplicated against an earlier attempt), the retrieve quote link (a
- * fresh single-use token — the emailed link's raw value is unrecoverable —
- * with no Notify reference to vary, matching its initial send), the
- * commitment certificate email, or the Natural England operations email,
- * each rebuilt from the stored quote. A type with no sender is logged and
- * left alone. A commitment certificate email that cannot be sent at all,
- * because its quote has no levy calculation or no request to use user, is
- * marked a permanent failure: no later tick can send it either.
+ * deduplicated against an earlier attempt, and showing the levy the quote's
+ * commitment certificate committed to once it has one), the retrieve quote
+ * link (a fresh single-use token — the emailed link's raw value is
+ * unrecoverable — with no Notify reference to vary, matching its initial
+ * send), the commitment certificate email (also from the committed rows, so a
+ * later calculation of the quote reaches neither), or the Natural England
+ * operations email, each rebuilt from the stored quote. A type with no sender
+ * is logged and left alone. A commitment certificate email that cannot be sent
+ * at all, because its quote has no committed levy calculation or no request to
+ * use user, is marked a permanent failure: no later tick can send it either.
  *
  * @param {object} params
  * @param {import('../../common/helpers/postgres.js').Db} params.db - the locked pooled client

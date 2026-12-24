@@ -396,12 +396,13 @@ describe('commitment certificate email rows with a real database', () => {
         expect(await selectedForRetry(db, certificateEmail.id)).toHaveLength(1)
 
         // the retry worker's per-row calls, on the same locked client, for a
-        // quote whose calculation has gone: nothing is sent and no budget is
+        // quote whose certificate has no calculation to show, as one created
+        // before its calculation was saved: nothing is sent and no budget is
         // spent
         const sendsBefore = notifySendEmail.mock.calls.length
         const storedQuote = await dbGetQuoteById({ db, id: quoteId })
         const emailResult = await resendCommitmentCertificateEmail({
-          quote: { ...storedQuote, edps: [] },
+          quote: { ...storedQuote, commitmentCertificate: { edps: [] } },
           retryNo: 1
         })
         expect(emailResult).toBe(CANNOT_SEND)
