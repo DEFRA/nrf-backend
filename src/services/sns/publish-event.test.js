@@ -26,7 +26,8 @@ describe('publishEvent', () => {
     })
     expect(mockSend).toHaveBeenCalledWith(expect.any(PublishCommand))
     expect(logger.info).toHaveBeenCalledWith(
-      expect.stringContaining(`Published event to SNS topic: ${mockTopicArn}`)
+      { event: { action: 'publish-event' } },
+      `Published event to SNS topic: ${mockTopicArn}`
     )
   })
 

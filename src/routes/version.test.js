@@ -1,4 +1,3 @@
-import { statusCodes } from '../common/constants/status-codes.js'
 import { setupTestServer } from '../test-utils/setup-test-server.js'
 
 describe('GET /version', () => {
@@ -10,7 +9,7 @@ describe('GET /version', () => {
       url: '/version'
     })
 
-    expect(response.statusCode).toBe(statusCodes.ok)
+    expect(response.statusCode).toBe(200)
     const body = JSON.parse(response.payload)
     expect(body).toHaveProperty('version')
     expect(typeof body.version).toBe('string')

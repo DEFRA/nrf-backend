@@ -1,5 +1,4 @@
 import { mockNotifyClient } from '../../test-utils/mock-notify-client.js'
-import { statusCodes } from '../../common/constants/status-codes.js'
 import { config } from '../../config.js'
 import { setupTestServer } from '../../test-utils/setup-test-server.js'
 import {
@@ -51,7 +50,7 @@ describe('Resend quote link endpoint', () => {
         token
       })
 
-      expect(statusCode).toBe(statusCodes.ok)
+      expect(statusCode).toBe(200)
       expect(body).toEqual({ matched: true, email: OWNER_EMAIL })
       expect(notifySendEmail).toHaveBeenCalledTimes(1)
       const [templateId, recipient, options] = notifySendEmail.mock.calls[0]
@@ -138,7 +137,7 @@ describe('Resend quote link endpoint', () => {
       token
     })
 
-    expect(statusCode).toBe(statusCodes.ok)
+    expect(statusCode).toBe(200)
     expect(body).toEqual({ matched: true, email: OWNER_EMAIL })
   })
 
@@ -156,7 +155,7 @@ describe('Resend quote link endpoint', () => {
         token
       })
 
-      expect(statusCode).toBe(statusCodes.ok)
+      expect(statusCode).toBe(200)
       expect(body).toEqual({ matched: false })
       expect(notifySendEmail).not.toHaveBeenCalled()
     })
@@ -172,7 +171,7 @@ describe('Resend quote link endpoint', () => {
         token: 'never-issued'
       })
 
-      expect(statusCode).toBe(statusCodes.ok)
+      expect(statusCode).toBe(200)
       expect(body).toEqual({ matched: false })
       expect(notifySendEmail).not.toHaveBeenCalled()
     })
@@ -204,7 +203,7 @@ describe('Resend quote link endpoint', () => {
         token
       })
 
-      expect(statusCode).toBe(statusCodes.ok)
+      expect(statusCode).toBe(200)
       expect(body).toEqual({ matched: false })
       expect(notifySendEmail).not.toHaveBeenCalled()
     })
@@ -220,6 +219,6 @@ describe('Resend quote link endpoint', () => {
       token
     })
 
-    expect(response.statusCode).toBe(statusCodes.badRequest)
+    expect(response.statusCode).toBe(400)
   })
 })

@@ -84,21 +84,36 @@ export const postgres = {
   }
 }
 
+// Postgres identifiers, such as user and database names, are at most 63 bytes
+const maxIdentifierLength = 63
+const maxPasswordLength = 1024
+
 const optionsSchema = Joi.object({
-  user: Joi.string().required().description('postgres username'),
-  host: Joi.string().required().description('hostname of the RDS instance'),
+  user: Joi.string()
+    .max(maxIdentifierLength)
+    .required()
+    .description('postgres username'),
+  host: Joi.string()
+    .hostname()
+    .required()
+    .description('hostname of the RDS instance'),
   port: Joi.number().required().description('port of the RDS instance'),
-  database: Joi.string().required().description('database to connect to'),
+  database: Joi.string()
+    .max(maxIdentifierLength)
+    .required()
+    .description('database to connect to'),
   useIAM: Joi.boolean()
     .required()
     .description('Authenticate with the database using IAM credentials'),
   localPassword: Joi.string()
+    .max(maxPasswordLength)
     .min(0)
     .empty(true)
     .optional()
     .description('Static password used when useIAM is set to false'),
 
   region: Joi.string()
+    .pattern(/^[a-z]{2}(-[a-z]+)+-\d$/)
     .when('useIAM', {
       is: true,
       then: Joi.required(),

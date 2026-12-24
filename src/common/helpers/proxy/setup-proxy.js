@@ -15,7 +15,10 @@ export function setupProxy() {
   const proxyUrl = config.get('httpProxy')
 
   if (proxyUrl) {
-    logger.info('setting up global proxies')
+    logger.info(
+      { event: { action: 'setup-proxy' } },
+      'setting up global proxies'
+    )
 
     // Undici proxy
     setGlobalDispatcher(new ProxyAgent(proxyUrl))
