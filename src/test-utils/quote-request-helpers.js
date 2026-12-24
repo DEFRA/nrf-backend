@@ -412,7 +412,7 @@ export const createCommittedQuote = async ({
   const response = await sendCommitmentCertificateRequest({
     server,
     reference,
-    payload: buildCommitmentCertificatePayload({
+    payload: uniqueUserCommitmentCertificatePayload({
       levy: { ...commitmentLevy, units, edpId },
       amendment
     })
