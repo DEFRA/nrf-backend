@@ -178,4 +178,103 @@
     </rollback>
   </changeSet>
 
+  <!-- What a commitment certificate committed to, kept as it was when the
+       certificate was created. The organisation row is renamed by a later
+       request to use, so its name is also kept on the quote; it is null for an
+       individual. The template version is the number of the certificate's
+       wording the frontend was rendering. Both are null until the quote has a
+       certificate. The expiry date needs no value written: the database works
+       it out from the certificate's time, six months after the UK calendar day
+       of issue, so a certificate issued just before midnight UK time on a
+       month's last day expires six months after the next day's date. -->
+  <changeSet id="51" author="fabien.saujot">
+    <addColumn tableName="quotes">
+      <column name="developer_organisation_name" type="VARCHAR(255)"/>
+      <column name="commitment_certificate_template_version" type="INTEGER"/>
+    </addColumn>
+    <sql>
+      <![CDATA[
+      ALTER TABLE quotes
+        ADD COLUMN commitment_certificate_expires_on DATE GENERATED ALWAYS AS
+          (((commitment_certificate_created_at AT TIME ZONE 'Europe/London') + interval '6 months')::date) STORED;
+      ]]>
+    </sql>
+    <rollback>
+      <!-- Discards every certificate's template version and organisation name.
+           The first can be filled in again; the second cannot be once the
+           organisation has been renamed. -->
+      <dropColumn tableName="quotes" columnName="commitment_certificate_expires_on"/>
+      <dropColumn tableName="quotes" columnName="commitment_certificate_template_version"/>
+      <dropColumn tableName="quotes" columnName="developer_organisation_name"/>
+    </rollback>
+  </changeSet>
+
+  <!-- Certificates that exist when this ships: each gets template version 1,
+       the only wording there has been, and the name its organisation has now,
+       the closest there is to the name when the certificate was created. Their
+       expiry dates came with the column that derives them. -->
+  <changeSet id="52" author="fabien.saujot">
+    <sql>
+      <![CDATA[
+      UPDATE quotes
+         SET commitment_certificate_template_version = 1
+       WHERE commitment_certificate_created_at IS NOT NULL;
+
+      UPDATE quotes q
+         SET developer_organisation_name = o.name
+        FROM organisations o
+       WHERE o.defra_id = q.organisation_defra_id
+         AND q.commitment_certificate_created_at IS NOT NULL
+         AND q.developer_organisation_name IS NULL;
+      ]]>
+    </sql>
+    <!-- The values go with their columns when those are rolled back -->
+    <rollback/>
+  </changeSet>
+
+  <!-- A certificate is complete or absent: a quote with a commitment
+       certificate always has a template version and an expiry date, and a
+       quote without one has neither. NULL passes most checks, so each state is
+       spelled out.
+       From here on, a version of the service that stamps a quote without a
+       template version cannot complete a request to use: the check refuses its
+       statement. So the service and the database move together, and an older
+       version goes back only once this constraint has been dropped. -->
+  <changeSet id="53" author="fabien.saujot">
+    <sql>
+      <![CDATA[
+      ALTER TABLE quotes
+        ADD CONSTRAINT ck_quotes_certificate_complete CHECK (
+          (commitment_certificate_created_at IS NULL
+           AND commitment_certificate_template_version IS NULL
+           AND commitment_certificate_expires_on IS NULL)
+          OR
+          (commitment_certificate_created_at IS NOT NULL
+           AND commitment_certificate_template_version IS NOT NULL
+           AND commitment_certificate_expires_on IS NOT NULL)
+        );
+      ]]>
+    </sql>
+    <rollback>
+      <sql>ALTER TABLE quotes DROP CONSTRAINT ck_quotes_certificate_complete;</sql>
+    </rollback>
+  </changeSet>
+
+  <!-- One committed row per quote and EDP: the row with journey
+       request_to_use is the levy calculation the commitment certificate
+       committed to, and only the request that creates the certificate writes
+       it. A unique constraint cannot state the rule, because a quote's
+       quote-journey rows share the same columns, so it is a partial index. -->
+  <changeSet id="54" author="fabien.saujot">
+    <sql>
+      <![CDATA[
+      CREATE UNIQUE INDEX uq_quote_levy_history_request_to_use
+        ON quote_levy_history (quote_id, edp_id) WHERE journey = 'request_to_use';
+      ]]>
+    </sql>
+    <rollback>
+      <sql>DROP INDEX uq_quote_levy_history_request_to_use;</sql>
+    </rollback>
+  </changeSet>
+
 </databaseChangeLog>

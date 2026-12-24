@@ -56,8 +56,9 @@ export const insertQuoteRow = async ({
   const { rows } = await db.query(
     `WITH quote AS (
        INSERT INTO quotes (boundary_entry_type, boundary_geodata, residential_building_count,
-                           commitment_certificate_created_at, is_amendment, is_original_nrl, original_nrl_reference, created_at)
-       VALUES ('draw', ST_GeomFromText('POINT(0 0)'), $1, CASE WHEN $2 THEN now() END, $3, $4, $5, now())
+                           commitment_certificate_created_at, commitment_certificate_template_version,
+                           is_amendment, is_original_nrl, original_nrl_reference, created_at)
+       VALUES ('draw', ST_GeomFromText('POINT(0 0)'), $1, CASE WHEN $2 THEN now() END, CASE WHEN $2 THEN 1 END, $3, $4, $5, now())
        RETURNING id, reference
      ), levy AS (
        INSERT INTO quote_levy_history (quote_id, edp_id, edp_name,

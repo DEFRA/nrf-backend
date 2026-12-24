@@ -2,6 +2,11 @@ import { mapQuoteRows } from './quote-row-mapper.js'
 import { buildNotifyStatusUrl } from '../../../common/helpers/notify-status-url.js'
 import { boundaryFilename } from '../../../test-utils/fixtures/boundaryGeojson.js'
 import {
+  commitmentCertificateEmailCommittedQuoteRow,
+  commitmentCertificateEmailLaterCalculationRow,
+  commitmentCertificateEmailQuoteRow
+} from '../../../test-utils/fixtures/emails.js'
+import {
   commitmentOrganisation,
   commitmentUser
 } from '../../../test-utils/fixtures/quotePayloads.js'
@@ -169,6 +174,7 @@ describe('mapQuoteRows', () => {
       amendment: null,
       createdAt: '2026-03-23T00:00:00.000Z',
       commitmentCertificateCreatedAt: null,
+      commitmentCertificate: null,
       planningType: undefined,
       housingUnits: 10,
       lpaNames: QUOTE_LPA_NAMES,
@@ -446,5 +452,66 @@ describe('mapQuoteRows levy calculation history', () => {
       units: 10
     })
     expect(result.edps[0].previousLevyCalculations).toEqual([earlier])
+  })
+})
+
+describe('mapQuoteRows commitment certificate', () => {
+  it('maps no commitment certificate while the quote has none', () => {
+    const result = mapQuoteRows([
+      { ...commitmentCertificateEmailQuoteRow, edp_id: null }
+    ])
+
+    expect(result.commitmentCertificate).toBeNull()
+  })
+
+  it('maps what the certificate committed to, with the committed row mapping like a current one', () => {
+    const row = commitmentCertificateEmailCommittedQuoteRow
+    const committedRow = row.committed_levy_rows[0]
+
+    const { commitmentCertificate } = mapQuoteRows([row])
+
+    expect(commitmentCertificate).toEqual({
+      templateVersion: row.commitment_certificate_template_version,
+      expiresOn: row.commitment_certificate_expires_on,
+      organisationName: row.developer_organisation_name,
+      edps: [
+        {
+          edpId: committedRow.edp_id,
+          edpName: committedRow.edp_name,
+          levyGbp: {
+            amountExcludingVat: committedRow.levy_provisional_amount,
+            amountInflationAdjusted: committedRow.levy_inflation_adjusted,
+            baseAmount: committedRow.levy_provisional_amount,
+            modelVersion: committedRow.levy_model_version,
+            journey: committedRow.journey,
+            // The JSON of the committed row holds its dates as text
+            createdAt: new Date(committedRow.levy_created_at),
+            calculatedAt: new Date(committedRow.levy_calculated_at),
+            baseChargePerUnit: committedRow.levy_base_charge_per_unit,
+            units: committedRow.levy_units,
+            originalBaseAmount: committedRow.levy_original_base_amount,
+            originalBaseChargePerUnit:
+              committedRow.levy_original_base_charge_per_unit
+          }
+        }
+      ]
+    })
+  })
+
+  it("keeps the committed calculation and the quote's later one apart", () => {
+    const { edps, commitmentCertificate } = mapQuoteRows([
+      commitmentCertificateEmailLaterCalculationRow
+    ])
+    const committedLevyGbp = commitmentCertificate.edps[0].levyGbp
+
+    expect(committedLevyGbp.amountExcludingVat).toBe(
+      commitmentCertificateEmailCommittedQuoteRow.levy_provisional_amount
+    )
+    expect(edps[0].levyGbp.amountExcludingVat).toBe(
+      commitmentCertificateEmailLaterCalculationRow.levy_provisional_amount
+    )
+    // The same fields as a current calculation, none of them left unset
+    expect(Object.keys(committedLevyGbp)).toEqual(Object.keys(edps[0].levyGbp))
+    expect(Object.values(committedLevyGbp)).not.toContain(undefined)
   })
 })

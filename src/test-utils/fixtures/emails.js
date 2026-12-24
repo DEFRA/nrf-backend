@@ -1,7 +1,10 @@
 import {
+  anotherEdp,
   commitmentLevy,
   commitmentUser,
+  laterLevy,
   quoteLevy,
+  testCertificateCreatedAt,
   testEdp,
   testQuoteId,
   validQuotePayload
@@ -187,16 +190,64 @@ export const commitmentCertificateEmailQuoteRow = {
 }
 
 /**
+ * A levy calculation as the JSON of a committed row holds it: the levy columns
+ * under their names, the amounts and the dates as text.
+ * @param {import('../../../services/db/quote_levy_history/queries.js').LevyCalculation} levy
+ */
+const committedRowJson = (levy) => ({
+  edp_id: levy.edpId,
+  edp_name: levy.edpName,
+  levy_provisional_amount: levy.provisionalAmount.toFixed(2),
+  levy_inflation_adjusted: levy.inflationAdjustedAmount.toFixed(2),
+  levy_model_version: levy.calculatorVersion,
+  levy_calculated_at: levy.calculationDate,
+  levy_base_charge_per_unit: levy.baseChargePerUnit.toFixed(2),
+  levy_units: levy.units,
+  levy_original_base_amount: levy.originalBaseAmount.toFixed(2),
+  levy_original_base_charge_per_unit: levy.originalBaseChargePerUnit.toFixed(2),
+  journey: 'request_to_use',
+  levy_created_at: testCertificateCreatedAt.toISOString()
+})
+
+/**
  * The quote of `commitmentCertificateEmailQuoteRow` once the request to use
  * has saved the levy it committed to, as the database returns it to the retry
- * worker. The amounts are NUMERIC columns, so they arrive as strings.
+ * worker. The amounts are NUMERIC columns, so they arrive as strings, and its
+ * certificate's committed row arrives as JSON, with the amounts as text.
  */
 export const commitmentCertificateEmailCommittedQuoteRow = {
   ...commitmentCertificateEmailQuoteRow,
+  commitment_certificate_created_at: testCertificateCreatedAt,
+  commitment_certificate_template_version: 1,
+  commitment_certificate_expires_on: '2027-06-18',
+  developer_organisation_name: null,
   levy_provisional_amount: '30000.00',
   levy_inflation_adjusted: '30000.00',
-  levy_units: commitmentLevy.units
+  levy_units: commitmentLevy.units,
+  committed_levy_rows: [committedRowJson(commitmentLevy)]
 }
+
+/**
+ * The quote of `commitmentCertificateEmailCommittedQuoteRow` once it has a
+ * later calculation, which is its current one: another amount, under another
+ * EDP name. Nothing that shows the certificate may show it.
+ */
+export const commitmentCertificateEmailLaterCalculationRow = {
+  ...commitmentCertificateEmailCommittedQuoteRow,
+  edp_name: anotherEdp.edpName,
+  levy_provisional_amount: laterLevy.provisionalAmount.toFixed(2),
+  levy_inflation_adjusted: laterLevy.inflationAdjustedAmount.toFixed(2)
+}
+
+/**
+ * The levy amounts of `certificateLevy` as an email shows them, its units, and
+ * the provisional amount of the later calculation `laterLevy`, which no email
+ * about what the certificate committed to may show.
+ */
+export const committedLevyAmountText = '£4,500'
+export const committedInflationAdjustedAmountText = '£4,725.50'
+export const committedUnitsText = '120'
+export const laterLevyAmountText = '£5,000'
 
 export const COMMITMENT_CERTIFICATE_PAGE_PATH =
   '/request-to-use/commitment-certificate'

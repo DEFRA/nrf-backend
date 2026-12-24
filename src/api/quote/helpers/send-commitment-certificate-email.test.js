@@ -2,6 +2,7 @@ import { config } from '../../../config.js'
 import {
   COMMITMENT_CERTIFICATE_LINK_EMAIL_TYPE,
   commitmentCertificateEmailCommittedQuoteRow,
+  commitmentCertificateEmailLaterCalculationRow,
   commitmentCertificateEmailQuoteRow,
   expectedCommitmentCertificateEmail,
   validCommitmentCertificateEmailInput
@@ -153,15 +154,17 @@ describe('committedLevy', () => {
 
   it('keeps the provisional and the inflation-adjusted amount apart', () => {
     const quote = {
-      edps: [
-        {
-          levyGbp: {
-            units: 12,
-            amountExcludingVat: '1234.50',
-            amountInflationAdjusted: '9876.75'
+      commitmentCertificate: {
+        edps: [
+          {
+            levyGbp: {
+              units: 12,
+              amountExcludingVat: '1234.50',
+              amountInflationAdjusted: '9876.75'
+            }
           }
-        }
-      ]
+        ]
+      }
     }
 
     expect(committedLevy(quote)).toEqual({
@@ -172,7 +175,9 @@ describe('committedLevy', () => {
   })
 
   it('is undefined when the quote has no calculation to show', () => {
-    expect(committedLevy({ edps: [] })).toBeUndefined()
+    expect(
+      committedLevy({ commitmentCertificate: { edps: [] } })
+    ).toBeUndefined()
   })
 })
 
@@ -203,6 +208,18 @@ describe('resendCommitmentCertificateEmail', () => {
     expect(options.personalisation).toEqual(expectedCommitmentCertificateEmail)
   })
 
+  it('shows the levy and the EDP the certificate committed to, not a later calculation of the quote', async () => {
+    // The quote as the retry worker reads it once a later calculation has
+    // made it worth more, for an EDP under another name
+    const quote = mapQuoteRows([commitmentCertificateEmailLaterCalculationRow])
+
+    await resendCommitmentCertificateEmail({ quote, retryNo: 1 })
+
+    expect(notifySendEmail.mock.calls[0][2].personalisation).toEqual(
+      expectedCommitmentCertificateEmail
+    )
+  })
+
   it.each(FAILED_NOTIFY_SENDS)(
     'returns null and logs when %s',
     async (_description, arrange) => {
@@ -222,7 +239,7 @@ describe('resendCommitmentCertificateEmail', () => {
   it.each([
     [
       'no calculation to show',
-      { edps: [] },
+      { commitmentCertificate: { edps: [] } },
       'no-levy-calculation',
       'has no levy calculation'
     ],

@@ -43,6 +43,14 @@ import { referenceParamSchema } from './validation/reference-param-schema.js'
  *       ID, that user is merged into theirs: its quotes move to the Defra ID
  *       user and it is deleted.
  *
+ *       The certificate then keeps what it committed to. The template version
+ *       sent, or 1 when none is sent, and the organisation's name as given are
+ *       saved with the stamp, and the database sets the expiry date at six
+ *       months after the UK calendar day of issue. A later rename of the
+ *       organisation or a later levy calculation does not reach them. GET
+ *       /quotes/{reference} returns them, with the committed levy rows, as the
+ *       quote's commitmentCertificate.
+ *
  *       Once everything is saved, the request to use confirmation email is
  *       sent to the email address of the Defra ID account that completed
  *       request to use, with a link to the quote's commitment certificate, and
@@ -209,6 +217,10 @@ import { referenceParamSchema } from './validation/reference-param-schema.js'
  *                   planningType:
  *                     type: string
  *                     enum: [full-planning-permission, outline-planning-permission, hybrid-planning-permission, other]
+ *               templateVersion:
+ *                 type: integer
+ *                 minimum: 1
+ *                 description: The number of the certificate's wording the frontend rendered. Optional, 1 when not sent
  *               reassessImpact:
  *                 type: object
  *                 description: Sent when the user changed the boundary or the housing units, so the impact is assessed again
@@ -257,7 +269,8 @@ export const commitmentCertificateController = {
       address,
       amendment,
       quote: quoteAnswers,
-      reassessImpact
+      reassessImpact,
+      templateVersion
     } = request.payload
 
     const { outcome, certificate, impactRequestedAt } =
@@ -268,7 +281,8 @@ export const commitmentCertificateController = {
         user,
         organisation,
         answers: { developerFullName, address, amendment, quote: quoteAnswers },
-        reassessImpact
+        reassessImpact,
+        templateVersion
       })
 
     if (outcome !== COMMITMENT_CERTIFICATE_CREATED) {

@@ -84,21 +84,33 @@ const requestReassessment = async ({ db, quoteId, reassessImpact }) => {
 
 /**
  * Sets commitment_certificate_created_at, unless the quote is unknown or
- * already has a certificate.
+ * already has a certificate. The template version and the organisation's name
+ * are written in the same statement, because the database refuses a stamp
+ * without a version. The expiry date is never written: the database derives
+ * it from the stamp.
  *
  * @param {object} params
  * @param {import('../../../common/helpers/postgres.js').Db} params.db
  * @param {string} params.reference
+ * @param {number} params.templateVersion the number of the certificate's wording the frontend rendered
+ * @param {string|null} params.organisationName the organisation's name as the request gives it; null for an individual
  * @returns {Promise<ClaimedCertificate | undefined>} undefined when unavailable
  */
-const claimCertificate = async ({ db, reference }) => {
+const claimCertificate = async ({
+  db,
+  reference,
+  templateVersion,
+  organisationName
+}) => {
   const { rows } = await db.query(
     `UPDATE quotes
-     SET commitment_certificate_created_at = now()
+     SET commitment_certificate_created_at = now(),
+         commitment_certificate_template_version = $2,
+         developer_organisation_name = $3
      WHERE reference = $1
        AND commitment_certificate_created_at IS NULL
      RETURNING id, commitment_certificate_created_at, disable_analytics_audit`,
-    [reference]
+    [reference, templateVersion, organisationName]
   )
   const [row] = rows
   return (
@@ -111,15 +123,17 @@ const claimCertificate = async ({ db, reference }) => {
 }
 
 /**
- * Atomically records that the commitment certificate has been created, the
- * levy calculation the user committed to as a new row in the quote's levy
- * history, the request to use answers and the levy's housing units on the
- * quote, the user, organisation and relationship request to use was completed
- * under, and, when the user changed the boundary or housing units, the new
- * boundary and the request for a new impact assessment. The
- * commitment_certificate_created_at IS NULL guard means only the first of any
- * concurrent calls succeeds, and the original timestamp is never overwritten.
- * Everything is written together or not at all.
+ * Atomically records that the commitment certificate has been created, with
+ * the template version and the organisation's name as they are now, so later
+ * changes cannot overtake the certificate, the levy calculation the user
+ * committed to as a new row in the quote's levy history, the request to use
+ * answers and the levy's housing units on the quote, the user, organisation
+ * and relationship request to use was completed under, and, when the user
+ * changed the boundary or housing units, the new boundary and the request for
+ * a new impact assessment. The commitment_certificate_created_at IS NULL guard
+ * means only the first of any concurrent calls succeeds, and the original
+ * timestamp is never overwritten. Everything is written together or not at
+ * all.
  *
  * @param {object} params
  * @param {import('../../../common/helpers/postgres.js').Pool} params.db the connection pool
@@ -129,6 +143,7 @@ const claimCertificate = async ({ db, reference }) => {
  * @param {RequestToUseOrganisation} [params.organisation] absent for an individual
  * @param {import('./save-request-to-use-answers.js').RequestToUseAnswers} params.answers
  * @param {ReassessImpact} [params.reassessImpact] present when the impact must be assessed again
+ * @param {number} params.templateVersion the number of the certificate's wording the frontend rendered
  * @returns {Promise<{ outcome: 'created' | 'unavailable', certificate?: CreatedCommitmentCertificate, impactRequestedAt?: Date }>} `unavailable`, with no certificate, when the quote is unknown or already has a certificate; impactRequestedAt when a re-assessment was requested
  */
 export const dbCreateCommitmentCertificate = ({
@@ -138,13 +153,19 @@ export const dbCreateCommitmentCertificate = ({
   user,
   organisation,
   answers,
-  reassessImpact
+  reassessImpact,
+  templateVersion
 }) =>
   withTransaction({
     db,
     work: async (client) => {
       await dbLockRequestToUseUser({ db: client, defraId: user.defraId })
-      const claimed = await claimCertificate({ db: client, reference })
+      const claimed = await claimCertificate({
+        db: client,
+        reference,
+        templateVersion,
+        organisationName: organisation?.name ?? null
+      })
       if (!claimed) {
         return { outcome: COMMITMENT_CERTIFICATE_UNAVAILABLE }
       }

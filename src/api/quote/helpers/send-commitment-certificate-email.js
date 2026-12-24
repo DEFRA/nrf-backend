@@ -18,6 +18,12 @@ const logger = createLogger()
  */
 
 /**
+ * The EDPs whose names an email lists: each with its name, whatever else its
+ * row carries.
+ * @typedef {Array<Pick<import('../../../services/db/quotes/quote-row-mapper.js').MappedEdp, 'edpName'>>} EmailEdps
+ */
+
+/**
  * @typedef {import('../../../services/db/quotes/quote-row-mapper.js').MappedQuote} MappedQuote
  */
 
@@ -52,7 +58,7 @@ const cannotSend = ({ quote, reason, cause }) => {
 /**
  * @param {object} params
  * @param {string} params.reference
- * @param {MappedQuote['edps']} params.edps
+ * @param {EmailEdps} params.edps
  * @param {CertificateEmailLevy} params.levy
  * @returns {import('./build-quote-email-content.js').EmailContent}
  */
@@ -76,16 +82,18 @@ const emailContent = ({ reference, edps, levy }) =>
  *
  * @param {object} params
  * @param {MappedQuote} params.quote
+ * @param {EmailEdps} params.edps - the EDPs whose names the email lists: the quote's as just saved on the first send, the certificate's committed rows on a re-send
  * @param {CertificateEmailLevy} params.levy
  * @param {string} [params.emailReference=quote.reference] - the Notify client reference; a re-send passes one that names the attempt
  * @returns {Promise<SentEmail | typeof CANNOT_SEND | null>} null when Notify rejected the send
  */
 const sendCertificateEmail = async ({
   quote,
+  edps,
   levy,
   emailReference = quote.reference
 }) => {
-  const { reference, user, edps } = quote
+  const { reference, user } = quote
 
   // A quote committed before request to use details were recorded has no
   // request to use user, so no account can open its certificate. The first
@@ -126,7 +134,11 @@ const sendCertificateEmail = async ({
  * @returns {Promise<void>}
  */
 const sendAndRecord = async ({ db, quote, levy }) => {
-  const emailResult = await sendCertificateEmail({ quote, levy })
+  const emailResult = await sendCertificateEmail({
+    quote,
+    edps: quote.edps,
+    levy
+  })
 
   await recordEmailNotification({
     db,
@@ -137,16 +149,17 @@ const sendAndRecord = async ({ db, quote, levy }) => {
 }
 
 /**
- * The levy the request to use committed to, read from a stored quote. That
- * request saved the accepted calculation as the quote's current one, one row
- * per EDP, and every row carries the same figures. The database returns the
- * amounts as strings; the email is built from numbers.
+ * The levy the request to use committed to, read from a stored quote's
+ * certificate: the calculations written when the certificate was created, one
+ * row per EDP, and every row carries the same figures. A later calculation of
+ * the quote does not reach the certificate. The database returns the amounts
+ * as strings; the email is built from numbers.
  *
  * @param {MappedQuote} quote
  * @returns {CertificateEmailLevy | undefined} undefined when the quote has no calculation to show
  */
-export const committedLevy = ({ edps }) => {
-  const { levyGbp } = edps[0] ?? {}
+export const committedLevy = ({ commitmentCertificate }) => {
+  const { levyGbp } = commitmentCertificate?.edps[0] ?? {}
 
   if (!levyGbp) {
     return undefined
@@ -162,8 +175,10 @@ export const committedLevy = ({ edps }) => {
 /**
  * Sends the email again after Notify failed to deliver it, rebuilt from the
  * quote as it is stored, to the request to use user's email address as it is
- * stored now. Never throws: a send that fails counts as one Notify rejected,
- * so the attempt is still recorded against the email's row.
+ * stored now. Its figures and EDP names are the ones its certificate
+ * committed to, so a later calculation of the quote does not reach the email.
+ * Never throws: a send that fails counts as one Notify rejected, so the
+ * attempt is still recorded against the email's row.
  *
  * @param {object} params
  * @param {MappedQuote} params.quote
@@ -183,6 +198,7 @@ export const resendCommitmentCertificateEmail = async ({ quote, retryNo }) => {
 
   return sendCertificateEmail({
     quote,
+    edps: quote.commitmentCertificate.edps,
     levy,
     emailReference: `${quote.reference}-retry-${retryNo}`
   })
