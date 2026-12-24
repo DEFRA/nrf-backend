@@ -49,14 +49,19 @@ const ADVISORY_LOCK_KEY = "hashtext('nrf-notify-email-retry')"
 
 /**
  * The EDPs a re-sent quote email shows the levy of: the rows the commitment
- * certificate committed to once the quote has one, which a later calculation
- * cannot change, and the quote's current calculation until then.
+ * certificate committed to once it has any, which a later calculation of the
+ * quote cannot change. Until the quote has a certificate they are the quote's
+ * current calculation, and so they stay for a certificate created before its
+ * calculation was saved, which has no row to show: the email must not be
+ * built from nothing.
  *
  * @param {ResendParams['quote']} quote
  * @returns {import('../../api/quote/helpers/build-quote-email-content.js').QuoteEmailEdp[]}
  */
 const levyRowsToShow = (quote) =>
-  quote.commitmentCertificate?.edps ?? quote.edps
+  quote.commitmentCertificate?.edps.length
+    ? quote.commitmentCertificate.edps
+    : quote.edps
 
 /**
  * @type {ResendEmail}
@@ -100,8 +105,8 @@ const RESENDERS = new Map([
  * The send goes out with the sender for the row's email type: the quote
  * results email (its Notify reference suffixed so the re-send can never be
  * deduplicated against an earlier attempt, and showing the levy the quote's
- * commitment certificate committed to once it has one), the retrieve quote
- * link (a fresh single-use token — the emailed link's raw value is
+ * commitment certificate committed to once it has one to show), the retrieve
+ * quote link (a fresh single-use token — the emailed link's raw value is
  * unrecoverable — with no Notify reference to vary, matching its initial
  * send), the commitment certificate email (also from the committed rows, so a
  * later calculation of the quote reaches neither), or the Natural England

@@ -18,7 +18,9 @@ const logger = createLogger()
  */
 
 /**
- * @typedef {import('../../../services/db/quotes/quote-row-mapper.js').MappedEdp} MappedEdp
+ * The EDPs whose names an email lists: each with its name, whatever else its
+ * row carries.
+ * @typedef {Array<Pick<import('../../../services/db/quotes/quote-row-mapper.js').MappedEdp, 'edpName'>>} EmailEdps
  */
 
 /**
@@ -56,7 +58,7 @@ const cannotSend = ({ quote, reason, cause }) => {
 /**
  * @param {object} params
  * @param {string} params.reference
- * @param {Array<Pick<MappedEdp, 'edpName'>>} params.edps
+ * @param {EmailEdps} params.edps
  * @param {CertificateEmailLevy} params.levy
  * @returns {import('./build-quote-email-content.js').EmailContent}
  */
@@ -80,7 +82,7 @@ const emailContent = ({ reference, edps, levy }) =>
  *
  * @param {object} params
  * @param {MappedQuote} params.quote
- * @param {Array<Pick<MappedEdp, 'edpName'>>} params.edps - the EDPs whose names the email lists: the quote's as just saved on the first send, the certificate's committed rows on a re-send
+ * @param {EmailEdps} params.edps - the EDPs whose names the email lists: the quote's as just saved on the first send, the certificate's committed rows on a re-send
  * @param {CertificateEmailLevy} params.levy
  * @param {string} [params.emailReference=quote.reference] - the Notify client reference; a re-send passes one that names the attempt
  * @returns {Promise<SentEmail | typeof CANNOT_SEND | null>} null when Notify rejected the send

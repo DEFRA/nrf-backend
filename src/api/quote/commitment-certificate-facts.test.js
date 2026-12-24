@@ -5,8 +5,8 @@ import {
   JOURNEY_REQUEST_TO_USE
 } from '../../common/constants/journey.js'
 import {
-  committedLevy,
-  committedLevyStoredAmounts,
+  certificateLevy,
+  certificateLevyStoredAmounts,
   commitmentOrganisation,
   laterLevy,
   renamedCommitmentOrganisation,
@@ -78,7 +78,7 @@ describe('What a commitment certificate committed to', () => {
 
   /**
    * Creates a quote with its levy results and completes request to use for
-   * it, committing to `committedLevy` as a user no other test has used.
+   * it, committing to `certificateLevy` as a user no other test has used.
    * @param {Record<string, unknown>} [payload] - fields of the certificate request to add or override
    * @returns {Promise<string>} the quote's reference
    */
@@ -89,7 +89,7 @@ describe('What a commitment certificate committed to', () => {
       server,
       reference,
       payload: uniqueUserCommitmentCertificatePayload({
-        levy: committedLevy,
+        levy: certificateLevy,
         ...payload
       })
     })
@@ -154,7 +154,7 @@ describe('What a commitment certificate committed to', () => {
         server,
         reference,
         payload: uniqueUserCommitmentCertificatePayload({
-          levy: committedLevy,
+          levy: certificateLevy,
           templateVersion: 0
         })
       })
@@ -274,13 +274,13 @@ describe('What a commitment certificate committed to', () => {
 
       expect(commitmentCertificate.edps).toHaveLength(1)
       expect(commitmentCertificate.edps[0]).toMatchObject({
-        edpId: committedLevy.edpId,
-        edpName: committedLevy.edpName,
+        edpId: certificateLevy.edpId,
+        edpName: certificateLevy.edpName,
         levyGbp: {
-          amountExcludingVat: committedLevyStoredAmounts.amountExcludingVat,
+          amountExcludingVat: certificateLevyStoredAmounts.amountExcludingVat,
           amountInflationAdjusted:
-            committedLevyStoredAmounts.amountInflationAdjusted,
-          units: committedLevy.units
+            certificateLevyStoredAmounts.amountInflationAdjusted,
+          units: certificateLevy.units
         }
       })
       // The later calculation is still the quote's current one

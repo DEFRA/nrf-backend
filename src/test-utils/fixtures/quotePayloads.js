@@ -133,7 +133,7 @@ export const commitmentLevy = {
 
 // The levy a commitment certificate commits to in tests of what the
 // certificate keeps: 4,500 for 120 units
-export const committedLevy = {
+export const certificateLevy = {
   ...testEdp,
   calculationDate: commitmentLevy.calculationDate,
   provisionalAmount: 4500,
@@ -145,9 +145,9 @@ export const committedLevy = {
   units: 120
 }
 
-// committedLevy's amounts as the get quote endpoint returns them: NUMERIC
+// certificateLevy's amounts as the get quote endpoint returns them: NUMERIC
 // columns arrive as strings
-export const committedLevyStoredAmounts = {
+export const certificateLevyStoredAmounts = {
   amountExcludingVat: '4500.00',
   amountInflationAdjusted: '4725.50'
 }
@@ -155,7 +155,7 @@ export const committedLevyStoredAmounts = {
 // A calculation of a quote that arrives after its commitment certificate, with
 // other amounts for the same EDP and units
 export const laterLevy = {
-  ...committedLevy,
+  ...certificateLevy,
   provisionalAmount: 5000,
   inflationAdjustedAmount: 5250,
   originalBaseAmount: 5000

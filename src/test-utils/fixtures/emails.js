@@ -240,7 +240,7 @@ export const commitmentCertificateEmailLaterCalculationRow = {
 }
 
 /**
- * The provisional levy amount of `committedLevy` as an email shows it, and
+ * The provisional levy amount of `certificateLevy` as an email shows it, and
  * that of the later calculation `laterLevy`, which no email about what the
  * certificate committed to may show.
  */

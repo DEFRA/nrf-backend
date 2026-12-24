@@ -235,7 +235,11 @@
   <!-- A certificate is complete or absent: a quote with a commitment
        certificate always has a template version and an expiry date, and a
        quote without one has neither. NULL passes most checks, so each state is
-       spelled out. -->
+       spelled out.
+       From here on, a version of the service that stamps a quote without a
+       template version cannot complete a request to use: the check refuses its
+       statement. So the service and the database move together, and an older
+       version goes back only once this constraint has been dropped. -->
   <changeSet id="53" author="fabien.saujot">
     <sql>
       <![CDATA[

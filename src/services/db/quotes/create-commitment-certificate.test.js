@@ -85,18 +85,18 @@ describe('dbCreateCommitmentCertificate', () => {
 
   /**
    * The statement that stamps the quote, with its bound values.
-   * @param {{ query: import('vitest').Mock }} client
+   * @param {import('vitest').Mock} query - the fake client's `query`
    * @returns {[string, unknown[]]}
    */
-  const stampStatement = (client) =>
-    client.query.mock.calls.find(([statement]) => statement.includes(stamp))
+  const stampStatement = (query) =>
+    query.mock.calls.find(([statement]) => statement.includes(stamp))
 
   it('only stamps a quote that has no commitment certificate time yet', async () => {
     const { client, db } = setup({ stampRows: stamped })
 
     await commit(db)
 
-    const [sql] = stampStatement(client)
+    const [sql] = stampStatement(client.query)
     const normalised = sql.replace(/\s+/g, ' ')
     expect(normalised).toContain('UPDATE quotes')
     expect(normalised).toContain(
@@ -121,7 +121,7 @@ describe('dbCreateCommitmentCertificate', () => {
 
       await commit(db, { organisation })
 
-      const [sql, params] = stampStatement(client)
+      const [sql, params] = stampStatement(client.query)
       const normalised = sql.replace(/\s+/g, ' ')
       expect(normalised).toContain(
         'commitment_certificate_template_version = $2'
@@ -136,7 +136,7 @@ describe('dbCreateCommitmentCertificate', () => {
 
     await commit(db)
 
-    const [sql] = stampStatement(client)
+    const [sql] = stampStatement(client.query)
     expect(sql).not.toContain('commitment_certificate_expires_on')
   })
 

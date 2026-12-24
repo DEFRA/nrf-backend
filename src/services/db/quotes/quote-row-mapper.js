@@ -134,19 +134,10 @@ export const QUOTE_SELECT_SQL = `SELECT q.id, q.reference, q.user_id, q.planning
  */
 
 /**
- * The levy columns of one calculation row, as mapLevyGbp reads them: a latest
- * row of QUOTE_SELECT_SQL, or a committed row once its two dates are parsed.
- * @typedef {object} LevyRow
- * @property {string | null} journey
- * @property {Date | null} levy_created_at
- * @property {Date | null} levy_calculated_at
- * @property {string | null} levy_provisional_amount
- * @property {string | null} levy_inflation_adjusted
- * @property {number | null} levy_model_version
- * @property {string | null} levy_base_charge_per_unit
- * @property {number | null} levy_units
- * @property {string | null} levy_original_base_amount
- * @property {string | null} levy_original_base_charge_per_unit
+ * The levy columns of one calculation row of QUOTE_SELECT_SQL, which
+ * mapLevyGbp reads: a latest row, or a committed row once its two dates are
+ * parsed.
+ * @typedef {Pick<QuoteRow, 'journey' | 'levy_created_at' | 'levy_calculated_at' | 'levy_provisional_amount' | 'levy_inflation_adjusted' | 'levy_model_version' | 'levy_base_charge_per_unit' | 'levy_units' | 'levy_original_base_amount' | 'levy_original_base_charge_per_unit'>} LevyRow
  */
 
 /**

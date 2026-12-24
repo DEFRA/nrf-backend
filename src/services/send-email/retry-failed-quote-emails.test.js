@@ -19,8 +19,8 @@ import {
   PERMANENT_FAILURE_NOTIFY_STATUS
 } from '../../test-utils/fixtures/notify-statuses.js'
 import {
-  committedLevy,
-  committedLevyStoredAmounts,
+  certificateLevy,
+  certificateLevyStoredAmounts,
   commitmentUser,
   testEdp
 } from '../../test-utils/fixtures/quotePayloads.js'
@@ -82,11 +82,11 @@ const committedEdps = [
     edpId: testEdp.edpId,
     edpName: testEdp.edpName,
     levyGbp: {
-      amountExcludingVat: committedLevyStoredAmounts.amountExcludingVat,
+      amountExcludingVat: certificateLevyStoredAmounts.amountExcludingVat,
       amountInflationAdjusted:
-        committedLevyStoredAmounts.amountInflationAdjusted,
-      baseAmount: committedLevyStoredAmounts.amountExcludingVat,
-      units: committedLevy.units
+        certificateLevyStoredAmounts.amountInflationAdjusted,
+      baseAmount: certificateLevyStoredAmounts.amountExcludingVat,
+      units: certificateLevy.units
     }
   }
 ]
@@ -118,6 +118,16 @@ const makeCommittedQuote = (id) => ({
     organisationName: null,
     edps: committedEdps
   }
+})
+
+/**
+ * A quote whose commitment certificate was created before its calculation
+ * was saved: it has a certificate, with no calculation committed to show.
+ * @param {number} id
+ */
+const makeCommittedQuoteWithoutRows = (id) => ({
+  ...makeQuote(id),
+  commitmentCertificate: { edps: [] }
 })
 
 describe('retryFailedQuoteEmails', () => {
@@ -518,18 +528,28 @@ describe('retryFailedQuoteEmails', () => {
     return sendQuoteEmail.mock.calls[0][0].edps
   }
 
-  it('re-sends a failed quote results email from the current calculation while the quote has no certificate', async () => {
-    const edps = await retryQuoteResultsEmailOf(makeQuote)
+  it.each([
+    ['the current calculation', 'has no certificate', makeQuote, currentEdps],
+    [
+      'the calculation the certificate committed to, not a later one',
+      'has a certificate',
+      makeCommittedQuote,
+      committedEdps
+    ],
+    [
+      'the current calculation, since the certificate has none to show',
+      'has a certificate created before its calculation was saved',
+      makeCommittedQuoteWithoutRows,
+      currentEdps
+    ]
+  ])(
+    're-sends a failed quote results email from %s when the stored quote %s',
+    async (_shown, _case, makeStoredQuote, expectedEdps) => {
+      const edps = await retryQuoteResultsEmailOf(makeStoredQuote)
 
-    expect(edps).toEqual(currentEdps)
-  })
-
-  it('re-sends a failed quote results email from the calculation the certificate committed to, not a later one', async () => {
-    const edps = await retryQuoteResultsEmailOf(makeCommittedQuote)
-
-    expect(edps).toEqual(committedEdps)
-    expect(edps).not.toEqual(currentEdps)
-  })
+      expect(edps).toEqual(expectedEdps)
+    }
+  )
 
   it('bumps retry_count without a new notification id when Notify rejects a commitment certificate email retry', async () => {
     const { pool, client } = makePool(true)
@@ -568,11 +588,11 @@ describe('retryFailedQuoteEmails', () => {
         email_type: EMAIL_TYPE_COMMITMENT_CERTIFICATE_LINK
       }
     ])
-    // A certificate created before its calculation was saved: nothing is committed to show
-    dbGetQuoteById.mockImplementation(async ({ id }) => ({
-      ...makeCommittedQuote(id),
-      commitmentCertificate: { edps: [] }
-    }))
+    // A certificate created before its calculation was saved: nothing is
+    // committed to show
+    dbGetQuoteById.mockImplementation(async ({ id }) =>
+      makeCommittedQuoteWithoutRows(id)
+    )
 
     await retryFailedQuoteEmails({ pool })
 
