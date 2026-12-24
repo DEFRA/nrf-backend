@@ -209,28 +209,20 @@ describe('patchSchema', () => {
         expect(error).toBeDefined()
       })
 
-      it('only accepts mg/I TP as unit', () => {
-        const { error } = validateEdp({
-          impact: {
-            nitrogenTotal: { ...validImpactMeasurement, unit: 'kg/ha' },
-            phosphorusTotal: validImpactMeasurement
-          }
-        })
-        expect(error).toBeDefined()
-      })
-
       it.each([
-        ['outside the 1-4 range', { min: 1, max: 5 }],
-        ['of 0', { min: 0, max: 1 }],
-        ['that is not an integer', { min: 1.5, max: 2 }]
-      ])('rejects a band %s', (_, band) => {
+        ['a unit other than kg/yr', { unit: 'not-a-unit' }],
+        ['a missing unit', { unit: undefined }],
+        ['a band', { band: { min: 1, max: 4 } }]
+      ])('rejects %s', (_, fields) => {
         const { error } = validateEdp({
           impact: {
-            nitrogenTotal: { ...validImpactMeasurement, band },
+            nitrogenTotal: { ...validImpactMeasurement, ...fields },
             phosphorusTotal: validImpactMeasurement
           }
         })
-        expect(error).toBeDefined()
+        expect(error?.details.map(({ path }) => path.at(-1))).toEqual(
+          Object.keys(fields)
+        )
       })
     })
   })

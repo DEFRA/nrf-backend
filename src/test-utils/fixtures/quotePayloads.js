@@ -53,13 +53,11 @@ export const validEdpsPayload = {
       impact: {
         nitrogenTotal: {
           amount: 80,
-          unit: 'mg/I TP',
-          band: { min: 1, max: 3 }
+          unit: 'kg/yr'
         },
         phosphorusTotal: {
           amount: 60,
-          unit: 'mg/I TP',
-          band: { min: 1, max: 4 }
+          unit: 'kg/yr'
         }
       },
       catchments: [

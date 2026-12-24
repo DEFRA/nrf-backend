@@ -1,8 +1,6 @@
 import joi from 'joi'
 import { maxEdpNameLength, positiveIntegerSchema } from '@defra/nrf-library'
 
-const bandSchema = joi.number().integer().min(1).max(4).required()
-
 // A catchment id is an OID from the impact assessor's reference data, kept
 // well within this limit
 const maxCatchmentIdLength = 255
@@ -15,11 +13,7 @@ const catchmentSchema = joi.object({
 
 const impactMeasurementSchema = joi.object({
   amount: joi.number().precision(2).required(),
-  unit: joi.string().valid('mg/I TP').required(),
-  band: joi.object({
-    min: bandSchema,
-    max: bandSchema
-  })
+  unit: joi.string().valid('kg/yr').required()
 })
 
 // The impact assessor's full result for an EDP, stored as given. Its keys are
