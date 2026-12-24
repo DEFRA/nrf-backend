@@ -240,11 +240,13 @@ export const commitmentCertificateEmailLaterCalculationRow = {
 }
 
 /**
- * The provisional levy amount of `certificateLevy` as an email shows it, and
- * that of the later calculation `laterLevy`, which no email about what the
- * certificate committed to may show.
+ * The levy amounts of `certificateLevy` as an email shows them, its units, and
+ * the provisional amount of the later calculation `laterLevy`, which no email
+ * about what the certificate committed to may show.
  */
 export const committedLevyAmountText = '£4,500'
+export const committedInflationAdjustedAmountText = '£4,725.50'
+export const committedUnitsText = '120'
 export const laterLevyAmountText = '£5,000'
 
 export const COMMITMENT_CERTIFICATE_PAGE_PATH =

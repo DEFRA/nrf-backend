@@ -17,10 +17,12 @@ import {
   laterLevyAmountText,
   validQuoteEmailInput
 } from '../../test-utils/fixtures/emails.js'
+import { EXPIRY_CASES } from '../../test-utils/fixtures/expiry-dates.js'
 import { setupImpactAssessorMswServer } from '../../test-utils/impact-assessor-handlers.js'
 import { mockNotifyClient } from '../../test-utils/mock-notify-client.js'
 import {
   addLevyCalculation,
+  commitQuote,
   createQuoteWithEdps,
   getLevyRows,
   getQuote,
@@ -30,6 +32,7 @@ import {
   uniqueUserCommitmentCertificatePayload
 } from '../../test-utils/quote-request-helpers.js'
 import { setupTestServer } from '../../test-utils/setup-test-server.js'
+import { sixMonthsAfterUkDay } from '../../test-utils/six-months-after-uk-day.js'
 
 vi.mock('@defra/cdp-auditing')
 vi.mock('../../services/send-email/notify-client.js')
@@ -38,35 +41,6 @@ vi.mock('../../services/sns/publish-event.js')
 setupImpactAssessorMswServer()
 
 const COMMITTED_AMOUNT_LINE = `${committedLevyAmountText} (plus VAT)`
-
-const UK_DAY = new Intl.DateTimeFormat('en-GB', {
-  timeZone: 'Europe/London',
-  year: 'numeric',
-  month: 'numeric',
-  day: 'numeric'
-})
-
-/**
- * The date six months after the UK calendar day of an instant, as YYYY-MM-DD.
- * Worked out here without the database, so the two are checked against each
- * other. A day beyond the end of the month six months on is its last day.
- * @param {string} instant - an ISO 8601 instant
- * @returns {string}
- */
-const sixMonthsAfterUkDay = (instant) => {
-  const day = Object.fromEntries(
-    UK_DAY.formatToParts(new Date(instant))
-      .filter(({ type }) => type !== 'literal')
-      .map(({ type, value }) => [type, Number(value)])
-  )
-  const lastDayOfTargetMonth = new Date(
-    Date.UTC(day.year, day.month + 6, 0)
-  ).getUTCDate()
-  const expires = new Date(
-    Date.UTC(day.year, day.month + 5, Math.min(day.day, lastDayOfTargetMonth))
-  )
-  return expires.toISOString().slice(0, 10)
-}
 
 describe('What a commitment certificate committed to', () => {
   const getServer = setupTestServer()
@@ -77,25 +51,11 @@ describe('What a commitment certificate committed to', () => {
   })
 
   /**
-   * Creates a quote with its levy results and completes request to use for
-   * it, committing to `certificateLevy` as a user no other test has used.
+   * Completes request to use for a new quote, committing to `certificateLevy`.
    * @param {Record<string, unknown>} [payload] - fields of the certificate request to add or override
    * @returns {Promise<string>} the quote's reference
    */
-  const commitQuote = async (payload) => {
-    const server = getServer()
-    const reference = await createQuoteWithEdps(server)
-    const response = await sendCommitmentCertificateRequest({
-      server,
-      reference,
-      payload: uniqueUserCommitmentCertificatePayload({
-        levy: certificateLevy,
-        ...payload
-      })
-    })
-    expect(response.statusCode).toBe(200)
-    return reference
-  }
+  const commit = (payload) => commitQuote({ server: getServer(), payload })
 
   /**
    * Gives a committed quote a later calculation, worth `laterLevy`, which
@@ -131,7 +91,7 @@ describe('What a commitment certificate committed to', () => {
 
   describe('template version', () => {
     it('is the version the request sends', async () => {
-      const reference = await commitQuote({
+      const reference = await commit({
         templateVersion: templateVersionSent
       })
 
@@ -141,14 +101,14 @@ describe('What a commitment certificate committed to', () => {
     })
 
     it('is 1 when the request sends none', async () => {
-      const reference = await commitQuote()
+      const reference = await commit()
 
       expect((await certificateOf(reference)).templateVersion).toBe(1)
     })
 
     it('leaves the quote without a certificate when the request sends 0', async () => {
       const server = getServer()
-      const reference = await createQuoteWithEdps(getServer())
+      const reference = await createQuoteWithEdps(server)
 
       const response = await sendCommitmentCertificateRequest({
         server,
@@ -172,29 +132,11 @@ describe('What a commitment certificate committed to', () => {
   })
 
   describe('expiry date', () => {
-    it.each([
-      [
-        '2026-08-31T23:30:00Z',
-        '2027-03-01',
-        'just before midnight UK time at the end of a month'
-      ],
-      [
-        '2026-10-24T23:30:00Z',
-        '2027-04-25',
-        'after midnight UK time on the night the clocks go back'
-      ],
-      [
-        '2026-08-29T23:30:00Z',
-        '2027-02-28',
-        'on a day with no match six months on'
-      ],
-      ['2027-08-31T12:00:00Z', '2028-02-29', 'six months before a leap day'],
-      ['2026-11-18T10:00:00Z', '2027-05-18', 'on 18 November 2026']
-    ])(
+    it.each(EXPIRY_CASES)(
       'a certificate created at %s expires on %s (%s)',
       async (createdAt, expiresOn) => {
         const server = getServer()
-        const reference = await createQuoteWithEdps(getServer())
+        const reference = await createQuoteWithEdps(server)
         // A certificate created at that instant, which a request cannot be
         // made to use
         await server.pg.query(
@@ -210,7 +152,7 @@ describe('What a commitment certificate committed to', () => {
     )
 
     it('is six months after the UK day of issue for a certificate a request creates', async () => {
-      const reference = await commitQuote()
+      const reference = await commit()
 
       const { commitmentCertificateCreatedAt, commitmentCertificate } =
         await getQuote({ server: getServer(), reference })
@@ -223,7 +165,7 @@ describe('What a commitment certificate committed to', () => {
 
   describe('organisation name', () => {
     it("is the organisation's name when the user signed in under one", async () => {
-      const reference = await commitQuote({
+      const reference = await commit({
         organisation: uniqueCommitmentOrganisation()
       })
 
@@ -233,7 +175,7 @@ describe('What a commitment certificate committed to', () => {
     })
 
     it('is null for an individual', async () => {
-      const reference = await commitQuote()
+      const reference = await commit()
 
       expect((await certificateOf(reference)).organisationName).toBeNull()
     })
@@ -242,9 +184,9 @@ describe('What a commitment certificate committed to', () => {
       const server = getServer()
       const user = uniqueCommitmentUser()
       const organisation = uniqueCommitmentOrganisation()
-      const first = await commitQuote({ user, organisation })
+      const first = await commit({ user, organisation })
 
-      const second = await commitQuote({
+      const second = await commit({
         user,
         organisation: { ...organisation, ...renamedCommitmentOrganisation }
       })
@@ -264,7 +206,7 @@ describe('What a commitment certificate committed to', () => {
 
   describe('committed levy rows', () => {
     it('are the calculation the certificate committed to once the quote gains a later one', async () => {
-      const reference = await commitQuote()
+      const reference = await commit()
       await addLaterCalculation(reference)
 
       const { commitmentCertificate, edps } = await getQuote({
@@ -292,7 +234,7 @@ describe('What a commitment certificate committed to', () => {
 
   describe('database rules', () => {
     it('refuse a second committed row for the same quote and EDP', async () => {
-      const reference = await commitQuote()
+      const reference = await commit()
 
       await expect(
         addLevyCalculation({
@@ -322,7 +264,7 @@ describe('What a commitment certificate committed to', () => {
     ])(
       'refuse an update that clears %s of a quote that has a certificate',
       async (_cleared, assignment, error) => {
-        const reference = await commitQuote()
+        const reference = await commit()
 
         await expect(
           getServer().pg.query(
@@ -348,10 +290,10 @@ describe('What a commitment certificate committed to', () => {
     })
   })
 
-  describe('retried emails', () => {
-    it('show the committed provisional amount in the commitment certificate email, not a later calculation', async () => {
+  describe('emails for a quote that gained a later calculation', () => {
+    it('show the committed provisional amount in the re-sent commitment certificate email, not a later calculation', async () => {
       const server = getServer()
-      const reference = await commitQuote()
+      const reference = await commit()
       await addLaterCalculation(reference)
 
       await resendCommitmentCertificateEmail({
@@ -364,9 +306,11 @@ describe('What a commitment certificate committed to', () => {
       expect(content).not.toContain(laterLevyAmountText)
     })
 
-    it('show the committed provisional amount in the quote results email, not a later calculation', async () => {
+    // The retry worker's choice of rows is tested beside the worker; this is
+    // the content the committed rows give
+    it('show the committed provisional amount in the quote results email built from the committed rows, not a later calculation', async () => {
       const server = getServer()
-      const reference = await commitQuote()
+      const reference = await commit()
       await addLaterCalculation(reference)
       const { commitmentCertificate } = await getQuote({
         server,

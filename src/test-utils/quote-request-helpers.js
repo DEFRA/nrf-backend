@@ -5,6 +5,7 @@ import { routePath } from '../routes/quote.js'
 import { generateToken } from '../common/helpers/token/generate-token.js'
 import { dbSaveLevyCalculation } from '../services/db/quote_levy_history/queries.js'
 import {
+  certificateLevy,
   commitmentLevy,
   commitmentOrganisation,
   commitmentRequestToUse,
@@ -416,6 +417,33 @@ export const createCommittedQuote = async ({
     payload: uniqueUserCommitmentCertificatePayload({
       levy: { ...commitmentLevy, units, edpId },
       amendment
+    })
+  })
+  if (response.statusCode !== statusCodes.ok) {
+    throw new Error(
+      `Committing ${reference} failed with ${response.statusCode}: ${response.payload}`
+    )
+  }
+  return reference
+}
+
+/**
+ * Creates a quote with its levy results and completes request to use for it,
+ * committing to `certificateLevy` as a user no other test has used, throwing
+ * with the response when the certificate is refused.
+ * @param {object} params
+ * @param {import('@hapi/hapi').Server} params.server
+ * @param {Record<string, unknown>} [params.payload] - fields of the certificate request to add or override
+ * @returns {Promise<string>} the committed quote's reference
+ */
+export const commitQuote = async ({ server, payload }) => {
+  const reference = await createQuoteWithEdps(server)
+  const response = await sendCommitmentCertificateRequest({
+    server,
+    reference,
+    payload: uniqueUserCommitmentCertificatePayload({
+      levy: certificateLevy,
+      ...payload
     })
   })
   if (response.statusCode !== statusCodes.ok) {

@@ -29,7 +29,9 @@ import {
   sentNotificationId
 } from '../../test-utils/mock-notify-client.js'
 import {
+  committedInflationAdjustedAmountText,
   committedLevyAmountText,
+  committedUnitsText,
   lpasEmailLine,
   NE_OPERATIONS_TEST_EMAIL_ADDRESS
 } from '../../test-utils/fixtures/emails.js'
@@ -493,11 +495,12 @@ describe('retryFailedQuoteEmails', () => {
     expect(options.reference).toBe('NRF-0000042-retry-1')
     // Rebuilt from what the certificate committed to: its amounts and units,
     // not those of the quote's later calculation
-    expect(options.personalisation.content).toContain(
-      `${committedLevyAmountText} (plus VAT)`
+    const { content } = options.personalisation
+    expect(content).toContain(`${committedLevyAmountText} (plus VAT)`)
+    expect(content).toContain(
+      `${committedInflationAdjustedAmountText} (plus VAT)`
     )
-    expect(options.personalisation.content).toContain('£4,725.50 (plus VAT)')
-    expect(options.personalisation.content).toContain('total of 120 units.')
+    expect(content).toContain(`total of ${committedUnitsText} units.`)
     expect(dbUpdateEmailNotificationForRetry).toHaveBeenCalledTimes(1)
     expect(dbUpdateEmailNotificationForRetry).toHaveBeenCalledWith({
       db: client,
