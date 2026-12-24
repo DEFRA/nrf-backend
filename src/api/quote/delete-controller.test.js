@@ -1,5 +1,4 @@
 import { audit } from '@defra/cdp-auditing'
-import { statusCodes } from '../../common/constants/status-codes.js'
 import { mockNotifyClient } from '../../test-utils/mock-notify-client.js'
 import { setupTestServer } from '../../test-utils/setup-test-server.js'
 import { unknownReference } from '../../test-utils/fixtures/quotePayloads.js'
@@ -47,7 +46,7 @@ describe('Delete quote endpoint', () => {
 
     const response = await sendDeleteRequest({ server, reference })
 
-    expect(response.statusCode).toBe(statusCodes.noContent)
+    expect(response.statusCode).toBe(204)
 
     const [quotes, levies, impacts, tokens, notifications] = await Promise.all([
       server.pg.query('SELECT 1 FROM quotes WHERE id = $1', [quoteId]),
@@ -152,7 +151,7 @@ describe('Delete quote endpoint', () => {
       reference: unknownReference
     })
 
-    expect(response.statusCode).toBe(statusCodes.notFound)
+    expect(response.statusCode).toBe(404)
   })
 
   it('returns 400 when the reference format is invalid', async () => {
@@ -161,7 +160,7 @@ describe('Delete quote endpoint', () => {
       reference: 'not-a-reference'
     })
 
-    expect(response.statusCode).toBe(statusCodes.badRequest)
+    expect(response.statusCode).toBe(400)
   })
 
   it('marks the quote as deletable in the list', async () => {

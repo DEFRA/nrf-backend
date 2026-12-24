@@ -71,11 +71,11 @@ describe('#postgres plugin', () => {
       await postgres.plugin.register(server, baseOptions)
     })
 
-    test('Should test the connection', () => {
+    it('Should test the connection', () => {
       expect(mockQuery).toHaveBeenCalledWith('SELECT 1')
     })
 
-    test('Should decorate server with pg pool', () => {
+    it('Should decorate server with pg pool', () => {
       expect(server.decorate).toHaveBeenCalledWith(
         'server',
         'pg',
@@ -83,7 +83,7 @@ describe('#postgres plugin', () => {
       )
     })
 
-    test('Should decorate request with pg pool', () => {
+    it('Should decorate request with pg pool', () => {
       expect(server.decorate).toHaveBeenCalledWith(
         'request',
         'pg',
@@ -91,19 +91,19 @@ describe('#postgres plugin', () => {
       )
     })
 
-    test('Should register stop event handler', () => {
+    it('Should register stop event handler', () => {
       expect(server.events.on).toHaveBeenCalledWith(
         'stop',
         expect.any(Function)
       )
     })
 
-    test('Should end pool on server stop', async () => {
+    it('Should end pool on server stop', async () => {
       await server.stopHandlers[0]()
       expect(mockEnd).toHaveBeenCalled()
     })
 
-    test('Should create pool with correct config', () => {
+    it('Should create pool with correct config', () => {
       expect(mockPoolConstructor).toHaveBeenCalledWith(
         expect.objectContaining({
           user: 'postgres',
@@ -114,7 +114,7 @@ describe('#postgres plugin', () => {
       )
     })
 
-    test('Should use localPassword as password provider', async () => {
+    it('Should use localPassword as password provider', async () => {
       const poolConfig = mockPoolConstructor.mock.calls.at(-1)[0]
       const password = await poolConfig.password()
       expect(password).toBe('password')
@@ -131,7 +131,7 @@ describe('#postgres plugin', () => {
       })
     })
 
-    test('Should create Signer with correct options', async () => {
+    it('Should create Signer with correct options', async () => {
       const poolConfig = mockPoolConstructor.mock.calls.at(-1)[0]
       await poolConfig.password()
 
@@ -144,7 +144,7 @@ describe('#postgres plugin', () => {
       })
     })
 
-    test('Should return IAM auth token as password', async () => {
+    it('Should return IAM auth token as password', async () => {
       const poolConfig = mockPoolConstructor.mock.calls.at(-1)[0]
       const token = await poolConfig.password()
       expect(token).toBe('iam-token')
@@ -152,14 +152,25 @@ describe('#postgres plugin', () => {
   })
 
   describe('When registered with invalid options', () => {
-    test('Should throw when required fields are missing', async () => {
+    it('Should throw when required fields are missing', async () => {
       const server = makeServer()
       await expect(
         postgres.plugin.register(server, { useIAM: false })
       ).rejects.toThrow()
     })
 
-    test('Should throw when useIAM is true but region is missing', async () => {
+    it.each([
+      ['a host that is not a hostname', { host: 'not a host' }],
+      ['a database name over 63 characters', { database: 'd'.repeat(64) }],
+      ['a region that is not an AWS region', { useIAM: true, region: 'west' }]
+    ])('Should throw for %s', async (_, override) => {
+      const server = makeServer()
+      await expect(
+        postgres.plugin.register(server, { ...baseOptions, ...override })
+      ).rejects.toThrow()
+    })
+
+    it('Should throw when useIAM is true but region is missing', async () => {
       const server = makeServer()
       await expect(
         postgres.plugin.register(server, { ...baseOptions, useIAM: true })
@@ -168,7 +179,7 @@ describe('#postgres plugin', () => {
   })
 
   describe('When pool config overrides are provided', () => {
-    test('Should pass pool overrides to Pool constructor', async () => {
+    it('Should pass pool overrides to Pool constructor', async () => {
       const server = makeServer()
       await postgres.plugin.register(server, {
         ...baseOptions,

@@ -1,4 +1,3 @@
-import { statusCodes } from '../common/constants/status-codes.js'
 import { setupTestServer } from '../test-utils/setup-test-server.js'
 
 describe('Upload routes (integration)', () => {
@@ -14,7 +13,7 @@ describe('Upload routes (integration)', () => {
         }
       })
 
-      expect(response.statusCode).toBe(statusCodes.ok)
+      expect(response.statusCode).toBe(200)
       const body = JSON.parse(response.payload)
       expect(body.uploadId).toBeDefined()
       expect(body.uploadUrl).toBeDefined()
@@ -31,7 +30,7 @@ describe('Upload routes (integration)', () => {
         }
       })
 
-      expect(initiateRes.statusCode).toBe(statusCodes.ok)
+      expect(initiateRes.statusCode).toBe(200)
       const { uploadId } = JSON.parse(initiateRes.payload)
 
       const statusRes = await getServer().inject({
@@ -39,7 +38,7 @@ describe('Upload routes (integration)', () => {
         url: `/upload/${uploadId}/status`
       })
 
-      expect(statusRes.statusCode).toBe(statusCodes.ok)
+      expect(statusRes.statusCode).toBe(200)
       const body = JSON.parse(statusRes.payload)
       expect(['initiated', 'pending', 'ready']).toContain(body.uploadStatus)
     })

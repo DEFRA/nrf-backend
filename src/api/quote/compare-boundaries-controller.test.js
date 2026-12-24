@@ -257,6 +257,13 @@ describe('Compare boundaries endpoint', () => {
       }
     },
     {
+      scenario: 'the boundary type is not GeoJSON',
+      payload: {
+        originalReference: 'NRL-000001',
+        currentBoundaryGeoJson: { type: 'Circle' }
+      }
+    },
+    {
       scenario: 'the reference is missing',
       payload: { currentBoundaryGeoJson }
     },
