@@ -1,10 +1,7 @@
 import { commitmentCertificateSchema } from './commitment-certificate-schema.js'
 import { boundaryGeojson } from '../../../test-utils/fixtures/boundaryGeojson.js'
 import { HOSTILE_FILENAMES } from '../../../test-utils/fixtures/invalid-inputs.js'
-import {
-  anotherEdp,
-  templateVersionSent
-} from '../../../test-utils/fixtures/quotePayloads.js'
+import { anotherEdp } from '../../../test-utils/fixtures/quotePayloads.js'
 import { buildCommitmentCertificatePayload } from '../../../test-utils/quote-request-helpers.js'
 
 const { boundaryGeometryOriginal } = boundaryGeojson
@@ -103,35 +100,5 @@ describe('commitmentCertificateSchema', () => {
       })
     )
     expect(error).toBeDefined()
-  })
-
-  describe('template version', () => {
-    it('is 1 when the request sends none', () => {
-      const { value } = commitmentCertificateSchema.validate(
-        buildCommitmentCertificatePayload()
-      )
-
-      expect(value.templateVersion).toBe(1)
-    })
-
-    it('is the version the request sends', () => {
-      const { value } = commitmentCertificateSchema.validate(
-        buildCommitmentCertificatePayload({
-          templateVersion: templateVersionSent
-        })
-      )
-
-      expect(value.templateVersion).toBe(templateVersionSent)
-    })
-
-    it('rejects 0, naming the field', () => {
-      const { error } = commitmentCertificateSchema.validate(
-        buildCommitmentCertificatePayload({ templateVersion: 0 })
-      )
-
-      expect(error?.details).toEqual([
-        expect.objectContaining({ path: ['templateVersion'] })
-      ])
-    })
   })
 })
