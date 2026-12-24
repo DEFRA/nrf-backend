@@ -70,6 +70,25 @@ export const createQuoteWithEdps = async (server, overrides) => {
   return reference
 }
 
+/**
+ * Creates a quote with levy results and forgets the quote results email that
+ * creating the quote sends, so a test sees only the emails sent after it.
+ * @param {object} params
+ * @param {import('@hapi/hapi').Server} params.server - test server
+ * @param {import('vitest').Mock} params.notifySendEmail - the mocked Notify client's sendEmail
+ * @param {Partial<typeof validQuotePayload>} [params.overrides] - payload fields to override
+ * @returns {Promise<string>} the quote's reference
+ */
+export const createQuoteWithEdpsPastItsEmail = async ({
+  server,
+  notifySendEmail,
+  overrides
+}) => {
+  const reference = await createQuoteWithEdps(server, overrides)
+  notifySendEmail.mockClear()
+  return reference
+}
+
 export const sendGetRequest = ({ server, reference }) =>
   server.inject({
     method: 'GET',
@@ -330,6 +349,18 @@ export const uniqueCommitmentUser = () => ({
   defraId: `defra-${randomUUID()}`,
   email: uniqueEmail()
 })
+
+/**
+ * A valid commitment certificate payload for a user no other test has used,
+ * with any fields overridden.
+ * @param {Record<string, unknown>} [overrides]
+ * @returns {Record<string, unknown>} the payload for PATCH /quotes/{reference}/commitment-certificate
+ */
+export const uniqueUserCommitmentCertificatePayload = (overrides = {}) =>
+  buildCommitmentCertificatePayload({
+    user: uniqueCommitmentUser(),
+    ...overrides
+  })
 
 export const uniqueCommitmentOrganisation = () => ({
   ...commitmentOrganisation,

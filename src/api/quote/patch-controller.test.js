@@ -41,8 +41,13 @@ describe('Patch quote endpoint', () => {
     notifySendEmail = mockNotifyClient()
   })
 
-  const createQuoteReference = () =>
-    createQuotePastItsEmail({ server: getServer(), notifySendEmail })
+  /**
+   * Creates a quote and forgets the quote results email it sends.
+   * @param {Partial<typeof import('../../test-utils/fixtures/quotePayloads.js').validQuotePayload>} [overrides] - quote payload fields to override
+   * @returns {Promise<string>} the quote's reference
+   */
+  const createQuoteReference = (overrides) =>
+    createQuotePastItsEmail({ server: getServer(), notifySendEmail, overrides })
 
   const patch = ({ reference, payload }) =>
     sendPatchRequest({ server: getServer(), reference, payload })
@@ -257,8 +262,23 @@ describe('Patch quote endpoint', () => {
         action: 'update-quote',
         actor: { type: 'impact-assessor' }
       },
-      context: { quote: { reference, edps: [auditedEdp] } }
+      context: { internal: false, quote: { reference, edps: [auditedEdp] } }
     })
+  })
+
+  it('should audit the update-quote event flagged internal when the quote has analytics and audit turned off', async () => {
+    const reference = await createQuoteReference({
+      disableAnalyticsAudit: true
+    })
+
+    await sendImpactAssessment({ server: getServer(), reference })
+
+    expect(vi.mocked(audit)).toHaveBeenCalledWith(
+      expect.objectContaining({
+        event: expect.objectContaining({ action: 'update-quote' }),
+        context: expect.objectContaining({ internal: true })
+      })
+    )
   })
 
   it("should not audit the developer's personal details for a callback after the commitment certificate", async () => {
@@ -270,6 +290,7 @@ describe('Patch quote endpoint', () => {
 
     expect(vi.mocked(audit)).toHaveBeenCalledTimes(1)
     expect(vi.mocked(audit).mock.calls[0][0].context).toEqual({
+      internal: false,
       quote: { reference, edps: [auditedEdp] }
     })
   })

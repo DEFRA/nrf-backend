@@ -8,5 +8,9 @@ export const auditEvents = {
     createQuote: 'create-quote',
     updateQuote: 'update-quote',
     deleteQuote: 'delete-quote'
+  },
+  commitment: {
+    category: 'commitment',
+    createCommitmentCertificate: 'create-commitment-certificate'
   }
 }

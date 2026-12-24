@@ -16,23 +16,24 @@ const logger = createLogger()
  * Records recovered LPA names in the audit trail. The quote's other events
  * were sent before the names were known. Only the reference and the names are
  * sent: by now the quote also holds the developer's name, address and Defra
- * ID, which no earlier quote event carries.
+ * ID, which no earlier quote event carries. It is flagged internal when the
+ * quote turns analytics and audit off.
  *
  * @param {object} params
  * @param {MappedQuote} params.quote
  * @param {string[]} params.lpaNames
  */
 const auditRecoveredLpaNames = ({ quote, lpaNames }) => {
-  if (quote.disableAnalyticsAudit) {
-    return
-  }
   try {
     audit({
       event: {
         category: auditEvents.quote.category,
         action: auditEvents.quote.updateQuote
       },
-      context: { quote: { reference: quote.reference, lpaNames } }
+      context: {
+        internal: quote.disableAnalyticsAudit,
+        quote: { reference: quote.reference, lpaNames }
+      }
     })
   } catch (error) {
     logger.error(
