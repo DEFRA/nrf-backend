@@ -392,22 +392,36 @@ export const getUserOrganisationRows = async ({ server, organisationId }) => {
 }
 
 /**
- * Creates a quote and its commitment certificate for the given housing units.
+ * Creates a quote and its commitment certificate for the given housing units,
+ * throwing with the response when the certificate is refused.
  * @param {object} params
  * @param {import('@hapi/hapi').Server} params.server
  * @param {number} params.units
+ * @param {number} [params.edpId] the EDP of the accepted levy, the quote's own when not given
+ * @param {import('../services/db/quotes/quote-row-mapper.js').RequestToUseAmendment} [params.amendment] not an amendment when not given
  * @returns {Promise<string>} the committed quote's reference
  */
-export const createCommittedQuote = async ({ server, units }) => {
+export const createCommittedQuote = async ({
+  server,
+  units,
+  edpId = commitmentLevy.edpId,
+  amendment = commitmentRequestToUse.amendment
+}) => {
   const { reference } = JSON.parse((await createQuote(server)).payload)
   await sendImpactAssessment({ server, reference })
-  await sendCommitmentCertificateRequest({
+  const response = await sendCommitmentCertificateRequest({
     server,
     reference,
     payload: buildCommitmentCertificatePayload({
-      levy: { ...commitmentLevy, units }
+      levy: { ...commitmentLevy, units, edpId },
+      amendment
     })
   })
+  if (response.statusCode !== statusCodes.ok) {
+    throw new Error(
+      `Committing ${reference} failed with ${response.statusCode}: ${response.payload}`
+    )
+  }
   return reference
 }
 
