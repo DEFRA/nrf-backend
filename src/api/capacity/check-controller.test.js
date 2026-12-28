@@ -8,12 +8,13 @@ import {
 import {
   amendedUnits,
   capacityOutcome,
-  levyAmendment,
   originalUnits,
+  remainingUnits,
   secondAmendedUnits
 } from '../../test-utils/fixtures/capacity.js'
 import {
   checkCapacity,
+  commitAmendedDevelopment,
   createCommittedQuote
 } from '../../test-utils/quote-request-helpers.js'
 import {
@@ -55,7 +56,7 @@ describe('Capacity check endpoint', () => {
   })
 
   it('should return enough_capacity when the units fit the remaining capacity', async () => {
-    const edpIdsLookedUp = await leaveRemaining(500)
+    const edpIdsLookedUp = await leaveRemaining(remainingUnits)
 
     expect(await check({ housingUnits: 10, edpId })).toEqual({
       statusCode: 200,
@@ -81,7 +82,7 @@ describe('Capacity check endpoint', () => {
         server: getServer(),
         units: originalUnits
       })
-      await leaveRemaining(500)
+      await leaveRemaining(remainingUnits)
     })
 
     it('should compare only the units added to the original certificate', async () => {
@@ -120,7 +121,7 @@ describe('Capacity check endpoint', () => {
         server: getServer(),
         mswServer,
         edpId: otherEdpId,
-        remaining: 500
+        remaining: remainingUnits
       })
 
       expect(
@@ -154,16 +155,9 @@ describe('Capacity check endpoint', () => {
   it('should compare only the units added to those an earlier amendment committed', async () => {
     const server = getServer()
     const ownEdpId = uniqueEdpId()
-    const originalNrlReference = await createCommittedQuote({
+    const { original } = await commitAmendedDevelopment({
       server,
-      units: originalUnits,
       edpId: ownEdpId
-    })
-    await createCommittedQuote({
-      server,
-      units: amendedUnits,
-      edpId: ownEdpId,
-      amendment: { ...levyAmendment, originalNrlReference }
     })
     await leaveRemainingCapacity({
       server,
@@ -175,7 +169,7 @@ describe('Capacity check endpoint', () => {
     expect(
       await check({
         housingUnits: secondAmendedUnits,
-        originalNrlReference,
+        originalNrlReference: original,
         edpId: ownEdpId
       })
     ).toEqual({ statusCode: 200, body: { outcome: capacityOutcome.enough } })

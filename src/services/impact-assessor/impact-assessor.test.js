@@ -17,7 +17,10 @@ import {
   unnamedLpaBoundaryLpasHandler
 } from '../../test-utils/impact-assessor-handlers.js'
 import { createLogger } from '../../common/helpers/logging/logger.js'
-import { testEdpCapacity } from '../../test-utils/fixtures/capacity.js'
+import {
+  testEdpCapacity,
+  testEdpId
+} from '../../test-utils/fixtures/capacity.js'
 import { mockEdpLookup } from '../../test-utils/capacity-test-helpers.js'
 import { mockLevyEndpoint } from '../../test-utils/levy-endpoint.js'
 import { quoteLevy } from '../../test-utils/fixtures/quotePayloads.js'
@@ -780,7 +783,7 @@ describe('getBoundaryLpaNames', () => {
 })
 
 describe('getEdpCapacity', () => {
-  const edpId = 1
+  const edpId = testEdpId
   const edpUrl = `http://localhost:8085/edps/${edpId}`
 
   it('should return the capacity of the EDP', async () => {
@@ -832,6 +835,22 @@ describe('getEdpCapacity', () => {
 
   it('should throw a bad gateway when the impact assessor cannot be reached', async () => {
     mswServer.use(http.get(edpUrl, () => HttpResponse.error()))
+
+    await expect(getEdpCapacity({ edpId })).rejects.toMatchObject({
+      output: { statusCode: statusCodes.badGateway }
+    })
+  })
+
+  it('should throw a bad gateway when the impact assessor does not answer in time', async () => {
+    vi.spyOn(config, 'get').mockImplementation((key) =>
+      key === 'impactAssessor.edpTimeoutMs' ? 50 : null
+    )
+    delete process.env.ENVIRONMENT
+    mswServer.use(
+      http.get(edpUrl, async () => {
+        await delay('infinite')
+      })
+    )
 
     await expect(getEdpCapacity({ edpId })).rejects.toMatchObject({
       output: { statusCode: statusCodes.badGateway }

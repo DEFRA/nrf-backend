@@ -18,6 +18,16 @@ export const levyAmendment = { isAmendment: true, isOriginalNrl: true }
 export const heldUnits = 15000
 export const unheldUnits = 780
 
+// Units left in an EDP that has room for the first amendment's added units but
+// not for all of its units
+export const remainingUnits = 500
+
+// More units than the original, but fewer than its first amendment
+export const betweenOriginalAndAmendedUnits = 1100
+
+// The EDP a test uses when it does not matter which
+export const testEdpId = 1
+
 // The units of a new quote that an original certificate for originalUnits covers
 export const coveredUnits = 800
 

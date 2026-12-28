@@ -1,6 +1,7 @@
 import { setupTestServer } from '../../../test-utils/setup-test-server.js'
 import {
   capacityAddedBy,
+  insertAmendedDevelopment,
   insertQuoteRow,
   moveQuoteToEdp
 } from '../../../test-utils/capacity-test-helpers.js'
@@ -8,12 +9,11 @@ import {
   amendedUnits,
   levyAmendment,
   originalUnits,
-  secondAmendedUnits
+  secondAmendedUnits,
+  testEdpId as edpId
 } from '../../../test-utils/fixtures/capacity.js'
 
 vi.mock('../../sns/publish-event.js')
-
-const edpId = 1
 
 describe('dbGetCapacityHeld', () => {
   const getServer = setupTestServer()
@@ -91,16 +91,7 @@ describe('dbGetCapacityHeld', () => {
   })
 
   it('should add only the units an amendment adds to its original', async () => {
-    const added = await addedBy(async (db) => {
-      const originalNrlReference = await insertQuoteRow({
-        db,
-        answers: { units: originalUnits }
-      })
-      await insertQuoteRow({
-        db,
-        answers: { units: amendedUnits, originalNrlReference, ...levyAmendment }
-      })
-    })
+    const added = await addedBy(insertAmendedDevelopment)
 
     expect(added).toBe(amendedUnits)
   })
@@ -167,29 +158,18 @@ describe('dbGetCapacityHeld', () => {
   )
 
   it.each([
-    ['the original', ([original]) => original],
-    ['the first amendment', ([, firstAmendment]) => firstAmendment]
+    ['the original', ({ original }) => original],
+    ['the first amendment', ({ amendment }) => amendment]
   ])(
-    'should count a development amended twice once, at its latest units, when the second amendment names %s',
+    'should count a development amended twice once, at the most units on any certificate, when the second amendment names %s',
     async (_, getNamedReference) => {
       const added = await addedBy(async (db) => {
-        const original = await insertQuoteRow({
-          db,
-          answers: { units: originalUnits }
-        })
-        const firstAmendment = await insertQuoteRow({
-          db,
-          answers: {
-            units: amendedUnits,
-            originalNrlReference: original,
-            ...levyAmendment
-          }
-        })
+        const references = await insertAmendedDevelopment(db)
         await insertQuoteRow({
           db,
           answers: {
             units: secondAmendedUnits,
-            originalNrlReference: getNamedReference([original, firstAmendment]),
+            originalNrlReference: getNamedReference(references),
             ...levyAmendment
           }
         })

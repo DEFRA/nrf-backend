@@ -345,11 +345,14 @@ const edpResponseSchema = Joi.object({
 /**
  * @param {string} url
  * @returns {Promise<Response>}
- * @throws {import('@hapi/boom').Boom} 502 when the impact assessor cannot be reached
+ * @throws {import('@hapi/boom').Boom} 502 when the impact assessor cannot be reached or does not answer in time
  */
 async function fetchEdp(url) {
   try {
-    return await fetch(url, { headers: impactAssessorHeaders() })
+    return await fetch(url, {
+      headers: impactAssessorHeaders(),
+      signal: AbortSignal.timeout(config.get('impactAssessor.edpTimeoutMs'))
+    })
   } catch (error) {
     logger.error(error, `Error calling impact assessor - url: ${url}`)
     throw Boom.badGateway(`Impact assessor unreachable - url: ${url}`)
@@ -360,7 +363,7 @@ async function fetchEdp(url) {
  * The housing units an EDP can commit to.
  * @param {{ edpId: number }} params
  * @returns {Promise<number>}
- * @throws {import('@hapi/boom').Boom} 404 when the impact assessor has no such EDP, 502 when it fails, cannot be reached or returns no valid capacity
+ * @throws {import('@hapi/boom').Boom} 404 when the impact assessor has no such EDP, 502 when it fails, cannot be reached, does not answer in time or returns no valid capacity
  */
 export async function getEdpCapacity({ edpId }) {
   const url = `${getImpactAssessorUrl()}/edps/${edpId}`

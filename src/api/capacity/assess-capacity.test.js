@@ -1,10 +1,12 @@
 import { assessCapacity } from './assess-capacity.js'
 import {
+  betweenOriginalAndAmendedUnits,
   capacityOutcome,
   heldUnits,
   coveredUnits,
   amendedUnits,
   originalUnits,
+  remainingUnits,
   testEdpCapacity as edpCapacity,
   unheldUnits
 } from '../../test-utils/fixtures/capacity.js'
@@ -43,12 +45,12 @@ describe('assessCapacity', () => {
     ],
     [
       'the added units equal the remaining capacity',
-      originalUnits + 500,
+      originalUnits + remainingUnits,
       ENOUGH_CAPACITY
     ],
     [
       'the added units are more than the remaining capacity',
-      originalUnits + 600,
+      originalUnits + remainingUnits + 1,
       NOT_ENOUGH_CAPACITY
     ],
     [
@@ -65,7 +67,7 @@ describe('assessCapacity', () => {
           housingUnits,
           originalUnits,
           committedUnits: originalUnits,
-          capacityHeld: edpCapacity - 500,
+          capacityHeld: edpCapacity - remainingUnits,
           edpCapacity
         })
       ).toBe(expected)
@@ -85,10 +87,14 @@ describe('assessCapacity', () => {
   })
 
   it.each([
-    ['fit the remaining capacity', amendedUnits + 500, ENOUGH_CAPACITY],
+    [
+      'fit the remaining capacity',
+      amendedUnits + remainingUnits,
+      ENOUGH_CAPACITY
+    ],
     [
       'are more than the remaining capacity',
-      amendedUnits + 501,
+      amendedUnits + remainingUnits + 1,
       NOT_ENOUGH_CAPACITY
     ]
   ])(
@@ -99,7 +105,7 @@ describe('assessCapacity', () => {
           housingUnits,
           originalUnits,
           committedUnits: amendedUnits,
-          capacityHeld: edpCapacity - 500,
+          capacityHeld: edpCapacity - remainingUnits,
           edpCapacity
         })
       ).toBe(expected)
@@ -108,13 +114,13 @@ describe('assessCapacity', () => {
 
   it.each([
     ['no capacity remains', edpCapacity],
-    ['more is held than the EDP has', edpCapacity + 100]
+    ['more is held than the EDP has', edpCapacity + remainingUnits]
   ])(
     'should need no capacity for more units than the original but fewer than an earlier amendment when %s',
     (_, capacityHeld) => {
       expect(
         assessCapacity({
-          housingUnits: amendedUnits - 100,
+          housingUnits: betweenOriginalAndAmendedUnits,
           originalUnits,
           committedUnits: amendedUnits,
           capacityHeld,

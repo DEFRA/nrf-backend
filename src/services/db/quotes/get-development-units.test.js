@@ -1,39 +1,28 @@
 import { dbGetDevelopmentUnits } from './get-development-units.js'
 import { setupTestServer } from '../../../test-utils/setup-test-server.js'
 import {
-  inRolledBackSnapshot,
+  developmentUnitsOf,
+  insertAmendedDevelopment,
   insertQuoteRow,
   moveQuoteToEdp
 } from '../../../test-utils/capacity-test-helpers.js'
 import { unknownReference } from '../../../test-utils/fixtures/quotePayloads.js'
 import {
   amendedUnits,
-  levyAmendment,
-  originalUnits
+  originalUnits,
+  testEdpId as edpId
 } from '../../../test-utils/fixtures/capacity.js'
 
 vi.mock('../../sns/publish-event.js')
 
-const edpId = 1
 const nothingCommitted = { originalUnits: null, committedUnits: 0 }
 const originalOnly = { originalUnits, committedUnits: originalUnits }
 
 describe('dbGetDevelopmentUnits', () => {
   const getServer = setupTestServer()
 
-  /**
-   * The units read for the reference `insertRows` returns, in a rolled back
-   * snapshot.
-   * @param {(db: import('../../../common/helpers/postgres.js').Db) => Promise<string>} insertRows
-   */
   const unitsFor = (insertRows) =>
-    inRolledBackSnapshot({
-      pool: getServer().pg,
-      callback: async (db) => {
-        const originalNrlReference = await insertRows(db)
-        return dbGetDevelopmentUnits({ db, originalNrlReference, edpId })
-      }
-    })
+    developmentUnitsOf({ pool: getServer().pg, edpId, insertRows })
 
   it.each([
     ['the units of a certificate', { units: originalUnits }, originalOnly],
@@ -83,21 +72,9 @@ describe('dbGetDevelopmentUnits', () => {
   ])(
     'should return the units of the named certificate and the most on any certificate of the development when the %s is named',
     async (_, namedUnits, getNamedReference) => {
-      const units = await unitsFor(async (db) => {
-        const original = await insertQuoteRow({
-          db,
-          answers: { units: originalUnits }
-        })
-        const amendment = await insertQuoteRow({
-          db,
-          answers: {
-            units: amendedUnits,
-            originalNrlReference: original,
-            ...levyAmendment
-          }
-        })
-        return getNamedReference({ original, amendment })
-      })
+      const units = await unitsFor(async (db) =>
+        getNamedReference(await insertAmendedDevelopment(db))
+      )
 
       expect(units).toEqual({
         originalUnits: namedUnits,

@@ -57,7 +57,7 @@ import { assessCapacity } from './assess-capacity.js'
  *       404:
  *         description: The impact assessor has no EDP with that id
  *       502:
- *         description: The impact assessor failed or could not be reached
+ *         description: The impact assessor failed, could not be reached or did not answer in time
  */
 export const checkCapacityController = {
   options: {

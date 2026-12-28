@@ -1,7 +1,6 @@
 import {
   dbCreateCommitmentCertificate,
   COMMITMENT_CERTIFICATE_CREATED,
-  COMMITMENT_CERTIFICATE_NOT_ENOUGH_CAPACITY,
   COMMITMENT_CERTIFICATE_UNAVAILABLE
 } from './create-commitment-certificate.js'
 import {
@@ -22,7 +21,10 @@ import {
   testQuoteId,
   testReference
 } from '../../../test-utils/fixtures/quotePayloads.js'
-import { testEdpCapacity } from '../../../test-utils/fixtures/capacity.js'
+import {
+  capacityOutcome,
+  testEdpCapacity
+} from '../../../test-utils/fixtures/capacity.js'
 import { fakePool, statements } from '../../../test-utils/fake-pool.js'
 
 describe('dbCreateCommitmentCertificate', () => {
@@ -236,7 +238,7 @@ describe('dbCreateCommitmentCertificate', () => {
       'needs more units than the EDP has left',
       undefined,
       testEdpCapacity,
-      COMMITMENT_CERTIFICATE_NOT_ENOUGH_CAPACITY,
+      capacityOutcome.notEnough,
       [expect.stringContaining(capacityHeldQuery)]
     ]
   ])(

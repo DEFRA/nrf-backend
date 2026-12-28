@@ -9,24 +9,29 @@ import {
 } from '../../test-utils/capacity-test-helpers.js'
 import {
   amendedUnits,
+  betweenOriginalAndAmendedUnits,
   capacityOutcome,
   heldUnits,
   levyAmendment,
   originalUnits,
+  remainingUnits,
   secondAmendedUnits,
   testEdpCapacity,
   unheldUnits
 } from '../../test-utils/fixtures/capacity.js'
 import { commitmentLevy } from '../../test-utils/fixtures/quotePayloads.js'
 import {
+  commitAmendedDevelopment,
   commitUnits,
   createCommittedQuote,
   createQuoteWithEdps,
+  createQuoteWithEdpsPastItsEmail,
   getCapacityHeld,
   getLevyRows,
   getQuote,
   getUserRowsByDefraId,
   sendCommitmentCertificateRequest,
+  submitNewQuote,
   uniqueUserCommitmentCertificatePayload
 } from '../../test-utils/quote-request-helpers.js'
 
@@ -53,22 +58,11 @@ describe('Commitment certificate capacity', () => {
   const unitsHeld = async () =>
     (await getCapacityHeld({ server, edpId })).body.capacityHeld
 
-  /**
-   * Submits a request to use for a new quote in the test's EDP.
-   * @param {Omit<Parameters<typeof commitUnits>[0], 'server' | 'reference' | 'edpId'>} answers
-   * @returns {Promise<{ statusCode: number, outcome?: string }>}
-   */
-  const submit = async (answers) => {
-    const reference = await createQuoteWithEdps(server)
-    const response = await commitUnits({ server, reference, edpId, ...answers })
-    return {
-      statusCode: response.statusCode,
-      outcome: response.payload && JSON.parse(response.payload).outcome
-    }
-  }
+  /** @param {import('../../test-utils/quote-request-helpers.js').CommitmentAnswers} answers */
+  const submit = (answers) => submitNewQuote({ server, edpId, ...answers })
 
   /**
-   * @param {Omit<Parameters<typeof createCommittedQuote>[0], 'server' | 'edpId'>} answers
+   * @param {import('../../test-utils/quote-request-helpers.js').CommitmentAnswers} answers
    * @returns {Promise<string>} the committed quote's reference
    */
   const commit = (answers) =>
@@ -91,8 +85,8 @@ describe('Commitment certificate capacity', () => {
     }
   )
 
-  describe('for an amendment with 500 units remaining', () => {
-    const capacity = originalUnits + 500
+  describe('for an amendment when some units remain', () => {
+    const capacity = originalUnits + remainingUnits
     let amendment
 
     beforeEach(async () => {
@@ -102,9 +96,14 @@ describe('Commitment certificate capacity', () => {
     })
 
     it.each([
-      ['accept added units that fit', amendedUnits, accepted, 300],
-      ['refuse added units that do not fit', 1600, refused, 500],
-      ['accept no added units', originalUnits, accepted, 500]
+      [
+        'accept added units that fit',
+        amendedUnits,
+        accepted,
+        capacity - amendedUnits
+      ],
+      ['refuse added units that do not fit', 1600, refused, remainingUnits],
+      ['accept no added units', originalUnits, accepted, remainingUnits]
     ])('should %s', async (_, units, expected, remaining) => {
       expect(await submit({ units, amendment })).toEqual(expected)
       expect(capacity - (await unitsHeld())).toBe(remaining)
@@ -112,7 +111,7 @@ describe('Commitment certificate capacity', () => {
 
     it('should compare all the units when the request is no longer an amendment', async () => {
       expect(await submit({ units: amendedUnits })).toEqual(refused)
-      expect(capacity - (await unitsHeld())).toBe(500)
+      expect(capacity - (await unitsHeld())).toBe(remainingUnits)
     })
   })
 
@@ -121,12 +120,7 @@ describe('Commitment certificate capacity', () => {
     let references
 
     beforeEach(async () => {
-      const original = await commit({ units: originalUnits })
-      const firstAmendment = await commit({
-        units: amendedUnits,
-        amendment: { ...levyAmendment, originalNrlReference: original }
-      })
-      references = { original, firstAmendment }
+      references = await commitAmendedDevelopment({ server, edpId })
     })
 
     it.each([
@@ -157,7 +151,7 @@ describe('Commitment certificate capacity', () => {
 
       expect(
         await submit({
-          units: amendedUnits - 100,
+          units: betweenOriginalAndAmendedUnits,
           amendment: {
             ...levyAmendment,
             originalNrlReference: references.original
@@ -220,9 +214,11 @@ describe('Commitment certificate capacity', () => {
 
   it('should save and send nothing when there is not enough capacity', async () => {
     setCapacity(1)
-    const reference = await createQuoteWithEdps(server)
+    const reference = await createQuoteWithEdpsPastItsEmail({
+      server,
+      notifySendEmail
+    })
     const before = await getQuote({ server, reference })
-    notifySendEmail.mockClear()
     publishEvent.mockClear()
     audit.mockClear()
     const payload = uniqueUserCommitmentCertificatePayload({

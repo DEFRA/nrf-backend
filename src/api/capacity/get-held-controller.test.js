@@ -71,7 +71,7 @@ describe('Capacity held endpoint', () => {
 
     /**
      * Submits a request to use in the test's EDP, to be deleted after the test.
-     * @param {Omit<Parameters<typeof createCommittedQuote>[0], 'server' | 'edpId'>} answers
+     * @param {import('../../test-utils/quote-request-helpers.js').CommitmentAnswers} answers
      * @returns {Promise<string>} the quote's reference
      */
     const submitRequestToUse = async (answers) => {

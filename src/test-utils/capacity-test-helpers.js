@@ -1,7 +1,14 @@
 import { randomInt } from 'node:crypto'
 import { http, HttpResponse } from 'msw'
 import { dbGetCapacityHeld } from '../services/db/quotes/get-capacity-held.js'
-import { testEdpCapacity } from './fixtures/capacity.js'
+import { dbGetDevelopmentUnits } from '../services/db/quotes/get-development-units.js'
+import {
+  amendedUnits,
+  levyAmendment,
+  originalUnits,
+  testEdpCapacity,
+  testEdpId
+} from './fixtures/capacity.js'
 import { edpUrl } from './impact-assessor-handlers.js'
 
 /**
@@ -18,7 +25,7 @@ export const uniqueEdpId = () => randomInt(1_000_000, 2_000_000_000)
  * @property {boolean} [isAmendment]
  * @property {boolean} [isOriginalNrl]
  * @property {string} [originalNrlReference]
- * @property {number} [edpId] the EDP the quote's levy is for, 1 when not given
+ * @property {number} [edpId] the EDP the quote's levy is for, testEdpId when not given
  */
 
 /**
@@ -57,7 +64,7 @@ export const insertQuoteRow = async ({
     isAmendment = false,
     isOriginalNrl,
     originalNrlReference,
-    edpId = 1
+    edpId = testEdpId
   }
 }) => {
   const { rows } = await db.query(
@@ -84,6 +91,29 @@ export const insertQuoteRow = async ({
     ]
   )
   return rows[0].reference
+}
+
+/**
+ * Inserts an original for originalUnits and its amendment for amendedUnits,
+ * both with commitment certificates.
+ *
+ * @param {import('../common/helpers/postgres.js').Db} db
+ * @returns {Promise<{ original: string, amendment: string }>} their references
+ */
+export const insertAmendedDevelopment = async (db) => {
+  const original = await insertQuoteRow({
+    db,
+    answers: { units: originalUnits }
+  })
+  const amendment = await insertQuoteRow({
+    db,
+    answers: {
+      units: amendedUnits,
+      originalNrlReference: original,
+      ...levyAmendment
+    }
+  })
+  return { original, amendment }
 }
 
 /**
@@ -127,6 +157,27 @@ export const capacityAddedBy = ({ pool, edpId, insertRows }) =>
       await insertRows(db)
       return (await dbGetCapacityHeld({ db, edpId })) - before
     }
+  })
+
+/**
+ * The development units read for the reference insertRows returns, in a rolled
+ * back snapshot.
+ *
+ * @param {object} params
+ * @param {import('pg').Pool} params.pool
+ * @param {number} params.edpId
+ * @param {(db: import('../common/helpers/postgres.js').Db) => Promise<string>} params.insertRows
+ * @returns {Promise<import('../services/db/quotes/get-development-units.js').DevelopmentUnits>}
+ */
+export const developmentUnitsOf = ({ pool, edpId, insertRows }) =>
+  inRolledBackSnapshot({
+    pool,
+    callback: async (db) =>
+      dbGetDevelopmentUnits({
+        db,
+        originalNrlReference: await insertRows(db),
+        edpId
+      })
   })
 
 /**

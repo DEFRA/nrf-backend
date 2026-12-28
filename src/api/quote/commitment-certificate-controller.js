@@ -278,7 +278,7 @@ const refuseCertificate = async ({ db, reference, outcome }) => {
  *       500:
  *         description: The new email of a known Defra ID user belongs to a user with a different Defra ID
  *       502:
- *         description: The impact assessor failed or could not be reached when looking up the EDP's capacity
+ *         description: The impact assessor failed, could not be reached or did not answer in time when looking up the EDP's capacity
  */
 export const commitmentCertificateController = {
   options: {

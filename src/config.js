@@ -320,6 +320,12 @@ const config = convict({
       format: 'nat',
       default: 10000,
       env: 'IMPACT_ASSESSOR_LEVY_TIMEOUT_MS'
+    },
+    edpTimeoutMs: {
+      doc: "How long to wait for the impact assessor to look up an EDP's capacity. Submitting a request to use waits for it, and a lookup that times out fails the request with 502, before a commitment certificate is created.",
+      format: 'nat',
+      default: 5000,
+      env: 'IMPACT_ASSESSOR_EDP_TIMEOUT_MS'
     }
   },
   s3: {
