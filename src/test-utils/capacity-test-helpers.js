@@ -1,8 +1,15 @@
+import { randomInt } from 'node:crypto'
 import { http, HttpResponse } from 'msw'
 import { dbGetCapacityHeld } from '../services/db/quotes/get-capacity-held.js'
 import { testEdpCapacity } from './fixtures/capacity.js'
+import { edpUrl } from './impact-assessor-handlers.js'
 
-const EDP_URL = 'http://localhost:8085/edps/:edpId'
+/**
+ * An EDP no other test has used, so certificates that other test files and
+ * earlier runs committed cannot change its remaining capacity.
+ * @returns {number}
+ */
+export const uniqueEdpId = () => randomInt(1_000_000, 2_000_000_000)
 
 /**
  * @typedef {object} QuoteRowAnswers
@@ -138,7 +145,7 @@ export const mockEdpLookup = ({
 }) => {
   const edpIdsLookedUp = []
   mswServer.use(
-    http.get(EDP_URL, ({ params }) => {
+    http.get(edpUrl(), ({ params }) => {
       edpIdsLookedUp.push(String(params.edpId))
       return status === 200
         ? HttpResponse.json({ id: Number(params.edpId), capacity })

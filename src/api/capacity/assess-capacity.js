@@ -25,23 +25,27 @@ export const originalCoversUnits = ({ housingUnits, originalUnits }) =>
 
 /**
  * Whether the EDP has capacity left for a request to use. An amendment of a
- * committed original only needs capacity for the units it adds, and needs none
- * when the original certificate already covers all its units.
+ * committed original only needs capacity for the units it adds to those already
+ * committed for the development, and needs none when the original certificate
+ * already covers all its units.
  *
- * @param {QuoteAndOriginalUnits & { capacityHeld: number, edpCapacity: number }} params
+ * @param {QuoteAndOriginalUnits & { committedUnits: number, capacityHeld: number, edpCapacity: number }} params committedUnits is the most units on any certificate of the development, which can be more than the original's after an earlier amendment
  * @returns {CapacityOutcome}
  */
 export const assessCapacity = ({
   housingUnits,
   originalUnits,
+  committedUnits,
   capacityHeld,
   edpCapacity
 }) => {
   if (originalCoversUnits({ housingUnits, originalUnits })) {
     return CAPACITY_OUTCOMES.originalCoversUnits
   }
-  const unitsNeeded = housingUnits - (originalUnits ?? 0)
-  return unitsNeeded <= edpCapacity - capacityHeld
+  const unitsNeeded = housingUnits - committedUnits
+  // An EDP whose capacity was lowered can hold more than it has
+  const remainingCapacity = Math.max(edpCapacity - capacityHeld, 0)
+  return unitsNeeded <= remainingCapacity
     ? CAPACITY_OUTCOMES.enoughCapacity
     : CAPACITY_OUTCOMES.notEnoughCapacity
 }

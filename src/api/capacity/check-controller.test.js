@@ -8,7 +8,9 @@ import {
 import {
   amendedUnits,
   capacityOutcome,
-  originalUnits
+  levyAmendment,
+  originalUnits,
+  secondAmendedUnits
 } from '../../test-utils/fixtures/capacity.js'
 import {
   checkCapacity,
@@ -16,7 +18,8 @@ import {
 } from '../../test-utils/quote-request-helpers.js'
 import {
   leaveRemainingCapacity,
-  mockEdpLookup
+  mockEdpLookup,
+  uniqueEdpId
 } from '../../test-utils/capacity-test-helpers.js'
 
 vi.mock('@defra/cdp-auditing')
@@ -49,7 +52,6 @@ describe('Capacity check endpoint', () => {
 
   beforeEach(() => {
     mockNotifyClient()
-    mockEdpLookup({ mswServer })
   })
 
   it('should return enough_capacity when the units fit the remaining capacity', async () => {
@@ -147,6 +149,36 @@ describe('Capacity check endpoint', () => {
         })
       }
     )
+  })
+
+  it('should compare only the units added to those an earlier amendment committed', async () => {
+    const server = getServer()
+    const ownEdpId = uniqueEdpId()
+    const originalNrlReference = await createCommittedQuote({
+      server,
+      units: originalUnits,
+      edpId: ownEdpId
+    })
+    await createCommittedQuote({
+      server,
+      units: amendedUnits,
+      edpId: ownEdpId,
+      amendment: { ...levyAmendment, originalNrlReference }
+    })
+    await leaveRemainingCapacity({
+      server,
+      mswServer,
+      edpId: ownEdpId,
+      remaining: secondAmendedUnits - amendedUnits
+    })
+
+    expect(
+      await check({
+        housingUnits: secondAmendedUnits,
+        originalNrlReference,
+        edpId: ownEdpId
+      })
+    ).toEqual({ statusCode: 200, body: { outcome: capacityOutcome.enough } })
   })
 
   // The schema's rules are tested in nrf-library; this shows it is applied

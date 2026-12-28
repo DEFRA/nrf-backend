@@ -1,6 +1,7 @@
 import {
   dbCreateCommitmentCertificate,
   COMMITMENT_CERTIFICATE_CREATED,
+  COMMITMENT_CERTIFICATE_NOT_ENOUGH_CAPACITY,
   COMMITMENT_CERTIFICATE_UNAVAILABLE
 } from './create-commitment-certificate.js'
 import {
@@ -21,11 +22,15 @@ import {
   testQuoteId,
   testReference
 } from '../../../test-utils/fixtures/quotePayloads.js'
+import { testEdpCapacity } from '../../../test-utils/fixtures/capacity.js'
 import { fakePool, statements } from '../../../test-utils/fake-pool.js'
 
 describe('dbCreateCommitmentCertificate', () => {
   const reference = testReference
-  const userLock = 'pg_advisory_xact_lock'
+  const userLock = "hashtext('request-to-use-user')"
+  const edpLock = "hashtext('edp-capacity')"
+  const claimableCheck = 'SELECT id FROM quotes'
+  const capacityHeldQuery = 'AS capacity_held'
   const stamped = [
     {
       id: testQuoteId,
@@ -40,12 +45,26 @@ describe('dbCreateCommitmentCertificate', () => {
    * A pool whose client answers each statement as the database would.
    * @param {object} params
    * @param {Array<Record<string, unknown>>} params.stampRows - the quotes the commitment certificate stamp updates
+   * @param {Array<Record<string, unknown>>} [params.claimableRows] - the quote when it has no certificate yet
+   * @param {number} [params.capacityHeld] - the units already held in the EDP
    * @param {Array<Record<string, unknown>>} [params.usersByEmail] - the users found by email
    * @param {Array<Record<string, unknown>>} [params.usersByDefraId] - the users found by Defra ID
    * @returns {ReturnType<typeof fakePool>}
    */
-  const setup = ({ stampRows, usersByEmail = [], usersByDefraId = [] }) =>
+  const setup = ({
+    stampRows,
+    claimableRows = [{ id: testQuoteId }],
+    capacityHeld = 0,
+    usersByEmail = [],
+    usersByDefraId = []
+  }) =>
     fakePool(async (sql) => {
+      if (sql.includes(claimableCheck)) {
+        return { rows: claimableRows }
+      }
+      if (sql.includes(capacityHeldQuery)) {
+        return { rows: [{ capacity_held: capacityHeld }] }
+      }
       if (sql.includes('SET commitment_certificate_created_at')) {
         return { rows: stampRows }
       }
@@ -74,6 +93,7 @@ describe('dbCreateCommitmentCertificate', () => {
       db,
       reference,
       levy: commitmentLevy,
+      edpCapacity: testEdpCapacity,
       user: commitmentUser,
       answers: commitmentRequestToUse,
       ...overrides
@@ -143,6 +163,9 @@ describe('dbCreateCommitmentCertificate', () => {
     expect(statements(client)).toEqual([
       'BEGIN',
       expect.stringContaining(userLock),
+      expect.stringContaining(edpLock),
+      expect.stringContaining(claimableCheck),
+      expect.stringContaining(capacityHeldQuery),
       expect.stringContaining('SET commitment_certificate_created_at'),
       expect.stringContaining('INSERT INTO quote_levy_history'),
       expect.stringContaining('FROM users WHERE defra_id'),
@@ -190,6 +213,55 @@ describe('dbCreateCommitmentCertificate', () => {
     expect(statements(client).join(' ')).not.toContain('organisations')
   })
 
+  it('locks the EDP of the accepted levy', async () => {
+    const { client, db } = setup({ stampRows: stamped })
+
+    await commit(db)
+
+    expect(client.query).toHaveBeenCalledWith(
+      expect.stringContaining(edpLock),
+      [commitmentLevy.edpId]
+    )
+  })
+
+  it.each([
+    [
+      'is unknown or already has a certificate',
+      [],
+      0,
+      COMMITMENT_CERTIFICATE_UNAVAILABLE,
+      []
+    ],
+    [
+      'needs more units than the EDP has left',
+      undefined,
+      testEdpCapacity,
+      COMMITMENT_CERTIFICATE_NOT_ENOUGH_CAPACITY,
+      [expect.stringContaining(capacityHeldQuery)]
+    ]
+  ])(
+    'writes nothing when the quote %s',
+    async (_, claimableRows, capacityHeld, outcome, capacityStatements) => {
+      const { client, db } = setup({
+        stampRows: stamped,
+        claimableRows,
+        capacityHeld
+      })
+
+      const result = await commit(db)
+
+      expect(result).toEqual({ outcome })
+      expect(statements(client)).toEqual([
+        'BEGIN',
+        expect.stringContaining(userLock),
+        expect.stringContaining(edpLock),
+        expect.stringContaining(claimableCheck),
+        ...capacityStatements,
+        'COMMIT'
+      ])
+    }
+  )
+
   it('writes nothing when no quote was stamped', async () => {
     const { client, db } = setup({ stampRows: [] })
 
@@ -199,6 +271,9 @@ describe('dbCreateCommitmentCertificate', () => {
     expect(statements(client)).toEqual([
       'BEGIN',
       expect.stringContaining(userLock),
+      expect.stringContaining(edpLock),
+      expect.stringContaining(claimableCheck),
+      expect.stringContaining(capacityHeldQuery),
       expect.stringContaining('UPDATE quotes'),
       'COMMIT'
     ])
@@ -308,11 +383,12 @@ describe('dbCreateCommitmentCertificate', () => {
 
   it('rolls back and rethrows when a statement fails', async () => {
     const { client, db } = setup({ stampRows: stamped })
+    const runQuery = client.query.getMockImplementation()
     client.query.mockImplementation(async (sql) => {
       if (sql.includes('UPDATE quotes')) {
         throw new Error('database is down')
       }
-      return { rows: [] }
+      return runQuery(sql)
     })
 
     await expect(commit(db)).rejects.toThrow('database is down')
@@ -336,6 +412,9 @@ describe('dbCreateCommitmentCertificate', () => {
     expect(statements(client)).toEqual([
       'BEGIN',
       expect.stringContaining(userLock),
+      expect.stringContaining(edpLock),
+      expect.stringContaining(claimableCheck),
+      expect.stringContaining(capacityHeldQuery),
       expect.stringContaining('SET commitment_certificate_created_at'),
       expect.stringContaining('INSERT INTO quote_levy_history'),
       expect.stringContaining('FROM users WHERE defra_id'),

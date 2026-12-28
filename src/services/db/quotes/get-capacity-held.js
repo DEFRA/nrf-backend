@@ -1,11 +1,10 @@
-import { currentLevyEdpIdSql } from '../quote_levy_history/queries.js'
+import { COMMITTED_DEVELOPMENTS_SQL } from './committed-developments-sql.js'
 
 /**
  * The housing units held by every commitment certificate for a quote whose
- * current levy is in the EDP. An amendment of a committed quote whose
- * permission relied on the levy holds only the units it adds to that
- * original, so a 1000-unit certificate amended to 1200 units holds 1200 units
- * in total, not 2200. The original counts only when it is in the same EDP.
+ * current levy is in the EDP. Each development counts once, at the most units
+ * on any of its certificates, so a 1000-unit certificate amended to 1200 units
+ * and then to 1300 holds 1300 units in total.
  *
  * @param {object} params
  * @param {import('../../../common/helpers/postgres.js').Db} params.db
@@ -14,20 +13,9 @@ import { currentLevyEdpIdSql } from '../quote_levy_history/queries.js'
  */
 export const dbGetCapacityHeld = async ({ db, edpId }) => {
   const { rows } = await db.query(
-    `SELECT COALESCE(SUM(
-              CASE WHEN q.is_amendment AND q.is_original_nrl AND original.id IS NOT NULL
-                   THEN GREATEST(COALESCE(q.residential_building_count, 0) - COALESCE(original.residential_building_count, 0), 0)
-                   ELSE COALESCE(q.residential_building_count, 0)
-              END
-            ), 0)::int AS capacity_held
-       FROM quotes q
-       LEFT JOIN quotes original
-              ON original.reference = q.original_nrl_reference
-             AND original.commitment_certificate_created_at IS NOT NULL
-             AND original.id <> q.id
-             AND ${currentLevyEdpIdSql('original')} = $1
-      WHERE q.commitment_certificate_created_at IS NOT NULL
-        AND ${currentLevyEdpIdSql('q')} = $1`,
+    `${COMMITTED_DEVELOPMENTS_SQL}
+     SELECT COALESCE(SUM(held.units), 0)::int AS capacity_held
+       FROM (SELECT MAX(units) AS units FROM development GROUP BY first_reference) held`,
     [edpId]
   )
   return rows[0].capacity_held

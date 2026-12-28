@@ -392,6 +392,33 @@ export const getUserOrganisationRows = async ({ server, organisationId }) => {
 }
 
 /**
+ * Sends the request that completes request to use for the given housing units,
+ * as a user no other test has used.
+ * @param {object} params
+ * @param {import('@hapi/hapi').Server} params.server
+ * @param {string} params.reference
+ * @param {number} params.units
+ * @param {number} [params.edpId] the EDP of the accepted levy, the quote's own when not given
+ * @param {import('../services/db/quotes/quote-row-mapper.js').RequestToUseAmendment} [params.amendment] not an amendment when not given
+ * @returns {Promise<import('@hapi/hapi').ServerInjectResponse>}
+ */
+export const commitUnits = ({
+  server,
+  reference,
+  units,
+  edpId = commitmentLevy.edpId,
+  amendment = commitmentRequestToUse.amendment
+}) =>
+  sendCommitmentCertificateRequest({
+    server,
+    reference,
+    payload: uniqueUserCommitmentCertificatePayload({
+      levy: { ...commitmentLevy, units, edpId },
+      amendment
+    })
+  })
+
+/**
  * Creates a quote and its commitment certificate for the given housing units,
  * throwing with the response when the certificate is refused.
  * @param {object} params
@@ -404,18 +431,16 @@ export const getUserOrganisationRows = async ({ server, organisationId }) => {
 export const createCommittedQuote = async ({
   server,
   units,
-  edpId = commitmentLevy.edpId,
-  amendment = commitmentRequestToUse.amendment
+  edpId,
+  amendment
 }) => {
-  const { reference } = JSON.parse((await createQuote(server)).payload)
-  await sendImpactAssessment({ server, reference })
-  const response = await sendCommitmentCertificateRequest({
+  const reference = await createQuoteWithEdps(server)
+  const response = await commitUnits({
     server,
     reference,
-    payload: uniqueUserCommitmentCertificatePayload({
-      levy: { ...commitmentLevy, units, edpId },
-      amendment
-    })
+    units,
+    edpId,
+    amendment
   })
   if (response.statusCode !== statusCodes.ok) {
     throw new Error(

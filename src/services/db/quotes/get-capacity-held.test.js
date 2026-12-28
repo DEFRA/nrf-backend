@@ -7,7 +7,8 @@ import {
 import {
   amendedUnits,
   levyAmendment,
-  originalUnits
+  originalUnits,
+  secondAmendedUnits
 } from '../../../test-utils/fixtures/capacity.js'
 
 vi.mock('../../sns/publish-event.js')
@@ -162,6 +163,39 @@ describe('dbGetCapacityHeld', () => {
       })
 
       expect(added).toBe(expected)
+    }
+  )
+
+  it.each([
+    ['the original', ([original]) => original],
+    ['the first amendment', ([, firstAmendment]) => firstAmendment]
+  ])(
+    'should count a development amended twice once, at its latest units, when the second amendment names %s',
+    async (_, getNamedReference) => {
+      const added = await addedBy(async (db) => {
+        const original = await insertQuoteRow({
+          db,
+          answers: { units: originalUnits }
+        })
+        const firstAmendment = await insertQuoteRow({
+          db,
+          answers: {
+            units: amendedUnits,
+            originalNrlReference: original,
+            ...levyAmendment
+          }
+        })
+        await insertQuoteRow({
+          db,
+          answers: {
+            units: secondAmendedUnits,
+            originalNrlReference: getNamedReference([original, firstAmendment]),
+            ...levyAmendment
+          }
+        })
+      })
+
+      expect(added).toBe(secondAmendedUnits)
     }
   )
 

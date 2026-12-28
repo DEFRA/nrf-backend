@@ -3,8 +3,10 @@ import {
   capacityOutcome,
   heldUnits,
   coveredUnits,
+  amendedUnits,
   originalUnits,
-  testEdpCapacity as edpCapacity
+  testEdpCapacity as edpCapacity,
+  unheldUnits
 } from '../../test-utils/fixtures/capacity.js'
 
 const {
@@ -15,9 +17,9 @@ const {
 
 describe('assessCapacity', () => {
   it.each([
-    ['equal to the remaining capacity', 780, ENOUGH_CAPACITY],
+    ['equal to the remaining capacity', unheldUnits, ENOUGH_CAPACITY],
     ['fewer than the remaining capacity', 700, ENOUGH_CAPACITY],
-    ['more than the remaining capacity', 781, NOT_ENOUGH_CAPACITY]
+    ['more than the remaining capacity', unheldUnits + 1, NOT_ENOUGH_CAPACITY]
   ])(
     'should compare all the units with the remaining capacity when the units are %s',
     (_, housingUnits, expected) => {
@@ -25,6 +27,7 @@ describe('assessCapacity', () => {
         assessCapacity({
           housingUnits,
           originalUnits: null,
+          committedUnits: 0,
           capacityHeld: heldUnits,
           edpCapacity
         })
@@ -61,6 +64,7 @@ describe('assessCapacity', () => {
         assessCapacity({
           housingUnits,
           originalUnits,
+          committedUnits: originalUnits,
           capacityHeld: edpCapacity - 500,
           edpCapacity
         })
@@ -73,9 +77,50 @@ describe('assessCapacity', () => {
       assessCapacity({
         housingUnits: coveredUnits,
         originalUnits,
+        committedUnits: originalUnits,
         capacityHeld: edpCapacity,
         edpCapacity
       })
     ).toBe(ORIGINAL_COVERS_UNITS)
   })
+
+  it.each([
+    ['fit the remaining capacity', amendedUnits + 500, ENOUGH_CAPACITY],
+    [
+      'are more than the remaining capacity',
+      amendedUnits + 501,
+      NOT_ENOUGH_CAPACITY
+    ]
+  ])(
+    'should compare only the units added to an earlier amendment when they %s',
+    (_, housingUnits, expected) => {
+      expect(
+        assessCapacity({
+          housingUnits,
+          originalUnits,
+          committedUnits: amendedUnits,
+          capacityHeld: edpCapacity - 500,
+          edpCapacity
+        })
+      ).toBe(expected)
+    }
+  )
+
+  it.each([
+    ['no capacity remains', edpCapacity],
+    ['more is held than the EDP has', edpCapacity + 100]
+  ])(
+    'should need no capacity for more units than the original but fewer than an earlier amendment when %s',
+    (_, capacityHeld) => {
+      expect(
+        assessCapacity({
+          housingUnits: amendedUnits - 100,
+          originalUnits,
+          committedUnits: amendedUnits,
+          capacityHeld,
+          edpCapacity
+        })
+      ).toBe(ENOUGH_CAPACITY)
+    }
+  )
 })
