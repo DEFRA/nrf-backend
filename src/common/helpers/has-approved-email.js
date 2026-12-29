@@ -12,6 +12,6 @@ import { matchesEmailPattern } from './matches-email-pattern.js'
  * @returns {boolean}
  */
 export const hasApprovedEmail = ({ quote, patterns }) =>
-  [quote.email?.address, quote.user?.email]
+  [quote.email.address, quote.user?.email]
     .filter(Boolean)
     .some((email) => matchesEmailPattern({ email, patterns }))

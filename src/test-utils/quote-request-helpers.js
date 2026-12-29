@@ -438,6 +438,13 @@ export const createCommittedQuote = async ({
 }
 
 /**
+ * @param {object} params
+ * @param {import('@hapi/hapi').Server} params.server
+ */
+export const sendGetAllRequest = ({ server }) =>
+  server.inject({ method: 'GET', url: routePath })
+
+/**
  * What the quotes list says about deleting a committed quote, a committed
  * quote with an approved internal email, and a quote without a certificate.
  * @param {object} params
@@ -452,7 +459,7 @@ export const getDeleteEligibility = async ({ server }) => {
   })
   const { reference } = JSON.parse((await createQuote(server)).payload)
 
-  const listResponse = await server.inject({ method: 'GET', url: routePath })
+  const listResponse = await sendGetAllRequest({ server })
   const deleteEligible = new Map(
     JSON.parse(listResponse.payload).map((quote) => [
       quote.reference,

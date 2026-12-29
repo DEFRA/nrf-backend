@@ -4,9 +4,7 @@ import { dbGetQuote } from '../../services/db/quotes/get-quote.js'
 import { dbDeleteQuote } from '../../services/db/quotes/delete-quote.js'
 import { auditEvents } from '../../common/constants/audit-events.js'
 import { statusCodes } from '../../common/constants/status-codes.js'
-import { isCommittedQuoteDeletionBlocked } from '../../common/helpers/is-committed-quote-deletion-blocked.js'
-import { hasApprovedEmail } from '../../common/helpers/has-approved-email.js'
-import { config } from '../../config.js'
+import { isCommittedQuoteProtected } from '../../common/helpers/is-committed-quote-protected.js'
 import { referenceParamSchema } from './validation/reference-param-schema.js'
 
 /**
@@ -83,16 +81,12 @@ export const deleteController = {
     }
 
     // The certificate is checked in the delete itself, so a quote given one
-    // after it was read is kept as well, unless its original email is approved
+    // after it was read is kept as well. Its emails are judged as read, so a
+    // certificate email added in between does not exempt it
     const deleted = await dbDeleteQuote({
       db: request.pg,
       id: quote.id,
-      refuseCommitted:
-        isCommittedQuoteDeletionBlocked() &&
-        !hasApprovedEmail({
-          quote,
-          patterns: config.get('quoteDelete.eligibleEmailPatterns')
-        })
+      refuseCommitted: isCommittedQuoteProtected({ quote })
     })
 
     if (!deleted) {

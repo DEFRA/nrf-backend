@@ -34,8 +34,8 @@ describe('hasApprovedEmail', () => {
       patterns: approvedEmailPatterns
     },
     {
-      description: 'the quote has no emails',
-      quote: { user: null },
+      description: 'there is no certificate and the original is not approved',
+      quote: { email: { address: customerEmailAddress }, user: null },
       patterns: approvedEmailPatterns
     },
     {

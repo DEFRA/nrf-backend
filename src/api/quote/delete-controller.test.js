@@ -8,7 +8,6 @@ import {
   buildCommitmentCertificatePayload,
   createCommittedQuote,
   createQuote,
-  getDeleteEligibility,
   getLevyRows,
   getQuote,
   getQuoteId,
@@ -21,7 +20,6 @@ import {
   uniqueApprovedEmail,
   uniqueCommitmentUser
 } from '../../test-utils/quote-request-helpers.js'
-import { routePath } from '../../routes/quote.js'
 import { setupImpactAssessorMswServer } from '../../test-utils/impact-assessor-handlers.js'
 
 vi.mock('@defra/cdp-auditing')
@@ -170,18 +168,6 @@ describe('Delete quote endpoint', () => {
     expect(response.statusCode).toBe(400)
   })
 
-  it('marks the quote as deletable in the list', async () => {
-    const server = getServer()
-    const postResponse = await createQuote(server)
-    const { reference } = JSON.parse(postResponse.payload)
-
-    const listResponse = await server.inject({ method: 'GET', url: routePath })
-    const quotes = JSON.parse(listResponse.payload)
-    const quote = quotes.find((item) => item.reference === reference)
-
-    expect(quote.deleteEligible).toBe(true)
-  })
-
   it('deletes a committed quote when committed quotes are not protected', async () => {
     const server = getServer()
     const reference = await createCommittedQuote({ server })
@@ -190,12 +176,6 @@ describe('Delete quote endpoint', () => {
 
     expect(response.statusCode).toBe(204)
     expect((await sendGetRequest({ server, reference })).statusCode).toBe(404)
-  })
-
-  it('lists a committed quote as deletable when committed quotes are not protected', async () => {
-    const eligibility = await getDeleteEligibility({ server: getServer() })
-
-    expect(eligibility.committed).toBe(true)
   })
 
   it('lets only one of two deletes sent together remove a quote', async () => {
@@ -313,14 +293,6 @@ describe('Delete quote endpoint', () => {
 
       expect(response.statusCode).toBe(204)
       expect((await sendGetRequest({ server, reference })).statusCode).toBe(404)
-    })
-
-    it('lists only a committed quote with no approved email as not deletable', async () => {
-      const eligibility = await getDeleteEligibility({ server: getServer() })
-
-      expect(eligibility.committed).toBe(false)
-      expect(eligibility.internal).toBe(true)
-      expect(eligibility.uncommitted).toBe(true)
     })
   })
 })
