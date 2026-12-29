@@ -11,6 +11,7 @@ import {
   validQuotePayload,
   validEdpsPayload
 } from './fixtures/quotePayloads.js'
+import { approvedEmailDomain } from './fixtures/quoteDelete.js'
 
 const MS_PER_MINUTE = 60_000
 
@@ -340,6 +341,8 @@ export const getEmailNotificationRowsForReference = async ({
 
 export const uniqueEmail = () => `${randomUUID()}@housebuilder.com`
 
+export const uniqueApprovedEmail = () => `${randomUUID()}${approvedEmailDomain}`
+
 /**
  * A Defra ID user nobody else in the shared test database has used, so tests
  * can complete request to use without matching another test's user.
@@ -392,29 +395,38 @@ export const getUserOrganisationRows = async ({ server, organisationId }) => {
 }
 
 /**
- * Creates a quote and its commitment certificate for the given housing units,
- * throwing with the response when the certificate is refused.
+ * Creates a quote and its commitment certificate, throwing with the response
+ * when the certificate is refused.
  * @param {object} params
  * @param {import('@hapi/hapi').Server} params.server
- * @param {number} params.units
+ * @param {number} [params.units] the certificate's housing units, the shared commitment levy's when left out
  * @param {number} [params.edpId] the EDP of the accepted levy, the quote's own when not given
  * @param {import('../services/db/quotes/quote-row-mapper.js').RequestToUseAmendment} [params.amendment] not an amendment when not given
+ * @param {string} [params.email] the address the quote is created with, the shared quote payload's when not given
+ * @param {string} [params.certificateEmail] the Defra ID address the certificate is created with, one nobody else has used when not given
  * @returns {Promise<string>} the committed quote's reference
  */
 export const createCommittedQuote = async ({
   server,
-  units,
+  units = commitmentLevy.units,
   edpId = commitmentLevy.edpId,
-  amendment = commitmentRequestToUse.amendment
+  amendment = commitmentRequestToUse.amendment,
+  email,
+  certificateEmail
 }) => {
-  const { reference } = JSON.parse((await createQuote(server)).payload)
+  const { reference } = JSON.parse(
+    (await createQuote(server, email ? { email } : {})).payload
+  )
   await sendImpactAssessment({ server, reference })
   const response = await sendCommitmentCertificateRequest({
     server,
     reference,
     payload: uniqueUserCommitmentCertificatePayload({
       levy: { ...commitmentLevy, units, edpId },
-      amendment
+      amendment,
+      ...(certificateEmail && {
+        user: { ...uniqueCommitmentUser(), email: certificateEmail }
+      })
     })
   })
   if (response.statusCode !== statusCodes.ok) {
@@ -423,6 +435,43 @@ export const createCommittedQuote = async ({
     )
   }
   return reference
+}
+
+/**
+ * @param {object} params
+ * @param {import('@hapi/hapi').Server} params.server
+ */
+export const sendGetAllRequest = ({ server }) =>
+  server.inject({ method: 'GET', url: routePath })
+
+/**
+ * What the quotes list says about deleting a committed quote, a committed
+ * quote with an approved internal email, and a quote without a certificate.
+ * @param {object} params
+ * @param {import('@hapi/hapi').Server} params.server
+ * @returns {Promise<{ committed: boolean, internal: boolean, uncommitted: boolean }>} each quote's deleteEligible
+ */
+export const getDeleteEligibility = async ({ server }) => {
+  const committedReference = await createCommittedQuote({ server })
+  const internalReference = await createCommittedQuote({
+    server,
+    email: uniqueApprovedEmail()
+  })
+  const { reference } = JSON.parse((await createQuote(server)).payload)
+
+  const listResponse = await sendGetAllRequest({ server })
+  const deleteEligible = new Map(
+    JSON.parse(listResponse.payload).map((quote) => [
+      quote.reference,
+      quote.deleteEligible
+    ])
+  )
+
+  return {
+    committed: deleteEligible.get(committedReference),
+    internal: deleteEligible.get(internalReference),
+    uncommitted: deleteEligible.get(reference)
+  }
 }
 
 /**
