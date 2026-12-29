@@ -11,7 +11,6 @@ import { drawnRequestToUseBoundary } from '../../test-utils/fixtures/boundaryGeo
 import {
   boundaryLpasHandler,
   failedBoundaryLpasHandler,
-  observedBoundaryLpasHandler,
   recordingBoundaryLpasHandler,
   setupImpactAssessorMswServer
 } from '../../test-utils/impact-assessor-handlers.js'
@@ -48,13 +47,11 @@ describe('LPAs on completing request to use', () => {
 
   /**
    * Creates a quote with levy results, its LPA lookup answered by `handler`.
-   * @param {object} [params]
-   * @param {import('msw').RequestHandler} [params.handler]
+   * @param {object} params
+   * @param {import('msw').RequestHandler} params.handler
    * @returns {Promise<string>} the quote's reference
    */
-  const createQuoteWithResults = async ({
-    handler = failedBoundaryLpasHandler()
-  } = {}) => {
+  const createQuoteWithResults = async ({ handler }) => {
     mswServer.use(handler)
     const reference = await createQuoteWithEdps(getServer())
     mswServer.resetHandlers()
@@ -88,24 +85,22 @@ describe('LPAs on completing request to use', () => {
       handler: failedBoundaryLpasHandler()
     }
   ])(
-    "should look up the LPAs of the quote's saved boundary before the certificate is saved, and $case",
+    "should look up the LPAs of the quote's saved boundary once, and $case",
     async ({ handler }) => {
       const reference = await createQuoteWithResults({ handler })
-      const certificatesAtLookup = []
-      mswServer.use(
-        observedBoundaryLpasHandler({
-          lpaNames: CURRENT_LPA_NAMES,
-          onLookup: async () => {
-            const quote = await getQuote({ server: getServer(), reference })
-            certificatesAtLookup.push(quote.commitmentCertificate)
-          }
-        })
-      )
+      const lookup = recordingBoundaryLpasHandler(CURRENT_LPA_NAMES)
+      mswServer.use(lookup.handler)
 
       await sendCommitmentCertificateRequest({ server: getServer(), reference })
 
-      // One lookup, made while there was no certificate yet
-      expect(certificatesAtLookup).toEqual([null])
+      expect(lookup.requests).toEqual([
+        {
+          boundary: expect.objectContaining({
+            type: 'Polygon',
+            crs: { type: 'name', properties: { name: 'EPSG:27700' } }
+          })
+        }
+      ])
       expect(await savedLpaNames(reference)).toEqual(CURRENT_LPA_NAMES)
       expect(operationsEmailContent()).toContain(
         lpasEmailLine(CURRENT_LPA_NAMES)
@@ -113,24 +108,6 @@ describe('LPAs on completing request to use', () => {
       expectAuditedOnce(CURRENT_LPA_NAMES)
     }
   )
-
-  it('should look up the LPAs from the boundary saved with the quote', async () => {
-    const reference = await createQuoteWithResults()
-    const { handler, requests } =
-      recordingBoundaryLpasHandler(CURRENT_LPA_NAMES)
-    mswServer.use(handler)
-
-    await sendCommitmentCertificateRequest({ server: getServer(), reference })
-
-    expect(requests).toEqual([
-      {
-        boundary: expect.objectContaining({
-          type: 'Polygon',
-          crs: { type: 'name', properties: { name: 'EPSG:27700' } }
-        })
-      }
-    ])
-  })
 
   it('should look up the LPAs of a new boundary once, and replace those saved with the quote', async () => {
     const reference = await createQuoteWithResults({

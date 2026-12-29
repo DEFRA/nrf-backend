@@ -70,20 +70,6 @@ export const boundaryLpasHandler = (lpaNames = QUOTE_LPA_NAMES) =>
   recordingBoundaryLpasHandler(lpaNames).handler
 
 /**
- * Answers the impact assessor's LPA lookup with the given names once
- * `onLookup` has run, so a test can see what was saved when it was made.
- * @param {object} params
- * @param {readonly string[]} params.lpaNames
- * @param {() => Promise<unknown>} params.onLookup
- * @returns {import('msw').RequestHandler}
- */
-export const observedBoundaryLpasHandler = ({ lpaNames, onLookup }) =>
-  http.post(boundaryLpasUrl(), async () => {
-    await onLookup()
-    return HttpResponse.json({ lpaNames })
-  })
-
-/**
  * Makes the impact assessor's LPA lookup fail with a network error.
  * @returns {import('msw').RequestHandler}
  */

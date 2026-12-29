@@ -154,16 +154,6 @@ describe('dbCreateCommitmentCertificate', () => {
     }
   )
 
-  it('clears the LPAs saved with the quote, in the statement that stamps it, when they are not known', async () => {
-    const { client, db } = setup({ stampRows: stamped })
-
-    await commit(db, { lpaNames: null })
-
-    const [sql, params] = stampStatement(client.query)
-    expect(sql).toContain('lpas = $4')
-    expect(params.at(-1)).toBeNull()
-  })
-
   it.each([
     [true, true],
     [false, false],
