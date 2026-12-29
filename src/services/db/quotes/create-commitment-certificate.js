@@ -69,14 +69,21 @@ const saveRequestToUseUser = async ({ db, quoteId, user, organisation }) => {
  * @param {import('../../../common/helpers/postgres.js').Db} params.db a client inside the caller's transaction
  * @param {number} params.quoteId
  * @param {ReassessImpact} params.reassessImpact
+ * @param {string[] | null} [params.lpaNames] the LPAs of the new boundary
  * @returns {Promise<Date>} the new impact_requested_at
  */
-const requestReassessment = async ({ db, quoteId, reassessImpact }) => {
+const requestReassessment = async ({
+  db,
+  quoteId,
+  reassessImpact,
+  lpaNames
+}) => {
   if (reassessImpact.boundary) {
     await dbSaveRequestToUseBoundary({
       db,
       quoteId,
-      boundary: reassessImpact.boundary
+      boundary: reassessImpact.boundary,
+      lpaNames
     })
   }
   return dbRecordImpactRequest({ db, quoteId })
@@ -129,8 +136,8 @@ const claimCertificate = async ({
  * committed to as a new row in the quote's levy history, the request to use
  * answers and the levy's housing units on the quote, the user, organisation
  * and relationship request to use was completed under, and, when the user
- * changed the boundary or housing units, the new boundary and the request for
- * a new impact assessment. The commitment_certificate_created_at IS NULL guard
+ * changed the boundary or housing units, the new boundary with its LPAs and the
+ * request for a new impact assessment. The commitment_certificate_created_at IS NULL guard
  * means only the first of any concurrent calls succeeds, and the original
  * timestamp is never overwritten. Everything is written together or not at
  * all.
@@ -143,6 +150,7 @@ const claimCertificate = async ({
  * @param {RequestToUseOrganisation} [params.organisation] absent for an individual
  * @param {import('./save-request-to-use-answers.js').RequestToUseAnswers} params.answers
  * @param {ReassessImpact} [params.reassessImpact] present when the impact must be assessed again
+ * @param {string[] | null} [params.boundaryLpaNames] the LPAs of the new boundary, saved with it; null when not known
  * @param {number} params.templateVersion the number of the certificate's wording the frontend rendered
  * @returns {Promise<{ outcome: 'created' | 'unavailable', certificate?: CreatedCommitmentCertificate, impactRequestedAt?: Date }>} `unavailable`, with no certificate, when the quote is unknown or already has a certificate; impactRequestedAt when a re-assessment was requested
  */
@@ -154,6 +162,7 @@ export const dbCreateCommitmentCertificate = ({
   organisation,
   answers,
   reassessImpact,
+  boundaryLpaNames,
   templateVersion
 }) =>
   withTransaction({
@@ -193,7 +202,12 @@ export const dbCreateCommitmentCertificate = ({
         housingUnits: levy.units
       })
       const impactRequestedAt = reassessImpact
-        ? await requestReassessment({ db: client, quoteId, reassessImpact })
+        ? await requestReassessment({
+            db: client,
+            quoteId,
+            reassessImpact,
+            lpaNames: boundaryLpaNames
+          })
         : undefined
       return {
         outcome: COMMITMENT_CERTIFICATE_CREATED,

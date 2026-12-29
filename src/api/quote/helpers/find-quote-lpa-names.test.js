@@ -7,7 +7,10 @@ import {
   recordingBoundaryLpasHandler,
   setupImpactAssessorMswServer
 } from '../../../test-utils/impact-assessor-handlers.js'
-import { findQuoteLpaNames } from './find-quote-lpa-names.js'
+import {
+  findNewBoundaryLpaNames,
+  findQuoteLpaNames
+} from './find-quote-lpa-names.js'
 import { mockLogger } from '../../../test-utils/mock-logger.js'
 
 vi.mock('../../../common/helpers/logging/logger.js', async () =>
@@ -17,9 +20,9 @@ vi.mock('../../../common/helpers/logging/logger.js', async () =>
 const { boundaryGeometryOriginal: boundary } = boundaryGeojson
 const { reference: REFERENCE } = commitmentCertificateEmailQuoteRow
 
-describe('findQuoteLpaNames', () => {
-  const mswServer = setupImpactAssessorMswServer()
+const mswServer = setupImpactAssessorMswServer()
 
+describe('findQuoteLpaNames', () => {
   it('returns the names the impact assessor finds for the boundary', async () => {
     const { handler, requests } = recordingBoundaryLpasHandler()
     mswServer.use(handler)
@@ -55,5 +58,28 @@ describe('findQuoteLpaNames', () => {
       expect.any(Error),
       expect.stringContaining('LPA lookup failed')
     )
+  })
+})
+
+describe('findNewBoundaryLpaNames', () => {
+  it('looks up the LPAs of the new boundary in its original CRS', async () => {
+    const { handler, requests } = recordingBoundaryLpasHandler()
+    mswServer.use(handler)
+
+    const lpaNames = await findNewBoundaryLpaNames({
+      boundary: { boundaryEntryType: 'draw', boundaryGeojson },
+      reference: REFERENCE
+    })
+
+    expect(requests).toEqual([{ boundary }])
+    expect(lpaNames).toEqual(QUOTE_LPA_NAMES)
+  })
+
+  it('looks nothing up without a new boundary', async () => {
+    const { handler, requests } = recordingBoundaryLpasHandler()
+    mswServer.use(handler)
+
+    expect(await findNewBoundaryLpaNames({ reference: REFERENCE })).toBeNull()
+    expect(requests).toEqual([])
   })
 })

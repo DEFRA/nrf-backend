@@ -8,6 +8,8 @@ import { dbGetQuote } from '../../services/db/quotes/get-quote.js'
 import { sendCertificateCreatedEmails } from './helpers/send-certificate-created-emails.js'
 import { auditCommitmentCertificate } from './helpers/audit-commitment-certificate.js'
 import { publishReassessment } from './helpers/publish-reassessment.js'
+import { findNewBoundaryLpaNames } from './helpers/find-quote-lpa-names.js'
+import { auditQuoteLpaNames } from './helpers/audit-quote-lpa-names.js'
 import { commitmentCertificateSchema } from './validation/commitment-certificate-schema.js'
 import { statusCodes } from '../../common/constants/status-codes.js'
 import { referenceParamSchema } from './validation/reference-param-schema.js'
@@ -48,8 +50,9 @@ import { referenceParamSchema } from './validation/reference-param-schema.js'
  *       saved with the stamp, and the database sets the expiry date at six
  *       months after the UK calendar day of issue. A later rename of the
  *       organisation or a later levy calculation does not reach them. GET
- *       /quotes/{reference} returns them, with the committed levy rows, as the
- *       quote's commitmentCertificate.
+ *       /quotes/{reference} returns them, with the creation time and the
+ *       committed levy rows, as the quote's commitmentCertificate, and then
+ *       returns no top-level edps.
  *
  *       Once everything is saved, the request to use confirmation email is
  *       sent to the email address of the Defra ID account that completed
@@ -74,7 +77,10 @@ import { referenceParamSchema } from './validation/reference-param-schema.js'
  *
  *       When reassessImpact is sent (the user changed the boundary or the
  *       housing units), its boundary, if any, replaces the quote's boundary in
- *       the same transaction, and once everything is saved the impact
+ *       the same transaction. The LPAs the new boundary overlaps are looked up
+ *       first and saved with it, and audited; when the lookup fails the
+ *       certificate is still created and they are looked up again afterwards.
+ *       Once everything is saved the impact
  *       assessment is requested again for the quote's boundary and the levy's
  *       units. A failure to request it is logged and does not fail the
  *       request. The impact assessment can arrive after the certificate.
@@ -273,6 +279,12 @@ export const commitmentCertificateController = {
       templateVersion
     } = request.payload
 
+    // Outside the transaction, which must not wait on another service
+    const boundaryLpaNames = await findNewBoundaryLpaNames({
+      boundary: reassessImpact?.boundary,
+      reference
+    })
+
     const { outcome, certificate, impactRequestedAt } =
       await dbCreateCommitmentCertificate({
         db: request.pg,
@@ -282,6 +294,7 @@ export const commitmentCertificateController = {
         organisation,
         answers: { developerFullName, address, amendment, quote: quoteAnswers },
         reassessImpact,
+        boundaryLpaNames,
         templateVersion
       })
 
@@ -296,6 +309,13 @@ export const commitmentCertificateController = {
       payload: request.payload,
       certificate
     })
+    if (boundaryLpaNames) {
+      auditQuoteLpaNames({
+        reference,
+        lpaNames: boundaryLpaNames,
+        internal: certificate.disableAnalyticsAudit
+      })
+    }
     if (impactRequestedAt) {
       await publishReassessment({
         request,

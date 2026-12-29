@@ -13,6 +13,34 @@ const quoteEmailTypeLiterals = QUOTE_EMAIL_TYPES.map(
 
 const committedJourneyLiteral = `'${JOURNEY_REQUEST_TO_USE}'`
 
+/**
+ * The select that gives a quote's earlier levy calculations as JSON, newest
+ * first.
+ * @param {string} earlier - the condition, over quote_levy_history rows aliased h, that picks them: a constant of this module
+ * @returns {string}
+ */
+const previousCalculationsSql = (earlier) => `(SELECT COALESCE(
+          json_agg(
+            json_build_object(
+              'edpId', h.edp_id,
+              'journey', h.journey,
+              'createdAt', h.created_at,
+              'calculatedAt', h.levy_calculated_at,
+              'provisionalAmount', h.levy_provisional_amount::text,
+              'inflationAdjustedAmount', h.levy_inflation_adjusted::text,
+              'baseChargePerUnit', h.levy_base_charge_per_unit::text,
+              'units', h.levy_units,
+              'modelVersion', h.levy_model_version,
+              'originalBaseAmount', h.levy_original_base_amount::text,
+              'originalBaseChargePerUnit', h.levy_original_base_charge_per_unit::text
+            )
+            ORDER BY h.created_at DESC, h.id DESC
+          ),
+          '[]'::json
+        )
+        FROM quote_levy_history h
+        WHERE ${earlier})`
+
 // ST_Transform looks up the geometry's SRID in spatial_ref_sys and throws if
 // it's not a recognised one — since ST_SetSRID (used on insert) never
 // validates the SRID it's given, a single row with a bad/legacy SRID would
@@ -52,27 +80,7 @@ export const QUOTE_SELECT_SQL = `SELECT q.id, q.reference, q.user_id, q.planning
         WHERE qen.quote_id = q.id) AS email_notifications,
         e.edp_id, COALESCE(i.edp_name, e.edp_name) AS edp_name, i.impact, i.catchments, e.levy_provisional_amount, e.levy_inflation_adjusted, e.levy_model_version,
         e.levy_calculated_at, e.levy_base_charge_per_unit, e.levy_units, e.levy_original_base_amount, e.levy_original_base_charge_per_unit, e.journey, e.created_at AS levy_created_at,
-        (SELECT COALESCE(
-          json_agg(
-            json_build_object(
-              'edpId', h.edp_id,
-              'journey', h.journey,
-              'createdAt', h.created_at,
-              'calculatedAt', h.levy_calculated_at,
-              'provisionalAmount', h.levy_provisional_amount::text,
-              'inflationAdjustedAmount', h.levy_inflation_adjusted::text,
-              'baseChargePerUnit', h.levy_base_charge_per_unit::text,
-              'units', h.levy_units,
-              'modelVersion', h.levy_model_version,
-              'originalBaseAmount', h.levy_original_base_amount::text,
-              'originalBaseChargePerUnit', h.levy_original_base_charge_per_unit::text
-            )
-            ORDER BY h.created_at DESC, h.id DESC
-          ),
-          '[]'::json
-        )
-        FROM quote_levy_history h
-        WHERE h.quote_id = q.id AND h.id <> e.id) AS levy_history,
+        ${previousCalculationsSql('h.quote_id = q.id AND h.id <> e.id')} AS levy_history,
         (SELECT COALESCE(
           json_agg(
             json_build_object(
@@ -87,7 +95,8 @@ export const QUOTE_SELECT_SQL = `SELECT q.id, q.reference, q.user_id, q.planning
               'levy_original_base_amount', c.levy_original_base_amount::text,
               'levy_original_base_charge_per_unit', c.levy_original_base_charge_per_unit::text,
               'journey', c.journey,
-              'levy_created_at', c.created_at
+              'levy_created_at', c.created_at,
+              'previous_levy_calculations', ${previousCalculationsSql('h.quote_id = c.quote_id AND (h.created_at, h.id) < (c.created_at, c.id)')}
             )
             ORDER BY c.created_at, c.id
           ),
@@ -143,7 +152,7 @@ export const QUOTE_SELECT_SQL = `SELECT q.id, q.reference, q.user_id, q.planning
 /**
  * A row the commitment certificate committed to, as the select returns it in
  * JSON: the EDP and the levy columns under their names, the dates as text.
- * @typedef {Omit<LevyRow, 'levy_created_at' | 'levy_calculated_at'> & { edp_id: number, edp_name: string, levy_created_at: string, levy_calculated_at: string }} CommittedLevyRow
+ * @typedef {Omit<LevyRow, 'levy_created_at' | 'levy_calculated_at'> & { edp_id: number, edp_name: string, levy_created_at: string, levy_calculated_at: string, previous_levy_calculations?: MappedPreviousLevyCalculation[] }} CommittedLevyRow
  */
 
 /**
@@ -180,6 +189,7 @@ export const QUOTE_SELECT_SQL = `SELECT q.id, q.reference, q.user_id, q.planning
  * @property {number} edpId
  * @property {string} edpName - the EDP's name when the certificate was created
  * @property {MappedEdpLevyGbp} levyGbp - the committed calculation, in the shape of a current one
+ * @property {MappedPreviousLevyCalculation[]} previousLevyCalculations - the calculations made before the committed one, for any EDP, newest first
  */
 
 /**
@@ -187,6 +197,7 @@ export const QUOTE_SELECT_SQL = `SELECT q.id, q.reference, q.user_id, q.planning
  * the quote can reach. A certificate always has a version and an expiry date:
  * the database refuses a stamp without them.
  * @typedef {object} MappedCommitmentCertificate
+ * @property {Date} createdAt - when the certificate was created
  * @property {number} templateVersion - the number of the certificate's wording the frontend rendered
  * @property {string} expiresOn - YYYY-MM-DD, six months after the UK calendar day of issue
  * @property {string|null} organisationName - the organisation's name when the certificate was created; null for an individual
@@ -318,7 +329,6 @@ export const QUOTE_SELECT_SQL = `SELECT q.id, q.reference, q.user_id, q.planning
  * @property {string|null} userId - the user who completed request to use; null until then
  * @property {string|null} quoteCreatorUserId - the user for the email entered in the quote journey
  * @property {Date} createdAt
- * @property {Date|null} commitmentCertificateCreatedAt
  * @property {MappedCommitmentCertificate|null} commitmentCertificate - what the certificate committed to; null until it is created
  * @property {string|null} planningType
  * @property {number|null} housingUnits - maps quotes.residential_building_count
@@ -468,7 +478,8 @@ const mapCommittedEdp = (row) => ({
     ...row,
     levy_created_at: new Date(row.levy_created_at),
     levy_calculated_at: new Date(row.levy_calculated_at)
-  })
+  }),
+  previousLevyCalculations: row.previous_levy_calculations ?? []
 })
 
 /**
@@ -478,6 +489,7 @@ const mapCommittedEdp = (row) => ({
 const mapCommitmentCertificate = (row) =>
   row.commitment_certificate_created_at
     ? {
+        createdAt: row.commitment_certificate_created_at,
         templateVersion: row.commitment_certificate_template_version,
         expiresOn: row.commitment_certificate_expires_on,
         organisationName: row.developer_organisation_name,
@@ -512,8 +524,6 @@ export const mapQuoteRows = (rows) => {
     userId: row.user_id,
     quoteCreatorUserId: row.quote_creator_user_id,
     createdAt: row.created_at,
-    commitmentCertificateCreatedAt:
-      row.commitment_certificate_created_at ?? null,
     commitmentCertificate: mapCommitmentCertificate(row),
     planningType: row.planning_type,
     housingUnits: row.residential_building_count,

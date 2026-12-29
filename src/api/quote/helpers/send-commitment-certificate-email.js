@@ -18,12 +18,6 @@ const logger = createLogger()
  */
 
 /**
- * The EDPs whose names an email lists: each with its name, whatever else its
- * row carries.
- * @typedef {Array<Pick<import('../../../services/db/quotes/quote-row-mapper.js').MappedEdp, 'edpName'>>} EmailEdps
- */
-
-/**
  * @typedef {import('../../../services/db/quotes/quote-row-mapper.js').MappedQuote} MappedQuote
  */
 
@@ -57,17 +51,16 @@ const cannotSend = ({ quote, reason, cause }) => {
 
 /**
  * @param {object} params
- * @param {string} params.reference
- * @param {EmailEdps} params.edps
+ * @param {MappedQuote} params.quote - a committed quote
  * @param {CertificateEmailLevy} params.levy
  * @returns {import('./build-quote-email-content.js').EmailContent}
  */
-const emailContent = ({ reference, edps, levy }) =>
+const emailContent = ({ quote: { reference, commitmentCertificate }, levy }) =>
   buildCommitmentCertificateEmailContent({
     nrfQuoteReference: reference,
     startPageUrl: buildStartPageLink(),
     certificateUrl: buildCommitmentCertificateLink({ reference }),
-    edpNames: edps.map(({ edpName }) => edpName),
+    edpNames: commitmentCertificate.edps.map(({ edpName }) => edpName),
     housingUnits: levy.units,
     levyAmount: levy.provisionalAmount,
     levyAmountInflationAdjusted: levy.inflationAdjustedAmount
@@ -81,15 +74,13 @@ const emailContent = ({ reference, edps, levy }) =>
  * the caller.
  *
  * @param {object} params
- * @param {MappedQuote} params.quote
- * @param {EmailEdps} params.edps - the EDPs whose names the email lists: the quote's as just saved on the first send, the certificate's committed rows on a re-send
+ * @param {MappedQuote} params.quote - the email names the EDPs its certificate committed to
  * @param {CertificateEmailLevy} params.levy
  * @param {string} [params.emailReference=quote.reference] - the Notify client reference; a re-send passes one that names the attempt
  * @returns {Promise<SentEmail | typeof CANNOT_SEND | null>} null when Notify rejected the send
  */
 const sendCertificateEmail = async ({
   quote,
-  edps,
   levy,
   emailReference = quote.reference
 }) => {
@@ -111,7 +102,7 @@ const sendCertificateEmail = async ({
     return await sendEmail({
       recipientEmailAddress: user.email,
       emailReference,
-      emailBodyVariables: emailContent({ reference, edps, levy }),
+      emailBodyVariables: emailContent({ quote, levy }),
       templateId: config.get('notify.templateIds.commitmentCertificate')
     })
   } catch (error) {
@@ -134,11 +125,7 @@ const sendCertificateEmail = async ({
  * @returns {Promise<void>}
  */
 const sendAndRecord = async ({ db, quote, levy }) => {
-  const emailResult = await sendCertificateEmail({
-    quote,
-    edps: quote.edps,
-    levy
-  })
+  const emailResult = await sendCertificateEmail({ quote, levy })
 
   await recordEmailNotification({
     db,
@@ -198,7 +185,6 @@ export const resendCommitmentCertificateEmail = async ({ quote, retryNo }) => {
 
   return sendCertificateEmail({
     quote,
-    edps: quote.commitmentCertificate.edps,
     levy,
     emailReference: `${quote.reference}-retry-${retryNo}`
   })

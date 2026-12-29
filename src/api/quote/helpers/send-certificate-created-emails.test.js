@@ -1,5 +1,5 @@
 import {
-  commitmentCertificateEmailQuoteRow,
+  commitmentCertificateEmailCommittedQuoteRow,
   NE_OPERATIONS_TEST_EMAIL_ADDRESS
 } from '../../../test-utils/fixtures/emails.js'
 import { commitmentLevy } from '../../../test-utils/fixtures/quotePayloads.js'
@@ -18,7 +18,7 @@ vi.mock('../../../common/helpers/logging/logger.js', async () =>
   (await import('../../../test-utils/mock-logger.js')).mockLoggerModule()
 )
 
-const { reference: REFERENCE } = commitmentCertificateEmailQuoteRow
+const { reference: REFERENCE } = commitmentCertificateEmailCommittedQuoteRow
 
 describe('sendCertificateCreatedEmails', () => {
   let db
@@ -26,7 +26,7 @@ describe('sendCertificateCreatedEmails', () => {
 
   beforeEach(() => {
     notifySendEmail = mockNotifyClient()
-    db = mockQuoteEmailDb(commitmentCertificateEmailQuoteRow)
+    db = mockQuoteEmailDb(commitmentCertificateEmailCommittedQuoteRow)
   })
 
   const send = () =>
@@ -50,7 +50,7 @@ describe('sendCertificateCreatedEmails', () => {
     // The developer's email follows the Defra ID account that completed the
     // request to use; the operations email goes to the team
     expect(recipients).toEqual([
-      commitmentCertificateEmailQuoteRow.user_email,
+      commitmentCertificateEmailCommittedQuoteRow.user_email,
       NE_OPERATIONS_TEST_EMAIL_ADDRESS
     ])
     expect(quoteReads()).toHaveLength(1)

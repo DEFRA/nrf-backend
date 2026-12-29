@@ -25,3 +25,20 @@ export const findQuoteLpaNames = async ({ boundary, reference }) => {
   }
   return lpaNames?.length ? lpaNames : null
 }
+
+/**
+ * The LPAs of a boundary saved in request to use, looked up before the
+ * certificate is saved so they can be saved with it.
+ *
+ * @param {object} params
+ * @param {import('../../../services/db/quotes/request-to-use-boundary.js').RequestToUseBoundary} [params.boundary] - absent when the user saved no new boundary
+ * @param {string} params.reference
+ * @returns {Promise<string[] | null>} null without a new boundary, or when the names are not known
+ */
+export const findNewBoundaryLpaNames = async ({ boundary, reference }) =>
+  boundary
+    ? findQuoteLpaNames({
+        boundary: boundary.boundaryGeojson.boundaryGeometryOriginal,
+        reference
+      })
+    : null

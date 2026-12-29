@@ -83,7 +83,7 @@ describe('Commitment certificate endpoint', () => {
 
     const quote = await getQuote({ server: getServer(), reference })
 
-    expect(quote.commitmentCertificateCreatedAt).toBeNull()
+    expect(quote.commitmentCertificate).toBeNull()
   })
 
   it('should record the time and return it from the get quote endpoint', async () => {
@@ -98,7 +98,7 @@ describe('Commitment certificate endpoint', () => {
     const quote = await getQuote({ server: getServer(), reference })
     expect(response.statusCode).toBe(200)
     expect(
-      new Date(quote.commitmentCertificateCreatedAt).getTime()
+      new Date(quote.commitmentCertificate.createdAt).getTime()
     ).toBeGreaterThanOrEqual(before - 1000)
   })
 
@@ -114,8 +114,8 @@ describe('Commitment certificate endpoint', () => {
 
     const second = await getQuote({ server: getServer(), reference })
     expect(response.statusCode).toBe(409)
-    expect(second.commitmentCertificateCreatedAt).toBe(
-      first.commitmentCertificateCreatedAt
+    expect(second.commitmentCertificate.createdAt).toBe(
+      first.commitmentCertificate.createdAt
     )
   })
 
@@ -170,7 +170,7 @@ describe('Commitment certificate endpoint', () => {
 
       const quote = await getQuote({ server: getServer(), reference })
       expect(response.statusCode).toBe(400)
-      expect(quote.commitmentCertificateCreatedAt).toBeNull()
+      expect(quote.commitmentCertificate).toBeNull()
     }
   )
 
@@ -344,7 +344,7 @@ describe('Commitment certificate endpoint', () => {
 
       const quote = await getQuote({ server: getServer(), reference })
       expect(response.statusCode).toBe(200)
-      expect(quote.commitmentCertificateCreatedAt).not.toBeNull()
+      expect(quote.commitmentCertificate).not.toBeNull()
       expect(quote.emailNotifications).toEqual([
         expect.objectContaining({ emailType: QUOTE_RESULTS }),
         expect.objectContaining({
@@ -360,12 +360,15 @@ describe('Commitment certificate endpoint', () => {
   })
 
   describe('levy calculation history', () => {
+    const certificateOf = async (reference) =>
+      (await getQuote({ server: getServer(), reference })).commitmentCertificate
+
     it('should add a request to use row with the accepted levy, keeping the quote row', async () => {
       const reference = await createQuoteWithResults()
 
       await sendCommitmentCertificateRequest({ server: getServer(), reference })
 
-      const { edps } = await getQuote({ server: getServer(), reference })
+      const { edps } = await certificateOf(reference)
       expect(edps[0].levyGbp).toMatchObject({
         journey: 'request_to_use',
         amountExcludingVat:
@@ -386,13 +389,21 @@ describe('Commitment certificate endpoint', () => {
 
       await sendCommitmentCertificateRequest({ server: getServer(), reference })
 
-      const { edps } = await getQuote({ server: getServer(), reference })
-      expect(edps[0]).toMatchObject({
-        edpId: validEdpsPayload.edps[0].edpId,
-        edpName: validEdpsPayload.edps[0].edpName,
-        impact: validEdpsPayload.edps[0].impact,
-        catchments: validEdpsPayload.edps[0].catchments
+      const { commitmentCertificate, edpImpacts } = await getQuote({
+        server: getServer(),
+        reference
       })
+      expect(commitmentCertificate.edps[0]).toMatchObject({
+        edpId: validEdpsPayload.edps[0].edpId,
+        edpName: validEdpsPayload.edps[0].edpName
+      })
+      expect(edpImpacts).toEqual([
+        {
+          edpId: validEdpsPayload.edps[0].edpId,
+          impact: validEdpsPayload.edps[0].impact,
+          catchments: validEdpsPayload.edps[0].catchments
+        }
+      ])
     })
 
     it('should add the row even when the amounts are unchanged', async () => {
@@ -412,7 +423,7 @@ describe('Commitment certificate endpoint', () => {
         })
       })
 
-      const { edps } = await getQuote({ server: getServer(), reference })
+      const { edps } = await certificateOf(reference)
       expect(edps[0].levyGbp.journey).toBe('request_to_use')
       expect(edps[0].previousLevyCalculations).toHaveLength(1)
     })
@@ -434,18 +445,21 @@ describe('Commitment certificate endpoint', () => {
         levyAmountExcludingVat: 30000,
         levyAmountInflationAdjusted: 30000
       })
-      expect(quote.edps).toHaveLength(1)
-      expect(quote.edps[0]).toMatchObject({
+      const { edps } = quote.commitmentCertificate
+      expect(quote.edpImpacts).toEqual([
+        { edpId: anotherEdp.edpId, impact: null, catchments: null }
+      ])
+      expect(edps).toHaveLength(1)
+      expect(edps[0]).toMatchObject({
         edpId: anotherEdp.edpId,
         edpName: anotherEdp.edpName,
-        impact: null,
         levyGbp: {
           journey: 'request_to_use',
           amountExcludingVat:
             commitmentCertificateEmailCommittedQuoteRow.levy_provisional_amount
         }
       })
-      expect(quote.edps[0].previousLevyCalculations).toEqual([
+      expect(edps[0].previousLevyCalculations).toEqual([
         expect.objectContaining({
           edpId: testEdp.edpId,
           journey: 'quote',
@@ -464,11 +478,11 @@ describe('Commitment certificate endpoint', () => {
 
       const quote = await getQuote({ server: getServer(), reference })
       expect(response.statusCode).toBe(200)
-      expect(quote.commitmentCertificateCreatedAt).not.toBeNull()
-      expect(quote.edps[0]).toMatchObject({
-        impact: null,
-        levyGbp: { journey: 'request_to_use' }
-      })
+      expect(quote.commitmentCertificate).not.toBeNull()
+      expect(quote.edpImpacts[0].impact).toBeNull()
+      expect(quote.commitmentCertificate.edps[0].levyGbp.journey).toBe(
+        'request_to_use'
+      )
     })
 
     it('should return 400 and record nothing when the levy is missing', async () => {
@@ -482,7 +496,7 @@ describe('Commitment certificate endpoint', () => {
 
       const quote = await getQuote({ server: getServer(), reference })
       expect(response.statusCode).toBe(400)
-      expect(quote.commitmentCertificateCreatedAt).toBeNull()
+      expect(quote.commitmentCertificate).toBeNull()
       expect(quote.edps[0].previousLevyCalculations).toEqual([])
     })
   })
@@ -599,7 +613,9 @@ describe('Commitment certificate endpoint', () => {
 
       const quote = await getQuote({ server: getServer(), reference })
       expect(quote.housingUnits).toBe(changedUnits)
-      expect(quote.edps[0].levyGbp.units).toBe(changedUnits)
+      expect(quote.commitmentCertificate.edps[0].levyGbp.units).toBe(
+        changedUnits
+      )
     })
 
     it('should strip angle brackets from free text', async () => {
@@ -638,7 +654,7 @@ describe('Commitment certificate endpoint', () => {
 
         const quote = await getQuote({ server: getServer(), reference })
         expect(response.statusCode).toBe(400)
-        expect(quote.commitmentCertificateCreatedAt).toBeNull()
+        expect(quote.commitmentCertificate).toBeNull()
       }
     )
   })
@@ -869,7 +885,7 @@ describe('Commitment certificate endpoint', () => {
         reference: secondReference
       })
       expect(response.statusCode).toBe(500)
-      expect(quote.commitmentCertificateCreatedAt).toBeNull()
+      expect(quote.commitmentCertificate).toBeNull()
       expect(firstQuote.user.email).toBe(first.email)
       expect(secondQuote.user.email).toBe(second.email)
     })
@@ -1215,7 +1231,7 @@ describe('Commitment certificate endpoint', () => {
 
       const quote = await getQuote({ server: getServer(), reference })
       expect(response.statusCode).toBe(200)
-      expect(quote.commitmentCertificateCreatedAt).not.toBeNull()
+      expect(quote.commitmentCertificate).not.toBeNull()
     })
 
     it('should return no impact assessment while the re-assessment is pending', async () => {
@@ -1223,8 +1239,8 @@ describe('Commitment certificate endpoint', () => {
 
       await complete({ reference, reassessImpact: {} })
 
-      const { edps } = await getQuote({ server: getServer(), reference })
-      expect(edps[0]).toMatchObject({ impact: null, catchments: null })
+      const { edpImpacts } = await getQuote({ server: getServer(), reference })
+      expect(edpImpacts[0]).toMatchObject({ impact: null, catchments: null })
     })
 
     it('should return the new impact assessment once the re-assessment arrives', async () => {
@@ -1233,8 +1249,8 @@ describe('Commitment certificate endpoint', () => {
 
       await sendImpactAssessment({ server: getServer(), reference })
 
-      const { edps } = await getQuote({ server: getServer(), reference })
-      expect(edps[0].impact).toEqual(validEdpsPayload.edps[0].impact)
+      const { edpImpacts } = await getQuote({ server: getServer(), reference })
+      expect(edpImpacts[0].impact).toEqual(validEdpsPayload.edps[0].impact)
     })
 
     it('should return 400 and save nothing when an uploaded boundary has no file name', async () => {
@@ -1248,7 +1264,7 @@ describe('Commitment certificate endpoint', () => {
 
       const quote = await getQuote({ server: getServer(), reference })
       expect(response.statusCode).toBe(400)
-      expect(quote.commitmentCertificateCreatedAt).toBeNull()
+      expect(quote.commitmentCertificate).toBeNull()
     })
 
     it('should return 400 when the boundary file name has unsafe characters', async () => {

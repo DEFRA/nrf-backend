@@ -86,7 +86,6 @@ describe('What a commitment certificate committed to', () => {
 
     const quote = await getQuote({ server: getServer(), reference })
 
-    expect(quote.commitmentCertificateCreatedAt).toBeNull()
     expect(quote.commitmentCertificate).toBeNull()
   })
 
@@ -122,7 +121,6 @@ describe('What a commitment certificate committed to', () => {
 
       expect(response.statusCode).toBe(400)
       const quote = await getQuote({ server, reference })
-      expect(quote.commitmentCertificateCreatedAt).toBeNull()
       expect(quote.commitmentCertificate).toBeNull()
       // Still only the calculation that priced the quote: none was committed
       const journeys = (await getLevyRows({ server, reference })).map(
@@ -155,12 +153,9 @@ describe('What a commitment certificate committed to', () => {
     it('is six months after the UK day of issue for a certificate a request creates', async () => {
       const reference = await commit()
 
-      const { commitmentCertificateCreatedAt, commitmentCertificate } =
-        await getQuote({ server: getServer(), reference })
+      const { createdAt, expiresOn } = await certificateOf(reference)
 
-      expect(commitmentCertificate.expiresOn).toBe(
-        sixMonthsAfterUkDay(commitmentCertificateCreatedAt)
-      )
+      expect(expiresOn).toBe(sixMonthsAfterUkDay(createdAt))
     })
   })
 
@@ -210,10 +205,8 @@ describe('What a commitment certificate committed to', () => {
       const reference = await commit()
       await addLaterCalculation(reference)
 
-      const { commitmentCertificate, edps } = await getQuote({
-        server: getServer(),
-        reference
-      })
+      const quote = await getQuote({ server: getServer(), reference })
+      const { commitmentCertificate } = quote
 
       expect(commitmentCertificate.edps).toHaveLength(1)
       expect(commitmentCertificate.edps[0]).toMatchObject({
@@ -226,10 +219,15 @@ describe('What a commitment certificate committed to', () => {
           units: certificateLevy.units
         }
       })
-      // The later calculation is still the quote's current one
-      expect(edps[0].levyGbp.amountExcludingVat).toBe(
-        laterLevy.provisionalAmount.toFixed(2)
-      )
+      // The response holds the committed EDPs only, and the calculations made
+      // before them
+      expect(quote).not.toHaveProperty('edps')
+      expect(quote).not.toHaveProperty('commitmentCertificateCreatedAt')
+      expect(
+        commitmentCertificate.edps[0].previousLevyCalculations.map(
+          ({ journey }) => journey
+        )
+      ).toEqual([JOURNEY_QUOTE])
     })
   })
 

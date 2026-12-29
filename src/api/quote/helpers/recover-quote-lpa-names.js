@@ -1,47 +1,14 @@
-import { audit } from '@defra/cdp-auditing'
-
-import { auditEvents } from '../../../common/constants/audit-events.js'
 import { createLogger } from '../../../common/helpers/logging/logger.js'
 import { dbGetQuoteBoundary } from '../../../services/db/quotes/get-quote-boundary.js'
 import { dbSaveQuoteLpas } from '../../../services/db/quotes/save-quote-lpas.js'
 import { findQuoteLpaNames } from './find-quote-lpa-names.js'
+import { auditQuoteLpaNames } from './audit-quote-lpa-names.js'
 
 const logger = createLogger()
 
 /**
  * @typedef {import('../../../services/db/quotes/quote-row-mapper.js').MappedQuote} MappedQuote
  */
-
-/**
- * Records recovered LPA names in the audit trail. The quote's other events
- * were sent before the names were known. Only the reference and the names are
- * sent: by now the quote also holds the developer's name, address and Defra
- * ID, which no earlier quote event carries. It is flagged internal when the
- * quote turns analytics and audit off.
- *
- * @param {object} params
- * @param {MappedQuote} params.quote
- * @param {string[]} params.lpaNames
- */
-const auditRecoveredLpaNames = ({ quote, lpaNames }) => {
-  try {
-    audit({
-      event: {
-        category: auditEvents.quote.category,
-        action: auditEvents.quote.updateQuote
-      },
-      context: {
-        internal: quote.disableAnalyticsAudit,
-        quote: { reference: quote.reference, lpaNames }
-      }
-    })
-  } catch (error) {
-    logger.error(
-      error,
-      `Could not audit the recovered LPAs of ${quote.reference}; they are saved`
-    )
-  }
-}
 
 /**
  * Saves the names found and audits them. Completing request to use happens
@@ -56,7 +23,11 @@ const auditRecoveredLpaNames = ({ quote, lpaNames }) => {
 const saveLpaNames = async ({ db, quote, lpaNames }) => {
   try {
     if (await dbSaveQuoteLpas({ db, quoteId: quote.id, lpaNames })) {
-      auditRecoveredLpaNames({ quote, lpaNames })
+      auditQuoteLpaNames({
+        reference: quote.reference,
+        lpaNames,
+        internal: quote.disableAnalyticsAudit
+      })
     }
   } catch (error) {
     logger.error(

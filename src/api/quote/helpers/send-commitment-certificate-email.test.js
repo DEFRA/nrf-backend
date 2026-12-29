@@ -7,7 +7,11 @@ import {
   expectedCommitmentCertificateEmail,
   validCommitmentCertificateEmailInput
 } from '../../../test-utils/fixtures/emails.js'
-import { commitmentLevy } from '../../../test-utils/fixtures/quotePayloads.js'
+import {
+  anotherEdp,
+  commitmentLevy,
+  testEdp
+} from '../../../test-utils/fixtures/quotePayloads.js'
 import {
   FAILED_NOTIFY_SENDS,
   INSERT_EMAIL_NOTIFICATION,
@@ -39,12 +43,9 @@ vi.mock('../../../common/helpers/logging/logger.js', () => ({
 // the message say which
 const NOT_SENT = 'commitment-certificate-email-not-sent'
 
-// The quote as the retry worker reads it back: a committed row through the
-// real mapper
+// The quote as read back once the request to use is saved, and as the retry
+// worker reads it: a committed row through the real mapper
 const storedQuote = mapQuoteRows([commitmentCertificateEmailCommittedQuoteRow])
-
-// The quote as read back once the request to use is saved
-const savedQuote = mapQuoteRows([commitmentCertificateEmailQuoteRow])
 
 describe('sendCommitmentCertificateEmail', () => {
   let db
@@ -52,10 +53,10 @@ describe('sendCommitmentCertificateEmail', () => {
 
   beforeEach(() => {
     notifySendEmail = mockNotifyClient()
-    db = mockQuoteEmailDb(commitmentCertificateEmailQuoteRow)
+    db = mockQuoteEmailDb(commitmentCertificateEmailCommittedQuoteRow)
   })
 
-  const send = (quote = savedQuote) =>
+  const send = (quote = storedQuote) =>
     sendCommitmentCertificateEmail({
       db,
       quote,
@@ -85,6 +86,14 @@ describe('sendCommitmentCertificateEmail', () => {
     )
   })
 
+  it('names the EDP the certificate committed to, not the current one', async () => {
+    await send(mapQuoteRows([commitmentCertificateEmailLaterCalculationRow]))
+
+    const [, , { personalisation }] = notifySendEmail.mock.calls[0]
+    expect(personalisation.content).toContain(testEdp.edpName)
+    expect(personalisation.content).not.toContain(anotherEdp.edpName)
+  })
+
   it('records the notification with the id Notify returns', async () => {
     await send()
 
@@ -100,7 +109,7 @@ describe('sendCommitmentCertificateEmail', () => {
 
   it('records a failed send and logs the real reason when the quote has no request to use user', async () => {
     // A quote committed before request to use details were recorded
-    await send({ ...savedQuote, user: null })
+    await send({ ...storedQuote, user: null })
 
     expect(notifySendEmail).not.toHaveBeenCalled()
     expect(db.query).toHaveBeenCalledWith(

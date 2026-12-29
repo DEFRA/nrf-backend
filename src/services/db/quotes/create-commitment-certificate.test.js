@@ -7,6 +7,7 @@ import {
   boundaryFilename,
   boundaryGeojson
 } from '../../../test-utils/fixtures/boundaryGeojson.js'
+import { QUOTE_LPA_NAMES } from '../../../test-utils/fixtures/lpas.js'
 import { IMPACT_REQUESTED_AT } from '../../../test-utils/fixtures/impact-requests.js'
 import {
   commitmentLevy,
@@ -297,7 +298,10 @@ describe('dbCreateCommitmentCertificate', () => {
       boundaryGeojson
     }
 
-    await commit(db, { reassessImpact: { boundary } })
+    await commit(db, {
+      reassessImpact: { boundary },
+      boundaryLpaNames: QUOTE_LPA_NAMES
+    })
 
     expect(statements(client).slice(-3)).toEqual([
       expect.stringContaining('SET boundary_entry_type'),
@@ -312,7 +316,8 @@ describe('dbCreateCommitmentCertificate', () => {
       'upload',
       JSON.stringify(boundaryGeojson.boundaryGeometryOriginal),
       expect.any(Number),
-      boundaryFilename
+      boundaryFilename,
+      JSON.stringify(QUOTE_LPA_NAMES)
     ])
   })
 

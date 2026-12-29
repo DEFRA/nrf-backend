@@ -6,9 +6,11 @@ import {
   QUOTE_LPA_NAMES
 } from '../../test-utils/fixtures/lpas.js'
 import { lpasEmailLine } from '../../test-utils/fixtures/emails.js'
+import { boundaryGeojson } from '../../test-utils/fixtures/boundaryGeojson.js'
 import {
   boundaryLpasHandler,
   failedBoundaryLpasHandler,
+  observedBoundaryLpasHandler,
   recordingBoundaryLpasHandler,
   setupImpactAssessorMswServer
 } from '../../test-utils/impact-assessor-handlers.js'
@@ -16,7 +18,8 @@ import { mockNotifyClient } from '../../test-utils/mock-notify-client.js'
 import {
   createQuoteWithEdps,
   getQuote,
-  sendCommitmentCertificateRequest
+  sendCommitmentCertificateRequest,
+  uniqueUserCommitmentCertificatePayload
 } from '../../test-utils/quote-request-helpers.js'
 import { setupTestServer } from '../../test-utils/setup-test-server.js'
 import { auditedEvents, failAuditOf } from '../../test-utils/audited-events.js'
@@ -101,6 +104,89 @@ describe('LPAs on completing request to use', () => {
         }
       }
     ])
+  })
+
+  describe('when request to use saves a new boundary', () => {
+    const completeWithNewBoundary = (reference) =>
+      sendCommitmentCertificateRequest({
+        server: getServer(),
+        reference,
+        payload: uniqueUserCommitmentCertificatePayload({
+          reassessImpact: {
+            boundary: { boundaryEntryType: 'draw', boundaryGeojson }
+          }
+        })
+      })
+
+    it('should look up its LPAs before the certificate is saved, save them, email them and audit them', async () => {
+      const reference = await createQuoteWithResults({
+        handler: boundaryLpasHandler()
+      })
+      const certificatesAtLookup = []
+      const onLookup = async () => {
+        const quote = await getQuote({ server: getServer(), reference })
+        certificatesAtLookup.push(quote.commitmentCertificate)
+      }
+      mswServer.use(
+        observedBoundaryLpasHandler({
+          lpaNames: RECOVERED_LPA_NAMES,
+          onLookup
+        })
+      )
+
+      await completeWithNewBoundary(reference)
+
+      // One lookup, made while there was no certificate yet
+      expect(certificatesAtLookup).toEqual([null])
+      expect(
+        (await getQuote({ server: getServer(), reference })).lpaNames
+      ).toEqual(RECOVERED_LPA_NAMES)
+      expect(operationsEmailContent()).toContain(
+        lpasEmailLine(RECOVERED_LPA_NAMES)
+      )
+      expect(auditedEvents(UPDATE_QUOTE)).toEqual([
+        {
+          event: { category: 'quote', action: UPDATE_QUOTE },
+          context: {
+            internal: false,
+            quote: { reference, lpaNames: RECOVERED_LPA_NAMES }
+          }
+        }
+      ])
+    })
+
+    it('should still create the certificate when that lookup fails, and fill the LPAs in afterwards', async () => {
+      const reference = await createQuoteWithResults({
+        handler: boundaryLpasHandler()
+      })
+      mswServer.use(
+        failedBoundaryLpasHandler({ once: true }),
+        boundaryLpasHandler(RECOVERED_LPA_NAMES)
+      )
+
+      const response = await completeWithNewBoundary(reference)
+
+      expect(response.statusCode).toBe(200)
+      const quote = await getQuote({ server: getServer(), reference })
+      expect(quote.commitmentCertificate).not.toBeNull()
+      expect(quote.lpaNames).toEqual(RECOVERED_LPA_NAMES)
+    })
+
+    it("should not keep the old boundary's LPAs when the lookups keep failing", async () => {
+      const reference = await createQuoteWithResults({
+        handler: boundaryLpasHandler()
+      })
+      mswServer.use(failedBoundaryLpasHandler())
+
+      await completeWithNewBoundary(reference)
+
+      expect(
+        (await getQuote({ server: getServer(), reference })).lpaNames
+      ).toEqual([])
+      expect(operationsEmailContent()).toContain(
+        lpasEmailLine(LPAS_NOT_RECORDED)
+      )
+    })
   })
 
   it('should look up the LPAs from the boundary saved with the quote', async () => {

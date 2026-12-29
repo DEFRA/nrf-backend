@@ -42,7 +42,7 @@ const compareUnits = ({ originalUnits, currentUnits }) => ({
  *       with the supplied current boundary GeoJSON, to the impact assessor to
  *       compare. The current boundary is supplied by the caller because it may
  *       not be saved yet. Responds 404 when the original reference has no
- *       quote or its quote has no commitmentCertificateCreatedAt date.
+ *       quote or its quote has no commitmentCertificate.
  *       Responds boundariesMatch false when the original quote has no boundary.
  *       The 404 reveals whether the original reference has a committed quote;
  *       the caller needs the distinction to send the user to the right page.
@@ -109,7 +109,7 @@ export const compareBoundariesController = {
       db: request.pg,
       reference: originalReference
     })
-    if (!original?.commitmentCertificateCreatedAt) {
+    if (!original?.commitmentCertificate) {
       throw Boom.notFound(
         `No committed quote found with reference ${originalReference}`
       )

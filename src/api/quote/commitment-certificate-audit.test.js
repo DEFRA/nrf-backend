@@ -124,7 +124,7 @@ describe('Commitment certificate audit event', () => {
     const quote = await getQuote({ server: getServer(), reference })
     const [{ context }] = certificateEvents()
     expect(context.commitmentCertificate.createdAt.toISOString()).toBe(
-      quote.commitmentCertificateCreatedAt
+      quote.commitmentCertificate.createdAt
     )
   })
 
@@ -273,6 +273,6 @@ describe('Commitment certificate audit event', () => {
 
     const quote = await getQuote({ server: getServer(), reference })
     expect(response.statusCode).toBe(200)
-    expect(quote.commitmentCertificateCreatedAt).not.toBeNull()
+    expect(quote.commitmentCertificate).not.toBeNull()
   })
 })
