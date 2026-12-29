@@ -1,5 +1,6 @@
 import { audit } from '@defra/cdp-auditing'
 
+import { auditActions } from '../../../test-utils/fixtures/auditActions.js'
 import { boundaryGeojson } from '../../../test-utils/fixtures/boundaryGeojson.js'
 import { commitmentCertificateEmailQuoteRow } from '../../../test-utils/fixtures/emails.js'
 import { QUOTE_LPA_NAMES } from '../../../test-utils/fixtures/lpas.js'
@@ -68,7 +69,7 @@ describe('recoverQuoteLpaNames', () => {
       [expect.any(String), [id, JSON.stringify(QUOTE_LPA_NAMES)]]
     ])
     expect(audit).toHaveBeenCalledExactlyOnceWith({
-      event: { category: 'quote', action: 'update-quote' },
+      event: { category: 'quote', action: auditActions.updateQuote },
       context: {
         internal: false,
         quote: { reference, lpaNames: QUOTE_LPA_NAMES }

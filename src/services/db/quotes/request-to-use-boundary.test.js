@@ -12,9 +12,10 @@ import {
   testQuoteId,
   testReference
 } from '../../../test-utils/fixtures/quotePayloads.js'
+import { QUOTE_LPA_NAMES } from '../../../test-utils/fixtures/lpas.js'
 
 describe('dbSaveRequestToUseBoundary', () => {
-  it('should replace the boundary in its original CRS, with its entry type and file name', async () => {
+  it('should replace the boundary in its original CRS, with its entry type, file name and LPA names', async () => {
     const db = { query: vi.fn().mockResolvedValue({ rowCount: 1 }) }
 
     await dbSaveRequestToUseBoundary({
@@ -24,7 +25,8 @@ describe('dbSaveRequestToUseBoundary', () => {
         boundaryEntryType: 'upload',
         boundaryFilename,
         boundaryGeojson
-      }
+      },
+      lpaNames: QUOTE_LPA_NAMES
     })
 
     expect(db.query.mock.calls[0][1]).toEqual([
@@ -32,20 +34,29 @@ describe('dbSaveRequestToUseBoundary', () => {
       'upload',
       JSON.stringify(boundaryGeojson.boundaryGeometryOriginal),
       27700,
-      boundaryFilename
+      boundaryFilename,
+      JSON.stringify(QUOTE_LPA_NAMES)
     ])
   })
 
-  it('should clear the file name for a drawn boundary', async () => {
+  it('should clear the file name for a drawn boundary, and the LPA names when not known', async () => {
     const db = { query: vi.fn().mockResolvedValue({ rowCount: 1 }) }
 
     await dbSaveRequestToUseBoundary({
       db,
       quoteId: testQuoteId,
-      boundary: drawnRequestToUseBoundary
+      boundary: drawnRequestToUseBoundary,
+      lpaNames: null
     })
 
-    expect(db.query.mock.calls[0][1][4]).toBeNull()
+    expect(db.query.mock.calls[0][1]).toEqual([
+      testQuoteId,
+      'draw',
+      JSON.stringify(boundaryGeojson.boundaryGeometryOriginal),
+      27700,
+      null,
+      null
+    ])
   })
 })
 

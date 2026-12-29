@@ -10,6 +10,7 @@ import {
   testCreatedCertificate,
   testReference
 } from '../../../test-utils/fixtures/quotePayloads.js'
+import { auditActions } from '../../../test-utils/fixtures/auditActions.js'
 import { QUOTE_LPA_NAMES } from '../../../test-utils/fixtures/lpas.js'
 import { buildCommitmentCertificatePayload } from '../../../test-utils/quote-request-helpers.js'
 import { mockLogger } from '../../../test-utils/mock-logger.js'
@@ -48,7 +49,7 @@ describe('auditCommitmentCertificate', () => {
 
     expect(event).toEqual({
       category: 'commitment',
-      action: 'create-commitment-certificate',
+      action: auditActions.createCommitmentCertificate,
       actor: { type: 'user', id: savedUserId }
     })
     expect(context.commitmentCertificate).toEqual({

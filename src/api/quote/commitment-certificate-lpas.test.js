@@ -5,6 +5,7 @@ import {
   LPA_LOOKUP_FAILED,
   QUOTE_LPA_NAMES
 } from '../../test-utils/fixtures/lpas.js'
+import { auditActions } from '../../test-utils/fixtures/auditActions.js'
 import { lpasEmailLine } from '../../test-utils/fixtures/emails.js'
 import { drawnRequestToUseBoundary } from '../../test-utils/fixtures/boundaryGeojson.js'
 import {
@@ -70,19 +71,22 @@ describe('LPAs on completing request to use', () => {
 
   // The LPAs go out with the certificate's own event, never in one of their own
   const expectAuditedOnce = (lpaNames) => {
-    expect(auditedEvents('create-commitment-certificate')).toEqual([
+    expect(auditedEvents(auditActions.createCommitmentCertificate)).toEqual([
       expect.objectContaining({
         context: expect.objectContaining({
           quote: expect.objectContaining({ lpaNames })
         })
       })
     ])
-    expect(auditedEvents('update-quote')).toEqual([])
+    expect(auditedEvents(auditActions.updateQuote)).toEqual([])
   }
 
   it.each([
     { case: 'replace those saved with it', handler: boundaryLpasHandler() },
-    { case: 'fill them in when it had none' }
+    {
+      case: 'fill them in when it had none',
+      handler: failedBoundaryLpasHandler()
+    }
   ])(
     "should look up the LPAs of the quote's saved boundary before the certificate is saved, and $case",
     async ({ handler }) => {

@@ -313,7 +313,8 @@ export const commitmentCertificateController = {
     } = request.payload
 
     const edpCapacity = await getEdpCapacity({ edpId: levy.edpId })
-    // Outside the transaction, which must not wait on another service
+    // Outside the transaction, which must not wait on another service, so it
+    // also runs for a request the transaction then refuses
     const lpaNames = await findCertificateLpaNames({
       db: request.pg,
       reference,

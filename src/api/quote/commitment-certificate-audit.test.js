@@ -22,13 +22,13 @@ import {
   uniqueUserCommitmentCertificatePayload
 } from '../../test-utils/quote-request-helpers.js'
 import { setupTestServer } from '../../test-utils/setup-test-server.js'
+import { auditActions } from '../../test-utils/fixtures/auditActions.js'
 import { notifyRejectedError } from '../../test-utils/fixtures/service-errors.js'
 
 vi.mock('@defra/cdp-auditing')
 vi.mock('../../services/send-email/notify-client.js')
 vi.mock('../../services/sns/publish-event.js')
 
-const CREATE_COMMITMENT_CERTIFICATE = 'create-commitment-certificate'
 const EMAIL_SENT = 'email-sent'
 
 describe('Commitment certificate audit event', () => {
@@ -61,7 +61,8 @@ describe('Commitment certificate audit event', () => {
       payload: uniqueUserCommitmentCertificatePayload(overrides)
     })
 
-  const certificateEvents = () => auditedEvents(CREATE_COMMITMENT_CERTIFICATE)
+  const certificateEvents = () =>
+    auditedEvents(auditActions.createCommitmentCertificate)
 
   it('should send one event recording who committed to which levy, for which development, and when', async () => {
     const reference = await createQuoteWithResults()
@@ -75,7 +76,7 @@ describe('Commitment certificate audit event', () => {
       {
         event: {
           category: 'commitment',
-          action: CREATE_COMMITMENT_CERTIFICATE,
+          action: auditActions.createCommitmentCertificate,
           actor: { type: 'user', id: quote.user.id }
         },
         context: {
@@ -252,9 +253,13 @@ describe('Commitment certificate audit event', () => {
 
     expect(
       finished.filter((step) =>
-        [EMAIL_SENT, CREATE_COMMITMENT_CERTIFICATE].includes(step)
+        [EMAIL_SENT, auditActions.createCommitmentCertificate].includes(step)
       )
-    ).toEqual([EMAIL_SENT, EMAIL_SENT, CREATE_COMMITMENT_CERTIFICATE])
+    ).toEqual([
+      EMAIL_SENT,
+      EMAIL_SENT,
+      auditActions.createCommitmentCertificate
+    ])
   })
 
   it('should send the event when the emails fail', async () => {
@@ -269,7 +274,7 @@ describe('Commitment certificate audit event', () => {
 
   it('should still create the certificate when the event cannot be sent', async () => {
     const reference = await createQuoteWithResults()
-    failAuditOf(CREATE_COMMITMENT_CERTIFICATE)
+    failAuditOf(auditActions.createCommitmentCertificate)
 
     const response = await complete({ reference })
 

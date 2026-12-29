@@ -368,7 +368,8 @@ describe('dbCreateCommitmentCertificate', () => {
       'upload',
       JSON.stringify(boundaryGeojson.boundaryGeometryOriginal),
       expect.any(Number),
-      boundaryFilename
+      boundaryFilename,
+      JSON.stringify(QUOTE_LPA_NAMES)
     ])
   })
 
