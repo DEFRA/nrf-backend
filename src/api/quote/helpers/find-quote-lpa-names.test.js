@@ -11,9 +11,15 @@ import {
   setupImpactAssessorMswServer
 } from '../../../test-utils/impact-assessor-handlers.js'
 import {
-  findNewBoundaryLpaNames,
-  findQuoteLpaNames
+  findCertificateLpaNames,
+  findQuoteLpaNames,
+  findSavedBoundaryLpaNames
 } from './find-quote-lpa-names.js'
+import {
+  mockQuoteEmailDb,
+  READ_QUOTE_BOUNDARY
+} from '../../../test-utils/mock-notify-client.js'
+import { dbConnectionError } from '../../../test-utils/fixtures/db-errors.js'
 import { mockLogger } from '../../../test-utils/mock-logger.js'
 
 vi.mock('../../../common/helpers/logging/logger.js', async () =>
@@ -64,25 +70,76 @@ describe('findQuoteLpaNames', () => {
   })
 })
 
-describe('findNewBoundaryLpaNames', () => {
-  it('looks up the LPAs of the new boundary in its original CRS', async () => {
+describe('findSavedBoundaryLpaNames', () => {
+  it('looks up the LPAs of the boundary saved with the quote', async () => {
+    const { handler, requests } = recordingBoundaryLpasHandler()
+    mswServer.use(handler)
+    const db = mockQuoteEmailDb(commitmentCertificateEmailQuoteRow)
+
+    const lpaNames = await findSavedBoundaryLpaNames({
+      db,
+      reference: REFERENCE
+    })
+
+    expect(db.query).toHaveBeenCalledWith(
+      expect.stringContaining(READ_QUOTE_BOUNDARY),
+      [REFERENCE]
+    )
+    expect(requests).toEqual([{ boundary }])
+    expect(lpaNames).toEqual(QUOTE_LPA_NAMES)
+  })
+
+  it('returns null, and looks nothing up, when there is no such quote', async () => {
+    const { handler, requests } = recordingBoundaryLpasHandler()
+    mswServer.use(handler)
+    const db = { query: vi.fn().mockResolvedValue({ rows: [] }) }
+
+    expect(
+      await findSavedBoundaryLpaNames({ db, reference: REFERENCE })
+    ).toBeNull()
+    expect(requests).toEqual([])
+  })
+
+  it('returns null, and logs the quote, when the boundary cannot be read', async () => {
+    const db = { query: vi.fn().mockRejectedValue(dbConnectionError()) }
+
+    expect(
+      await findSavedBoundaryLpaNames({ db, reference: REFERENCE })
+    ).toBeNull()
+    expect(mockLogger.error).toHaveBeenCalledWith(
+      expect.any(Error),
+      expect.stringContaining(REFERENCE)
+    )
+  })
+})
+
+describe('findCertificateLpaNames', () => {
+  it('looks up the LPAs of a new boundary in its original CRS, without reading the saved one', async () => {
+    const { handler, requests } = recordingBoundaryLpasHandler()
+    mswServer.use(handler)
+    const db = mockQuoteEmailDb(commitmentCertificateEmailQuoteRow)
+
+    const lpaNames = await findCertificateLpaNames({
+      db,
+      reference: REFERENCE,
+      newBoundary: drawnRequestToUseBoundary
+    })
+
+    expect(requests).toEqual([{ boundary }])
+    expect(lpaNames).toEqual(QUOTE_LPA_NAMES)
+    expect(db.query).not.toHaveBeenCalled()
+  })
+
+  it('looks up the LPAs of the saved boundary without a new one', async () => {
     const { handler, requests } = recordingBoundaryLpasHandler()
     mswServer.use(handler)
 
-    const lpaNames = await findNewBoundaryLpaNames({
-      boundary: drawnRequestToUseBoundary,
+    const lpaNames = await findCertificateLpaNames({
+      db: mockQuoteEmailDb(commitmentCertificateEmailQuoteRow),
       reference: REFERENCE
     })
 
     expect(requests).toEqual([{ boundary }])
     expect(lpaNames).toEqual(QUOTE_LPA_NAMES)
-  })
-
-  it('looks nothing up without a new boundary', async () => {
-    const { handler, requests } = recordingBoundaryLpasHandler()
-    mswServer.use(handler)
-
-    expect(await findNewBoundaryLpaNames({ reference: REFERENCE })).toBeNull()
-    expect(requests).toEqual([])
   })
 })

@@ -8,7 +8,8 @@ export const LPA_NORTH_NORFOLK = 'North Norfolk District'
 export const QUOTE_LPA_NAMES = Object.freeze([LPA_BROADLAND, LPA_NORTH_NORFOLK])
 
 /**
- * What the Natural England operations email shows when a quote's LPAs were
- * never recorded.
+ * What the Natural England operations email shows when the lookup of a quote's
+ * LPAs failed or found none.
  */
-export const LPAS_NOT_RECORDED = 'Not recorded'
+export const LPA_LOOKUP_FAILED =
+  'An error occurred fetching the local planning authorities'

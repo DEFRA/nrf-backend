@@ -8,7 +8,7 @@ import { dbGetQuote } from '../../services/db/quotes/get-quote.js'
 import { sendCertificateCreatedEmails } from './helpers/send-certificate-created-emails.js'
 import { auditCommitmentCertificate } from './helpers/audit-commitment-certificate.js'
 import { publishReassessment } from './helpers/publish-reassessment.js'
-import { findNewBoundaryLpaNames } from './helpers/find-quote-lpa-names.js'
+import { findCertificateLpaNames } from './helpers/find-quote-lpa-names.js'
 import { auditQuoteLpaNames } from './helpers/audit-quote-lpa-names.js'
 import { commitmentCertificateSchema } from './validation/commitment-certificate-schema.js'
 import { statusCodes } from '../../common/constants/status-codes.js'
@@ -54,6 +54,13 @@ import { referenceParamSchema } from './validation/reference-param-schema.js'
  *       committed levy rows, as the quote's commitmentCertificate, and then
  *       returns no top-level edps.
  *
+ *       The LPAs are looked up each time, before anything is saved, from the
+ *       new boundary if one is sent, otherwise from the quote's saved boundary,
+ *       because LPA boundaries may have changed since the quote was created.
+ *       The names found replace the quote's in the same transaction and are
+ *       audited. When the lookup fails or finds none, the certificate is still
+ *       created and the quote's names are cleared.
+ *
  *       Once everything is saved, the request to use confirmation email is
  *       sent to the email address of the Defra ID account that completed
  *       request to use, with a link to the quote's commitment certificate, and
@@ -77,9 +84,7 @@ import { referenceParamSchema } from './validation/reference-param-schema.js'
  *
  *       When reassessImpact is sent (the user changed the boundary or the
  *       housing units), its boundary, if any, replaces the quote's boundary in
- *       the same transaction. The LPAs the new boundary overlaps are looked up
- *       first and saved with it, and audited; when the lookup fails the
- *       certificate is still created and they are looked up again afterwards.
+ *       the same transaction.
  *       Once everything is saved the impact assessment is requested again for
  *       the quote's boundary and the levy's units. A failure to request it is
  *       logged and does not fail the request. The impact assessment can arrive
@@ -248,7 +253,7 @@ import { referenceParamSchema } from './validation/reference-param-schema.js'
  *                         description: Required for an upload, forbidden for a drawn boundary
  *     responses:
  *       200:
- *         description: Commitment certificate creation recorded; the request to use confirmation email and the email to the Natural England operations team are then sent, and a failure to send either is logged rather than failing the request. A quote saved without its local planning authorities has them looked up again from its boundary before the operations email, and saved if found
+ *         description: Commitment certificate creation recorded; the request to use confirmation email and the email to the Natural England operations team are then sent, and a failure to send either is logged rather than failing the request. The email to the operations team lists the local planning authorities looked up for the certificate, or says an error occurred fetching them
  *       400:
  *         description: Reference format or body is invalid
  *       404:
@@ -280,9 +285,10 @@ export const commitmentCertificateController = {
     } = request.payload
 
     // Outside the transaction, which must not wait on another service
-    const boundaryLpaNames = await findNewBoundaryLpaNames({
-      boundary: reassessImpact?.boundary,
-      reference
+    const lpaNames = await findCertificateLpaNames({
+      db: request.pg,
+      reference,
+      newBoundary: reassessImpact?.boundary
     })
 
     const { outcome, certificate, impactRequestedAt } =
@@ -294,7 +300,7 @@ export const commitmentCertificateController = {
         organisation,
         answers: { developerFullName, address, amendment, quote: quoteAnswers },
         reassessImpact,
-        boundaryLpaNames,
+        lpaNames,
         templateVersion
       })
 
@@ -309,10 +315,10 @@ export const commitmentCertificateController = {
       payload: request.payload,
       certificate
     })
-    if (boundaryLpaNames) {
+    if (lpaNames) {
       auditQuoteLpaNames({
         reference,
-        lpaNames: boundaryLpaNames,
+        lpaNames,
         internal: certificate.disableAnalyticsAudit
       })
     }

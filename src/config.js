@@ -310,7 +310,7 @@ const config = convict({
       env: 'IMPACT_ASSESSOR_URL'
     },
     boundaryLpasTimeoutMs: {
-      doc: 'How long to wait for the impact assessor to look up the LPAs for a quote boundary. Saving a quote waits for it, and a quote whose lookup times out is saved without them.',
+      doc: 'How long to wait for the impact assessor to look up the LPAs for a quote boundary. Saving a quote and creating a commitment certificate wait for it, and either is saved without them when it times out.',
       format: 'nat',
       default: 5000,
       env: 'IMPACT_ASSESSOR_BOUNDARY_LPAS_TIMEOUT_MS'

@@ -11,9 +11,9 @@
 
   <!-- Names of the local planning authorities (LPAs) the quote's boundary
        overlaps, distinct and sorted, as the impact assessor returns them.
-       NULL means not recorded: the lookup failed or found none, and it is
-       tried again before the Natural England operations email. An empty
-       array is never stored. -->
+       NULL means not recorded: the lookup failed or found none. They are
+       looked up again each time a commitment certificate is created. An
+       empty array is never stored. -->
   <changeSet id="48" author="engin.gem">
     <addColumn tableName="quotes">
       <column name="lpas" type="JSONB"/>

@@ -106,7 +106,7 @@ describe('recoverQuoteLpaNames', () => {
     )
     expect(db.query).toHaveBeenCalledWith(
       expect.stringContaining(READ_QUOTE_BOUNDARY),
-      [id]
+      [reference]
     )
     expect(requests).toEqual([])
   })

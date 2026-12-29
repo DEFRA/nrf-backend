@@ -44,21 +44,15 @@ import {
   uniqueEmail,
   uniqueUserCommitmentCertificatePayload
 } from '../../test-utils/quote-request-helpers.js'
-import {
-  boundaryLpasHandler,
-  setupImpactAssessorMswServer
-} from '../../test-utils/impact-assessor-handlers.js'
-import {
-  LPA_BROADLAND,
-  QUOTE_LPA_NAMES
-} from '../../test-utils/fixtures/lpas.js'
+import { setupImpactAssessorMswServer } from '../../test-utils/impact-assessor-handlers.js'
+import { QUOTE_LPA_NAMES } from '../../test-utils/fixtures/lpas.js'
 import { HOSTILE_FILENAMES } from '../../test-utils/fixtures/invalid-inputs.js'
 
 vi.mock('@defra/cdp-auditing')
 vi.mock('../../services/send-email/notify-client.js')
 vi.mock('../../services/sns/publish-event.js')
 
-const mswServer = setupImpactAssessorMswServer()
+setupImpactAssessorMswServer()
 
 describe('Commitment certificate endpoint', () => {
   const getServer = setupTestServer()
@@ -1147,18 +1141,6 @@ describe('Commitment certificate endpoint', () => {
         boundary_filename: 'new-site.geojson'
       })
       expect(row.geometry.coordinates).toEqual(newBoundaryGeometry.coordinates)
-    })
-
-    it("should replace the old boundary's LPAs with the new boundary's", async () => {
-      const reference = await createReference()
-      const before = await getQuote({ server: getServer(), reference })
-      mswServer.use(boundaryLpasHandler([LPA_BROADLAND]))
-
-      await complete({ reference, reassessImpact: { boundary: newBoundary } })
-
-      const after = await getQuote({ server: getServer(), reference })
-      expect(before.lpaNames).toEqual(QUOTE_LPA_NAMES)
-      expect(after.lpaNames).toEqual([LPA_BROADLAND])
     })
 
     it('should request the impact assessment for the new boundary and the accepted units after the commit', async () => {

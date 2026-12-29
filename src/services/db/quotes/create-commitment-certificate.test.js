@@ -80,6 +80,7 @@ describe('dbCreateCommitmentCertificate', () => {
       levy: commitmentLevy,
       user: commitmentUser,
       answers: commitmentRequestToUse,
+      lpaNames: QUOTE_LPA_NAMES,
       templateVersion: templateVersionSent,
       ...overrides
     })
@@ -128,9 +129,24 @@ describe('dbCreateCommitmentCertificate', () => {
         'commitment_certificate_template_version = $2'
       )
       expect(normalised).toContain('developer_organisation_name = $3')
-      expect(params).toEqual([reference, templateVersionSent, organisationName])
+      expect(params).toEqual([
+        reference,
+        templateVersionSent,
+        organisationName,
+        JSON.stringify(QUOTE_LPA_NAMES)
+      ])
     }
   )
+
+  it('clears the LPAs saved with the quote, in the statement that stamps it, when they are not known', async () => {
+    const { client, db } = setup({ stampRows: stamped })
+
+    await commit(db, { lpaNames: null })
+
+    const [sql, params] = stampStatement(client.query)
+    expect(sql).toContain('lpas = $4')
+    expect(params.at(-1)).toBeNull()
+  })
 
   it('writes no expiry date: the database derives it from the stamp', async () => {
     const { client, db } = setup({ stampRows: stamped })
@@ -298,10 +314,7 @@ describe('dbCreateCommitmentCertificate', () => {
       boundaryGeojson
     }
 
-    await commit(db, {
-      reassessImpact: { boundary },
-      boundaryLpaNames: QUOTE_LPA_NAMES
-    })
+    await commit(db, { reassessImpact: { boundary } })
 
     expect(statements(client).slice(-3)).toEqual([
       expect.stringContaining('SET boundary_entry_type'),
@@ -316,8 +329,7 @@ describe('dbCreateCommitmentCertificate', () => {
       'upload',
       JSON.stringify(boundaryGeojson.boundaryGeometryOriginal),
       expect.any(Number),
-      boundaryFilename,
-      JSON.stringify(QUOTE_LPA_NAMES)
+      boundaryFilename
     ])
   })
 

@@ -9,7 +9,7 @@ import {
   testQuoteId,
   validQuotePayload
 } from './quotePayloads.js'
-import { LPAS_NOT_RECORDED, QUOTE_LPA_NAMES } from './lpas.js'
+import { LPA_LOOKUP_FAILED, QUOTE_LPA_NAMES } from './lpas.js'
 
 const NRL_REFERENCE = 'NRL-000042'
 
@@ -371,12 +371,12 @@ export const validNeOperationsCertificateEmailInput = {
 
 /**
  * The line of the Natural England operations email that lists the LPAs.
- * @param {readonly string[] | typeof LPAS_NOT_RECORDED} lpaNames - the names,
- *   or `LPAS_NOT_RECORDED`
+ * @param {readonly string[] | typeof LPA_LOOKUP_FAILED} lpaNames - the names,
+ *   or `LPA_LOOKUP_FAILED`
  * @returns {string}
  */
 export const lpasEmailLine = (lpaNames) =>
-  `Local planning authorities: ${lpaNames === LPAS_NOT_RECORDED ? lpaNames : lpaNames.join(', ')}\n`
+  `Local planning authorities: ${lpaNames === LPA_LOOKUP_FAILED ? lpaNames : lpaNames.join(', ')}\n`
 
 /**
  * The whole Natural England operations email for

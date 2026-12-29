@@ -1,4 +1,5 @@
 import { createLogger } from '../../../common/helpers/logging/logger.js'
+import { dbGetQuoteBoundary } from '../../../services/db/quotes/get-quote-boundary.js'
 import { getBoundaryLpaNames } from '../../../services/impact-assessor/impact-assessor.js'
 
 const logger = createLogger()
@@ -27,18 +28,43 @@ export const findQuoteLpaNames = async ({ boundary, reference }) => {
 }
 
 /**
- * The LPAs of a boundary saved in request to use, looked up before the
- * certificate is saved so they can be saved with it.
+ * Looks up the names of the LPAs the quote's saved boundary overlaps. Never
+ * throws: a boundary that cannot be read is logged and gives null.
  *
  * @param {object} params
- * @param {import('../../../services/db/quotes/request-to-use-boundary.js').RequestToUseBoundary} [params.boundary] - absent when the user saved no new boundary
+ * @param {import('../../../common/helpers/postgres.js').Db} params.db
  * @param {string} params.reference
- * @returns {Promise<string[] | null>} null without a new boundary, or when the names are not known
+ * @returns {Promise<string[] | null>} the names, or null when they are not known or there is no such quote
  */
-export const findNewBoundaryLpaNames = async ({ boundary, reference }) =>
-  boundary
+export const findSavedBoundaryLpaNames = async ({ db, reference }) => {
+  try {
+    const boundary = await dbGetQuoteBoundary({ db, reference })
+    return boundary && (await findQuoteLpaNames({ boundary, reference }))
+  } catch (error) {
+    logger.error(
+      error,
+      `Could not read the boundary of ${reference} to look up its LPAs`
+    )
+    return null
+  }
+}
+
+/**
+ * The LPAs to save with a commitment certificate, looked up each time one is
+ * created because LPA boundaries may have changed since the quote was. They
+ * are those of the boundary saved in request to use, if any, otherwise of the
+ * quote's saved boundary. Never throws.
+ *
+ * @param {object} params
+ * @param {import('../../../common/helpers/postgres.js').Db} params.db
+ * @param {string} params.reference
+ * @param {import('../../../services/db/quotes/request-to-use-boundary.js').RequestToUseBoundary} [params.newBoundary] - absent when the user saved no new boundary
+ * @returns {Promise<string[] | null>} the names, or null when they are not known
+ */
+export const findCertificateLpaNames = ({ db, reference, newBoundary }) =>
+  newBoundary
     ? findQuoteLpaNames({
-        boundary: boundary.boundaryGeojson.boundaryGeometryOriginal,
+        boundary: newBoundary.boundaryGeojson.boundaryGeometryOriginal,
         reference
       })
-    : null
+    : findSavedBoundaryLpaNames({ db, reference })

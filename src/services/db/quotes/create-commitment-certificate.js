@@ -13,6 +13,7 @@ import { dbSaveRequestToUseAnswers } from './save-request-to-use-answers.js'
 import { dbSaveRequestToUseUserOnQuote } from './save-request-to-use-user-on-quote.js'
 import { dbRecordImpactRequest } from './impact-assessment.js'
 import { dbSaveRequestToUseBoundary } from './request-to-use-boundary.js'
+import { toLpasColumn } from './lpas-column.js'
 
 export const COMMITMENT_CERTIFICATE_CREATED = 'created'
 export const COMMITMENT_CERTIFICATE_UNAVAILABLE = 'unavailable'
@@ -69,21 +70,14 @@ const saveRequestToUseUser = async ({ db, quoteId, user, organisation }) => {
  * @param {import('../../../common/helpers/postgres.js').Db} params.db a client inside the caller's transaction
  * @param {number} params.quoteId
  * @param {ReassessImpact} params.reassessImpact
- * @param {string[] | null} [params.lpaNames] the LPAs of the new boundary
  * @returns {Promise<Date>} the new impact_requested_at
  */
-const requestReassessment = async ({
-  db,
-  quoteId,
-  reassessImpact,
-  lpaNames
-}) => {
+const requestReassessment = async ({ db, quoteId, reassessImpact }) => {
   if (reassessImpact.boundary) {
     await dbSaveRequestToUseBoundary({
       db,
       quoteId,
-      boundary: reassessImpact.boundary,
-      lpaNames
+      boundary: reassessImpact.boundary
     })
   }
   return dbRecordImpactRequest({ db, quoteId })
@@ -94,30 +88,34 @@ const requestReassessment = async ({
  * already has a certificate. The template version and the organisation's name
  * are written in the same statement, because the database refuses a stamp
  * without a version. The expiry date is never written: the database derives
- * it from the stamp.
+ * it from the stamp. The LPA names always replace those saved with the quote,
+ * and are cleared when not known, since the old ones may be out of date.
  *
  * @param {object} params
  * @param {import('../../../common/helpers/postgres.js').Db} params.db
  * @param {string} params.reference
  * @param {number} params.templateVersion the number of the certificate's wording the frontend rendered
  * @param {string|null} params.organisationName the organisation's name as the request gives it; null for an individual
+ * @param {string[] | null} params.lpaNames null when not known
  * @returns {Promise<ClaimedCertificate | undefined>} undefined when unavailable
  */
 const claimCertificate = async ({
   db,
   reference,
   templateVersion,
-  organisationName
+  organisationName,
+  lpaNames
 }) => {
   const { rows } = await db.query(
     `UPDATE quotes
      SET commitment_certificate_created_at = now(),
          commitment_certificate_template_version = $2,
-         developer_organisation_name = $3
+         developer_organisation_name = $3,
+         lpas = $4
      WHERE reference = $1
        AND commitment_certificate_created_at IS NULL
      RETURNING id, commitment_certificate_created_at, disable_analytics_audit`,
-    [reference, templateVersion, organisationName]
+    [reference, templateVersion, organisationName, toLpasColumn(lpaNames)]
   )
   const [row] = rows
   return (
@@ -131,13 +129,13 @@ const claimCertificate = async ({
 
 /**
  * Atomically records that the commitment certificate has been created, with
- * the template version and the organisation's name as they are now, so later
- * changes cannot overtake the certificate, the levy calculation the user
- * committed to as a new row in the quote's levy history, the request to use
- * answers and the levy's housing units on the quote, the user, organisation
- * and relationship request to use was completed under, and, when the user
- * changed the boundary or housing units, the new boundary with its LPAs and
- * the request for a new impact assessment. The
+ * the template version, the organisation's name and the LPAs as they are now,
+ * so later changes cannot overtake the certificate, the levy calculation the
+ * user committed to as a new row in the quote's levy history, the request to
+ * use answers and the levy's housing units on the quote, the user,
+ * organisation and relationship request to use was completed under, and, when
+ * the user changed the boundary or housing units, the new boundary and the
+ * request for a new impact assessment. The
  * commitment_certificate_created_at IS NULL guard means only the first of any
  * concurrent calls succeeds, and the original timestamp is never overwritten.
  * Everything is written together or not at all.
@@ -150,7 +148,7 @@ const claimCertificate = async ({
  * @param {RequestToUseOrganisation} [params.organisation] absent for an individual
  * @param {import('./save-request-to-use-answers.js').RequestToUseAnswers} params.answers
  * @param {ReassessImpact} [params.reassessImpact] present when the impact must be assessed again
- * @param {string[] | null} [params.boundaryLpaNames] the LPAs of the new boundary, saved with it; null when not known
+ * @param {string[] | null} params.lpaNames the LPAs the quote's boundary overlaps now, new boundary included; null when not known
  * @param {number} params.templateVersion the number of the certificate's wording the frontend rendered
  * @returns {Promise<{ outcome: 'created' | 'unavailable', certificate?: CreatedCommitmentCertificate, impactRequestedAt?: Date }>} `unavailable`, with no certificate, when the quote is unknown or already has a certificate; impactRequestedAt when a re-assessment was requested
  */
@@ -162,7 +160,7 @@ export const dbCreateCommitmentCertificate = ({
   organisation,
   answers,
   reassessImpact,
-  boundaryLpaNames,
+  lpaNames,
   templateVersion
 }) =>
   withTransaction({
@@ -173,7 +171,8 @@ export const dbCreateCommitmentCertificate = ({
         db: client,
         reference,
         templateVersion,
-        organisationName: organisation?.name ?? null
+        organisationName: organisation?.name ?? null,
+        lpaNames
       })
       if (!claimed) {
         return { outcome: COMMITMENT_CERTIFICATE_UNAVAILABLE }
@@ -205,8 +204,7 @@ export const dbCreateCommitmentCertificate = ({
         ? await requestReassessment({
             db: client,
             quoteId,
-            reassessImpact,
-            lpaNames: boundaryLpaNames
+            reassessImpact
           })
         : undefined
       return {

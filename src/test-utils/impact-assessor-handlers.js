@@ -68,11 +68,10 @@ export const observedBoundaryLpasHandler = ({ lpaNames, onLookup }) =>
 
 /**
  * Makes the impact assessor's LPA lookup fail with a network error.
- * @param {import('msw').RequestHandlerOptions} [options] - `{ once: true }` fails only the first lookup
  * @returns {import('msw').RequestHandler}
  */
-export const failedBoundaryLpasHandler = (options) =>
-  http.post(boundaryLpasUrl(), () => HttpResponse.error(), options)
+export const failedBoundaryLpasHandler = () =>
+  http.post(boundaryLpasUrl(), () => HttpResponse.error())
 
 /**
  * Makes the impact assessor's LPA lookup answer with `UNNAMED_LPA_ERROR`.
