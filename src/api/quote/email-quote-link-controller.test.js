@@ -1,6 +1,5 @@
 import { INVALID_EMAIL } from '../../test-utils/fixtures/emails.js'
 import { mockNotifyClient } from '../../test-utils/mock-notify-client.js'
-import { statusCodes } from '../../common/constants/status-codes.js'
 import { config } from '../../config.js'
 import { setupTestServer } from '../../test-utils/setup-test-server.js'
 import { unknownReference } from '../../test-utils/fixtures/quotePayloads.js'
@@ -47,7 +46,7 @@ describe('Email quote link endpoint', () => {
 
       const response = await emailQuoteLink({ reference, email: OWNER_EMAIL })
 
-      expect(response.statusCode).toBe(statusCodes.ok)
+      expect(response.statusCode).toBe(200)
       expect(JSON.parse(response.payload)).toEqual(MATCHED_NOT_COMMITTED)
       expect(notifySendEmail).toHaveBeenCalledTimes(1)
       const [templateId, recipient, options] = notifySendEmail.mock.calls[0]
@@ -129,7 +128,7 @@ describe('Email quote link endpoint', () => {
 
       const response = await emailQuoteLink({ reference, email: OWNER_EMAIL })
 
-      expect(response.statusCode).toBe(statusCodes.ok)
+      expect(response.statusCode).toBe(200)
       expect(JSON.parse(response.payload)).toEqual(MATCHED_NOT_COMMITTED)
     })
 
@@ -167,7 +166,7 @@ describe('Email quote link endpoint', () => {
 
       const response = await emailQuoteLink({ reference, email: OWNER_EMAIL })
 
-      expect(response.statusCode).toBe(statusCodes.ok)
+      expect(response.statusCode).toBe(200)
       expect(JSON.parse(response.payload)).toEqual({
         matched: true,
         committed: true
@@ -208,7 +207,7 @@ describe('Email quote link endpoint', () => {
 
       const response = await emailQuoteLink({ reference, email })
 
-      expect(response.statusCode).toBe(statusCodes.ok)
+      expect(response.statusCode).toBe(200)
       expect(JSON.parse(response.payload)).toEqual({
         matched: false,
         committed: false
@@ -231,6 +230,6 @@ describe('Email quote link endpoint', () => {
   ])('returns 400 when %s', async (_name, reference, email) => {
     const response = await emailQuoteLink({ reference, email })
 
-    expect(response.statusCode).toBe(statusCodes.badRequest)
+    expect(response.statusCode).toBe(400)
   })
 })

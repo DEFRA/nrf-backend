@@ -18,22 +18,21 @@ const logger = createLogger()
  */
 
 /**
- * Records the quote's creation, and its creator's when new, in the audit trail.
+ * Records the quote's creation, and its creator's when new, in the audit trail,
+ * flagged internal when the quote turns analytics and audit off.
  * @param {object} params
  * @param {Pick<NewQuote, 'email' | 'disableAnalyticsAudit'>} params.quoteData
  * @param {PricedQuote} params.quote
  */
 const auditQuoteCreated = ({ quoteData, quote }) => {
-  if (quoteData.disableAnalyticsAudit) {
-    return
-  }
+  const internal = quoteData.disableAnalyticsAudit ?? false
   if (quote.userCreated) {
     audit({
       event: {
         category: auditEvents.user.category,
         action: auditEvents.user.createUser
       },
-      context: { user: { id: quote.userId, email: quoteData.email } }
+      context: { internal, user: { id: quote.userId, email: quoteData.email } }
     })
   }
   audit({
@@ -42,7 +41,7 @@ const auditQuoteCreated = ({ quoteData, quote }) => {
       action: auditEvents.quote.createQuote,
       actor: { type: 'user', id: quote.userId }
     },
-    context: { quote }
+    context: { internal, quote }
   })
 }
 

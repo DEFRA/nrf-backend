@@ -6,6 +6,7 @@ import {
 } from '../../services/db/quotes/create-commitment-certificate.js'
 import { dbGetQuote } from '../../services/db/quotes/get-quote.js'
 import { sendCertificateCreatedEmails } from './helpers/send-certificate-created-emails.js'
+import { auditCommitmentCertificate } from './helpers/audit-commitment-certificate.js'
 import { publishReassessment } from './helpers/publish-reassessment.js'
 import { commitmentCertificateSchema } from './validation/commitment-certificate-schema.js'
 import { statusCodes } from '../../common/constants/status-codes.js'
@@ -54,6 +55,14 @@ import { referenceParamSchema } from './validation/reference-param-schema.js'
  *       send Notify refuses, such as one to an address its key cannot deliver
  *       to, is not retried, so it does not hold up the response. The
  *       quote stays committed either way.
+ *
+ *       Once the emails have been sent or have failed, a
+ *       create-commitment-certificate audit event is sent, confirming request
+ *       to use is complete, with the user and organisation, the quote's
+ *       request to use answers, the accepted levy and the stored certificate
+ *       time. It is flagged internal when the quote was created with analytics
+ *       and audit turned off. A failure to send it is logged and does not fail
+ *       the request. No event is sent for a request that saves nothing.
  *
  *       When reassessImpact is sent (the user changed the boundary or the
  *       housing units), its boundary, if any, replaces the quote's boundary in
@@ -251,15 +260,16 @@ export const commitmentCertificateController = {
       reassessImpact
     } = request.payload
 
-    const { outcome, impactRequestedAt } = await dbCreateCommitmentCertificate({
-      db: request.pg,
-      reference,
-      levy,
-      user,
-      organisation,
-      answers: { developerFullName, address, amendment, quote: quoteAnswers },
-      reassessImpact
-    })
+    const { outcome, certificate, impactRequestedAt } =
+      await dbCreateCommitmentCertificate({
+        db: request.pg,
+        reference,
+        levy,
+        user,
+        organisation,
+        answers: { developerFullName, address, amendment, quote: quoteAnswers },
+        reassessImpact
+      })
 
     if (outcome !== COMMITMENT_CERTIFICATE_CREATED) {
       const quote = await dbGetQuote({ db: request.pg, reference })
@@ -267,6 +277,11 @@ export const commitmentCertificateController = {
     }
 
     await sendCertificateCreatedEmails({ db: request.pg, reference, levy })
+    auditCommitmentCertificate({
+      reference,
+      payload: request.payload,
+      certificate
+    })
     if (impactRequestedAt) {
       await publishReassessment({
         request,

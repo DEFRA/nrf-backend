@@ -13,11 +13,8 @@ export const mockLogger = {
 
 /**
  * The logger module with `createLogger` returning `mockLogger`. `vi.mock` is
- * hoisted above the imports, so load this inside its factory:
- *
- *   vi.mock('<path>/common/helpers/logging/logger.js', async () =>
- *     (await import('<path>/test-utils/mock-logger.js')).mockLoggerModule()
- *   )
+ * hoisted above the imports, so mock the logger module with a factory that
+ * dynamically imports this module and returns `mockLoggerModule()`.
  *
  * @returns {{ createLogger: import('vitest').Mock<() => typeof mockLogger> }}
  */

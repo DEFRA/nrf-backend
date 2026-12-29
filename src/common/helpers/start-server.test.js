@@ -25,10 +25,6 @@ describe('#startServer', () => {
     hapiServerSpy = vi.spyOn(hapi, 'server')
   })
 
-  afterAll(() => {
-    vi.resetAllMocks()
-  })
-
   describe('When server starts', () => {
     let server
 
@@ -36,14 +32,14 @@ describe('#startServer', () => {
       await server?.stop()
     })
 
-    test('Should start up server as expected', async () => {
+    it('Should start up server as expected', async () => {
       server = await startServerImport.startServer()
 
       expect(createServerSpy).toHaveBeenCalled()
       expect(hapiServerSpy).toHaveBeenCalled()
     })
 
-    test('Should handle CDP Uploader health check failure', async () => {
+    it('Should handle CDP Uploader health check failure', async () => {
       mswServer.use(
         http.get(
           CDP_UPLOADER_HEALTH_URL,
@@ -59,7 +55,7 @@ describe('#startServer', () => {
       expect(server).toBeDefined()
     })
 
-    test('Should handle CDP Uploader health check network error', async () => {
+    it('Should handle CDP Uploader health check network error', async () => {
       mswServer.use(
         http.get(CDP_UPLOADER_HEALTH_URL, () => HttpResponse.error())
       )
@@ -71,7 +67,7 @@ describe('#startServer', () => {
   })
 
   describe('When server start fails', () => {
-    test('Should log failed startup message', async () => {
+    it('Should log failed startup message', async () => {
       createServerSpy.mockRejectedValue(new Error('Server failed to start'))
 
       await expect(startServerImport.startServer()).rejects.toThrow(

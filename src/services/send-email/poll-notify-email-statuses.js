@@ -35,7 +35,15 @@ export const pollNotifyEmailStatuses = async ({ pool }) => {
       `SELECT pg_try_advisory_lock(${ADVISORY_LOCK_KEY}) AS locked`
     )
     if (!rows[0]?.locked) {
-      logger.debug('Another poller holds the advisory lock; skipping this tick')
+      logger.debug(
+        {
+          event: {
+            action: 'poll-notify-email-statuses',
+            reason: 'advisory-lock-held'
+          }
+        },
+        'Another poller holds the advisory lock; skipping this tick'
+      )
       return
     }
 

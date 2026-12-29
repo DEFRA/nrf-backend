@@ -31,7 +31,10 @@ function getS3Client() {
  * @returns {Promise<{body: Buffer, contentType: string, filename: string}>}
  */
 export async function downloadFromS3(bucket, key) {
-  logger.info(`Downloading from S3 - bucket: ${bucket}, key: ${key}`)
+  logger.info(
+    { event: { action: 's3-download' } },
+    `Downloading from S3 - bucket: ${bucket}, key: ${key}`
+  )
 
   const s3 = getS3Client()
   const command = new GetObjectCommand({ Bucket: bucket, Key: key })

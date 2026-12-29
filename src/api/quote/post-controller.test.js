@@ -43,6 +43,8 @@ vi.mock('@defra/hapi-tracing', async (importOriginal) => {
   return { ...actual, getTraceId: vi.fn() }
 })
 
+const CREATE_QUOTE = 'create-quote'
+
 const quotesPath = '/quotes'
 
 /**
@@ -114,14 +116,36 @@ describe('Submit quote endpoint', () => {
       expect.objectContaining({
         event: {
           category: 'quote',
-          action: 'create-quote',
+          action: CREATE_QUOTE,
           actor: { type: 'user', id: expect.any(String) }
         },
         context: {
+          internal: false,
           quote: expect.objectContaining({ reference })
         }
       })
     )
+  })
+
+  it('should audit the create-user and create-quote events flagged internal when analytics and audit are turned off', async () => {
+    await sendPostRequest({
+      server: getServer(),
+      payload: {
+        ...validPayload,
+        email: uniqueEmail(),
+        disableAnalyticsAudit: true
+      }
+    })
+
+    expect(
+      vi.mocked(audit).mock.calls.map(([{ event, context }]) => ({
+        action: event.action,
+        internal: context.internal
+      }))
+    ).toEqual([
+      { action: 'create-user', internal: true },
+      { action: CREATE_QUOTE, internal: true }
+    ])
   })
 
   describe('local planning authorities', () => {
@@ -142,8 +166,9 @@ describe('Submit quote endpoint', () => {
       expect(quote.lpaNames).toEqual(QUOTE_LPA_NAMES)
       expect(vi.mocked(audit)).toHaveBeenCalledWith(
         expect.objectContaining({
-          event: expect.objectContaining({ action: 'create-quote' }),
+          event: expect.objectContaining({ action: CREATE_QUOTE }),
           context: {
+            internal: false,
             quote: expect.objectContaining({
               reference,
               lpaNames: QUOTE_LPA_NAMES
@@ -211,6 +236,7 @@ describe('Submit quote endpoint', () => {
           action: 'create-user'
         },
         context: {
+          internal: false,
           user: expect.objectContaining({ email: uniqueEmail })
         }
       })

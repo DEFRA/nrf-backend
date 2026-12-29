@@ -18,7 +18,7 @@ vi.mock('../../common/helpers/logging/logger.js', () => ({
 }))
 
 describe('createNotifyClient', () => {
-  test('returns a NotifyClient instance', () => {
+  it('returns a NotifyClient instance', () => {
     config.get.mockReturnValue({ apiKey: 'test-api-key' })
 
     const result = createNotifyClient()
@@ -27,7 +27,7 @@ describe('createNotifyClient', () => {
     expect(result).toBeInstanceOf(NotifyClient)
   })
 
-  test('throws when api key is not set', () => {
+  it('throws when api key is not set', () => {
     config.get.mockReturnValue({ apiKey: undefined })
 
     expect(() => createNotifyClient()).toThrow('Notify API key is not set')

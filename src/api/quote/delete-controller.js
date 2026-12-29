@@ -35,7 +35,8 @@ const notDeletedError = async ({ db, reference }) => {
  *     description: >
  *       Deletes the quote and its joined records (EDP results, access tokens,
  *       email notification records) via cascade. An audit event records the
- *       deletion with the quote reference only.
+ *       deletion with the quote reference only, flagged internal when the
+ *       quote was created with analytics and audit turned off.
  *
  *       A quote that has a commitment certificate is kept, and nothing is
  *       deleted, where committed quotes are protected: that is on in
@@ -96,7 +97,7 @@ export const deleteController = {
         action: auditEvents.quote.deleteQuote,
         actor: { type: 'user', id: quote.userId ?? quote.quoteCreatorUserId }
       },
-      context: { quote: { reference } }
+      context: { internal: quote.disableAnalyticsAudit, quote: { reference } }
     })
 
     return h.response().code(statusCodes.noContent)

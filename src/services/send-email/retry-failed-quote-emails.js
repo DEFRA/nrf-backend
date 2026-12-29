@@ -154,7 +154,7 @@ const retryEmail = async ({
 }
 
 /**
- * One retry run (NRF2-849): claim an advisory lock, fetch a bounded batch of
+ * One retry run: claim an advisory lock, fetch a bounded batch of
  * emails that ended in a retryable status, re-send each with the sender for
  * its type (the quote results email, the retrieve quote link with a fresh
  * access token, or the commitment certificate or Natural England operations
@@ -186,6 +186,12 @@ export const retryFailedQuoteEmails = async ({ pool }) => {
     )
     if (!rows[0]?.locked) {
       logger.debug(
+        {
+          event: {
+            action: 'retry-failed-quote-emails',
+            reason: 'advisory-lock-held'
+          }
+        },
         'Another retry worker holds the advisory lock; skipping this tick'
       )
       return

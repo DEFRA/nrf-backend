@@ -1,4 +1,3 @@
-import { statusCodes } from '../../common/constants/status-codes.js'
 import { setupTestServer } from '../../test-utils/setup-test-server.js'
 import {
   createQuoteWithToken,
@@ -109,6 +108,6 @@ describe('Redeem quote token endpoint', () => {
       token
     })
 
-    expect(response.statusCode).toBe(statusCodes.badRequest)
+    expect(response.statusCode).toBe(400)
   })
 })

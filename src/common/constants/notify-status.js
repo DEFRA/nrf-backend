@@ -22,7 +22,7 @@ export const TERMINAL_STATUSES = [
 /**
  * GOV.UK Notify delivery statuses the retry worker treats as retryable — the
  * message never landed but the address is probably fine, so the email is
- * re-sent per the agreed retry policy (NRF2-849). `permanent-failure` (invalid
+ * re-sent per the agreed retry policy. `permanent-failure` (invalid
  * address) is excluded: retrying can never succeed, so the developer has to
  * submit a new quote request with a valid address.
  * @see https://docs.notifications.service.gov.uk/node.html

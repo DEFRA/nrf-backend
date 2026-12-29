@@ -53,13 +53,11 @@ export const validEdpsPayload = {
       impact: {
         nitrogenTotal: {
           amount: 80,
-          unit: 'mg/I TP',
-          band: { min: 1, max: 3 }
+          unit: 'kg/yr'
         },
         phosphorusTotal: {
           amount: 60,
-          unit: 'mg/I TP',
-          band: { min: 1, max: 4 }
+          unit: 'kg/yr'
         }
       },
       catchments: [
@@ -185,3 +183,15 @@ export const unknownReference = 'NRL-999999'
 // database
 export const testReference = 'NRL-000314'
 export const testQuoteId = 7
+
+// When unit tests with a mocked database stamp the quote's commitment
+// certificate
+export const testCertificateCreatedAt = new Date('2026-12-18T12:00:00.000Z')
+
+// The certificate that unit tests with a mocked database get back for a quote
+// with analytics and audit turned on
+export const testCreatedCertificate = {
+  userId: savedUserId,
+  createdAt: testCertificateCreatedAt,
+  disableAnalyticsAudit: false
+}

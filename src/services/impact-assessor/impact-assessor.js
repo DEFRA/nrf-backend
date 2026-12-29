@@ -18,8 +18,14 @@ const logger = createLogger()
 const COMPARE_BOUNDARIES_PATH = '/compare-boundaries'
 const BOUNDARY_LPAS_PATH = '/boundary-lpas'
 
+// Local planning authority names are well within this limit
+const maxLpaNameLength = 255
+
 const boundaryLpasResponseSchema = Joi.object({
-  lpaNames: Joi.array().items(Joi.string().min(1)).unique().required()
+  lpaNames: Joi.array()
+    .items(Joi.string().min(1).max(maxLpaNameLength))
+    .unique()
+    .required()
 }).unknown(true)
 
 /**
@@ -146,6 +152,36 @@ function toFeatureCollection(input) {
   }
 }
 
+/**
+ * Turns a failed boundary check reply into the error result, keeping any
+ * geometry and metadata the impact assessor sent so the page can show them.
+ * @param {Response} response - The impact assessor's non-2xx reply
+ * @param {string} url - The URL that was called, for the log
+ * @returns {Promise<{ error: string, statusCode: number, boundaryGeometryOriginal?: GeoJson, boundaryGeometryWgs84?: GeoJson, boundaryMetadata?: unknown }>} The error result
+ */
+async function boundaryCheckFailure(response, url) {
+  const errorBody = await response.json().catch(() => ({}))
+  const code =
+    errorBody.error ?? errorBody.detail ?? BOUNDARY_ERRORS.SERVICE.CHECK_FAILED
+  logger.error(
+    { url, statusCode: response.status, code },
+    'Boundary check failed'
+  )
+  return {
+    error: code,
+    statusCode: response.status,
+    ...(errorBody.boundaryGeometryOriginal && {
+      boundaryGeometryOriginal: errorBody.boundaryGeometryOriginal
+    }),
+    ...(errorBody.boundaryGeometryWgs84 && {
+      boundaryGeometryWgs84: errorBody.boundaryGeometryWgs84
+    }),
+    ...(errorBody.boundaryMetadata && {
+      boundaryMetadata: errorBody.boundaryMetadata
+    })
+  }
+}
+
 async function postBoundaryCheck(
   blob,
   filename,
@@ -154,6 +190,7 @@ async function postBoundaryCheck(
 ) {
   const url = `${getImpactAssessorUrl()}/check-boundary`
   logger.info(
+    { event: { action: 'boundary-check-request' } },
     `Sending boundary check - url: ${url}, filename: ${filename}, size: ${size}, boundaryFilename: ${boundaryFilename ?? '(n/a)'}`
   )
   const formData = new FormData()
@@ -170,35 +207,22 @@ async function postBoundaryCheck(
     })
 
     if (!response.ok) {
-      const errorBody = await response.json().catch(() => ({}))
-      const code =
-        errorBody.error ??
-        errorBody.detail ??
-        BOUNDARY_ERRORS.SERVICE.CHECK_FAILED
-      logger.error(
-        { url, statusCode: response.status, code },
-        'Boundary check failed'
-      )
-      return {
-        error: code,
-        statusCode: response.status,
-        ...(errorBody.boundaryGeometryOriginal && {
-          boundaryGeometryOriginal: errorBody.boundaryGeometryOriginal
-        }),
-        ...(errorBody.boundaryGeometryWgs84 && {
-          boundaryGeometryWgs84: errorBody.boundaryGeometryWgs84
-        }),
-        ...(errorBody.boundaryMetadata && {
-          boundaryMetadata: errorBody.boundaryMetadata
-        })
-      }
+      return boundaryCheckFailure(response, url)
     }
 
     const geojson = await response.json()
 
     if (!isBoundaryCheckResponse(geojson)) {
-      logger.error(
-        `Impact assessor returned unexpected response structure - url: ${url}`
+      const message = `Impact assessor returned unexpected response structure - url: ${url}`
+      logger.warn(
+        {
+          event: {
+            action: 'boundary-check-request',
+            outcome: 'failure',
+            reason: 'unexpected-response'
+          }
+        },
+        message
       )
       return {
         error: BOUNDARY_ERRORS.SERVICE.IMPACT_ASSESSOR_BAD_RESPONSE

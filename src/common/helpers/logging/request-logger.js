@@ -1,7 +1,9 @@
 import { createRequestLogger } from '@defra/nrf-library'
 
-import { loggerOptions } from './logger-options.js'
+import { getLoggerOptions } from './logger-options.js'
 
-const requestLogger = createRequestLogger(loggerOptions)
-
-export { requestLogger }
+/**
+ * The hapi-pino request logger plugin, configured from config when called.
+ * @returns {import('@hapi/hapi').ServerRegisterPluginObject<unknown>} The plugin to register
+ */
+export const getRequestLogger = () => createRequestLogger(getLoggerOptions())

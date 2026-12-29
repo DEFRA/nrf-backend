@@ -2,6 +2,7 @@ import { mockNotifyClient } from '../../test-utils/mock-notify-client.js'
 import { publishEvent } from '../../services/sns/publish-event.js'
 import { boundaryGeojson } from '../../test-utils/fixtures/boundaryGeojson.js'
 import { setupTestServer } from '../../test-utils/setup-test-server.js'
+import { notifyRejectedError } from '../../test-utils/fixtures/service-errors.js'
 import { config } from '../../config.js'
 import {
   COMMITMENT_CERTIFICATE_EMAIL_SUBJECT_WORDING,
@@ -29,6 +30,7 @@ import {
 import {
   buildCommitmentCertificatePayload,
   createQuote,
+  createQuoteWithEdpsPastItsEmail,
   getImpactRequestTimes,
   getQuote,
   getUserOrganisationRows,
@@ -38,7 +40,8 @@ import {
   sendImpactAssessment,
   uniqueCommitmentOrganisation,
   uniqueCommitmentUser,
-  uniqueEmail
+  uniqueEmail,
+  uniqueUserCommitmentCertificatePayload
 } from '../../test-utils/quote-request-helpers.js'
 import {
   boundaryLpasHandler,
@@ -186,13 +189,8 @@ describe('Commitment certificate endpoint', () => {
     const firstSentEmail = () => sentEmail(0)
     const operationsEmail = () => sentEmail(1)
 
-    // Saving the quote's results emails the quote first, so forget that send:
-    // each test then sees only what the request to use caused
-    const createQuoteWithResultsPastItsEmail = async () => {
-      const reference = await createQuoteWithResults()
-      notifySendEmail.mockClear()
-      return reference
-    }
+    const createQuoteWithResultsPastItsEmail = () =>
+      createQuoteWithEdpsPastItsEmail({ server: getServer(), notifySendEmail })
 
     const QUOTE_RESULTS = 'quote_results'
 
@@ -336,7 +334,7 @@ describe('Commitment certificate endpoint', () => {
 
     it('should still complete the request when Notify rejects the emails', async () => {
       const reference = await createQuoteWithResultsPastItsEmail()
-      notifySendEmail.mockRejectedValue(new Error('Notify rejected the send'))
+      notifySendEmail.mockRejectedValue(notifyRejectedError())
 
       const response = await sendCommitmentCertificateRequest({
         server: getServer(),
@@ -645,12 +643,6 @@ describe('Commitment certificate endpoint', () => {
   })
 
   describe('Defra ID user and organisation', () => {
-    const requestToUse = (overrides = {}) =>
-      buildCommitmentCertificatePayload({
-        user: uniqueCommitmentUser(),
-        ...overrides
-      })
-
     const complete = ({ reference, payload }) =>
       sendCommitmentCertificateRequest({
         server: getServer(),
@@ -661,7 +653,12 @@ describe('Commitment certificate endpoint', () => {
     const completeInParallel = ({ references, users }) =>
       Promise.all(
         references.map((reference, index) =>
-          complete({ reference, payload: requestToUse({ user: users[index] }) })
+          complete({
+            reference,
+            payload: uniqueUserCommitmentCertificatePayload({
+              user: users[index]
+            })
+          })
         )
       )
 
@@ -676,7 +673,10 @@ describe('Commitment certificate endpoint', () => {
       const reference = await createQuoteWithResults()
       const user = uniqueCommitmentUser()
 
-      await complete({ reference, payload: requestToUse({ user }) })
+      await complete({
+        reference,
+        payload: uniqueUserCommitmentCertificatePayload({ user })
+      })
 
       const quote = await getQuote({ server: getServer(), reference })
       expect(quote.userId).toBe(quote.user.id)
@@ -695,7 +695,10 @@ describe('Commitment certificate endpoint', () => {
       const reference = await createQuoteWithResults()
       const organisation = uniqueCommitmentOrganisation()
 
-      await complete({ reference, payload: requestToUse({ organisation }) })
+      await complete({
+        reference,
+        payload: uniqueUserCommitmentCertificatePayload({ organisation })
+      })
 
       const quote = await getQuote({ server: getServer(), reference })
       expect(quote.organisation).toEqual({
@@ -712,12 +715,12 @@ describe('Commitment certificate endpoint', () => {
       const second = await createQuoteWithResults()
       await complete({
         reference: first,
-        payload: requestToUse({ user, organisation })
+        payload: uniqueUserCommitmentCertificatePayload({ user, organisation })
       })
 
       await complete({
         reference: second,
-        payload: requestToUse({
+        payload: uniqueUserCommitmentCertificatePayload({
           user,
           organisation: {
             ...organisation,
@@ -744,7 +747,10 @@ describe('Commitment certificate endpoint', () => {
       const reference = await createQuoteWithResultsFor(email)
       const user = { ...uniqueCommitmentUser(), email }
 
-      await complete({ reference, payload: requestToUse({ user }) })
+      await complete({
+        reference,
+        payload: uniqueUserCommitmentCertificatePayload({ user })
+      })
 
       const rows = await getUserRowsByEmail({ server: getServer(), email })
       const quote = await getQuote({ server: getServer(), reference })
@@ -761,7 +767,10 @@ describe('Commitment certificate endpoint', () => {
       const reference = await createQuoteWithResultsFor(quoteEmail)
       const user = uniqueCommitmentUser()
 
-      await complete({ reference, payload: requestToUse({ user }) })
+      await complete({
+        reference,
+        payload: uniqueUserCommitmentCertificatePayload({ user })
+      })
 
       const quote = await getQuote({ server: getServer(), reference })
       expect(quote.userId).not.toBe(quote.quoteCreatorUserId)
@@ -773,12 +782,17 @@ describe('Commitment certificate endpoint', () => {
       const user = uniqueCommitmentUser()
       const first = await createQuoteWithResults()
       const second = await createQuoteWithResults()
-      await complete({ reference: first, payload: requestToUse({ user }) })
+      await complete({
+        reference: first,
+        payload: uniqueUserCommitmentCertificatePayload({ user })
+      })
       const changedEmail = uniqueEmail()
 
       const response = await complete({
         reference: second,
-        payload: requestToUse({ user: { ...user, email: changedEmail } })
+        payload: uniqueUserCommitmentCertificatePayload({
+          user: { ...user, email: changedEmail }
+        })
       })
 
       const rows = await getUserRowsByDefraId({
@@ -795,13 +809,18 @@ describe('Commitment certificate endpoint', () => {
     it('should merge the quote journey user into the known Defra ID user when their email changed and a quote was created with the new email', async () => {
       const user = uniqueCommitmentUser()
       const earlier = await createQuoteWithResults()
-      await complete({ reference: earlier, payload: requestToUse({ user }) })
+      await complete({
+        reference: earlier,
+        payload: uniqueUserCommitmentCertificatePayload({ user })
+      })
       const newEmail = uniqueEmail()
       const reference = await createQuoteWithResultsFor(newEmail)
 
       const response = await complete({
         reference,
-        payload: requestToUse({ user: { ...user, email: newEmail } })
+        payload: uniqueUserCommitmentCertificatePayload({
+          user: { ...user, email: newEmail }
+        })
       })
 
       const byDefraId = await getUserRowsByDefraId({
@@ -828,17 +847,19 @@ describe('Commitment certificate endpoint', () => {
       const secondReference = await createQuoteWithResults()
       await complete({
         reference: firstReference,
-        payload: requestToUse({ user: first })
+        payload: uniqueUserCommitmentCertificatePayload({ user: first })
       })
       await complete({
         reference: secondReference,
-        payload: requestToUse({ user: second })
+        payload: uniqueUserCommitmentCertificatePayload({ user: second })
       })
       const reference = await createQuoteWithResults()
 
       const response = await complete({
         reference,
-        payload: requestToUse({ user: { ...second, email: first.email } })
+        payload: uniqueUserCommitmentCertificatePayload({
+          user: { ...second, email: first.email }
+        })
       })
 
       const quote = await getQuote({ server: getServer(), reference })
@@ -865,7 +886,10 @@ describe('Commitment certificate endpoint', () => {
 
       const responses = await Promise.all(
         references.map((reference) =>
-          complete({ reference, payload: requestToUse({ user }) })
+          complete({
+            reference,
+            payload: uniqueUserCommitmentCertificatePayload({ user })
+          })
         )
       )
 
@@ -898,7 +922,10 @@ describe('Commitment certificate endpoint', () => {
 
       const responses = await Promise.all(
         references.map((reference) =>
-          complete({ reference, payload: requestToUse({ user }) })
+          complete({
+            reference,
+            payload: uniqueUserCommitmentCertificatePayload({ user })
+          })
         )
       )
 
@@ -922,7 +949,7 @@ describe('Commitment certificate endpoint', () => {
       const user = uniqueCommitmentUser()
       await complete({
         reference: await createQuoteWithResults(),
-        payload: requestToUse({ user })
+        payload: uniqueUserCommitmentCertificatePayload({ user })
       })
       const newEmail = uniqueEmail()
       const references = await Promise.all([
@@ -934,7 +961,9 @@ describe('Commitment certificate endpoint', () => {
         references.map((reference) =>
           complete({
             reference,
-            payload: requestToUse({ user: { ...user, email: newEmail } })
+            payload: uniqueUserCommitmentCertificatePayload({
+              user: { ...user, email: newEmail }
+            })
           })
         )
       )
@@ -1020,7 +1049,7 @@ describe('Commitment certificate endpoint', () => {
       const taken = await createQuoteWithResults()
       await complete({
         reference: taken,
-        payload: requestToUse({ user: owner })
+        payload: uniqueUserCommitmentCertificatePayload({ user: owner })
       })
       const reference = await createQuoteWithResults()
 
@@ -1028,7 +1057,9 @@ describe('Commitment certificate endpoint', () => {
 
       const response = await complete({
         reference,
-        payload: requestToUse({ user: { ...owner, defraId } })
+        payload: uniqueUserCommitmentCertificatePayload({
+          user: { ...owner, defraId }
+        })
       })
 
       const quote = await getQuote({ server: getServer(), reference })
