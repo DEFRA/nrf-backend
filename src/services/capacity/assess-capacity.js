@@ -29,7 +29,7 @@ export const originalCoversUnits = ({ housingUnits, originalUnits }) =>
  * committed for the development, and needs none when the original certificate
  * already covers all its units.
  *
- * @param {{ housingUnits: number, capacityHeld: number, edpCapacity: number } & import('../../services/db/quotes/get-development-units.js').DevelopmentUnits} params committedUnits can be more than originalUnits after an earlier amendment
+ * @param {{ housingUnits: number, capacityHeld: number, edpCapacity: number } & import('../db/quotes/get-development-units.js').DevelopmentUnits} params committedUnits can be more than originalUnits after an earlier amendment
  * @returns {CapacityOutcome}
  */
 export const assessCapacity = ({

@@ -1,8 +1,6 @@
 import { capacityCheckSchema } from '@defra/nrf-library'
-import { dbGetCapacityHeld } from '../../services/db/quotes/get-capacity-held.js'
-import { dbGetDevelopmentUnits } from '../../services/db/quotes/get-development-units.js'
+import { assessEdpCapacity } from '../../services/capacity/assess-edp-capacity.js'
 import { getEdpCapacity } from '../../services/impact-assessor/impact-assessor.js'
-import { assessCapacity } from './assess-capacity.js'
 
 /**
  * @openapi
@@ -67,17 +65,13 @@ export const checkCapacityController = {
   },
   async handler(request, h) {
     const { housingUnits, originalNrlReference, edpId } = request.payload
-    const db = request.pg
-    const [developmentUnits, capacityHeld, edpCapacity] = await Promise.all([
-      dbGetDevelopmentUnits({ db, originalNrlReference, edpId }),
-      dbGetCapacityHeld({ db, edpId }),
-      getEdpCapacity({ edpId })
-    ])
-    const outcome = assessCapacity({
+    const edpCapacity = await getEdpCapacity({ edpId })
+    const outcome = await assessEdpCapacity({
+      db: request.pg,
+      edpId,
+      edpCapacity,
       housingUnits,
-      ...developmentUnits,
-      capacityHeld,
-      edpCapacity
+      originalNrlReference
     })
     return h.response({ outcome })
   }

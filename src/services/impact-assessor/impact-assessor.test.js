@@ -1,4 +1,5 @@
 import { delay, http, HttpResponse } from 'msw'
+import { onTestFinished } from 'vitest'
 
 import { config } from '../../config.js'
 import { statusCodes } from '../../common/constants/status-codes.js'
@@ -41,6 +42,16 @@ const CHECK_BOUNDARY_URL = 'http://localhost:8085/check-boundary'
 
 const mockCheckBoundary = (handler) =>
   mswServer.use(http.post(CHECK_BOUNDARY_URL, handler))
+
+/**
+ * Makes calls that use the timeout give up quickly, until the test finishes.
+ * @param {string} setting
+ */
+const setShortTimeout = (setting) => {
+  const timeoutMs = config.get(setting)
+  onTestFinished(() => config.set(setting, timeoutMs))
+  config.set(setting, 50)
+}
 
 describe('getImpactAssessorUrl', () => {
   const originalEnv = process.env.ENVIRONMENT
@@ -842,10 +853,7 @@ describe('getEdpCapacity', () => {
   })
 
   it('should throw a bad gateway when the impact assessor does not answer in time', async () => {
-    vi.spyOn(config, 'get').mockImplementation((key) =>
-      key === 'impactAssessor.edpTimeoutMs' ? 50 : null
-    )
-    delete process.env.ENVIRONMENT
+    setShortTimeout('impactAssessor.edpTimeoutMs')
     mswServer.use(
       http.get(edpUrl, async () => {
         await delay('infinite')
@@ -931,10 +939,7 @@ describe('recalculateLevy', () => {
   })
 
   it('should throw a bad gateway when the impact assessor does not answer in time', async () => {
-    vi.spyOn(config, 'get').mockImplementation((key) =>
-      key === 'impactAssessor.levyTimeoutMs' ? 50 : null
-    )
-    delete process.env.ENVIRONMENT
+    setShortTimeout('impactAssessor.levyTimeoutMs')
     mswServer.use(
       http.post('http://localhost:8085/levy/recalculate', async () => {
         await delay('infinite')

@@ -1,5 +1,5 @@
 import { CAPACITY_OUTCOMES } from '@defra/nrf-library'
-import { assessCapacity } from '../../../api/capacity/assess-capacity.js'
+import { assessEdpCapacity } from '../../capacity/assess-edp-capacity.js'
 import { dbSaveLevyCalculation } from '../quote_levy_history/queries.js'
 import { withTransaction } from '../with-transaction.js'
 import { JOURNEY_REQUEST_TO_USE } from '../../../common/constants/journey.js'
@@ -11,8 +11,6 @@ import {
   dbLockRequestToUseUser,
   dbSaveRequestToUseUser
 } from '../users/save-request-to-use-user.js'
-import { dbGetCapacityHeld } from './get-capacity-held.js'
-import { dbGetDevelopmentUnits } from './get-development-units.js'
 import { dbSaveRequestToUseAnswers } from './save-request-to-use-answers.js'
 import { dbSaveRequestToUseUserOnQuote } from './save-request-to-use-user-on-quote.js'
 import { dbRecordImpactRequest } from './impact-assessment.js'
@@ -136,18 +134,12 @@ const canClaimCertificate = async ({ db, reference }) => {
  * @returns {Promise<boolean>}
  */
 const hasEnoughCapacity = async ({ db, levy, amendment, edpCapacity }) => {
-  const { edpId, units: housingUnits } = levy
-  const developmentUnits = await dbGetDevelopmentUnits({
+  const outcome = await assessEdpCapacity({
     db,
-    originalNrlReference: amendment.originalNrlReference,
-    edpId
-  })
-  const capacityHeld = await dbGetCapacityHeld({ db, edpId })
-  const outcome = assessCapacity({
-    housingUnits,
-    ...developmentUnits,
-    capacityHeld,
-    edpCapacity
+    edpId: levy.edpId,
+    edpCapacity,
+    housingUnits: levy.units,
+    originalNrlReference: amendment.originalNrlReference
   })
   return outcome !== CAPACITY_OUTCOMES.notEnoughCapacity
 }

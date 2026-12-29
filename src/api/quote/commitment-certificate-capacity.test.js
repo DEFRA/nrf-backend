@@ -102,7 +102,12 @@ describe('Commitment certificate capacity', () => {
         accepted,
         capacity - amendedUnits
       ],
-      ['refuse added units that do not fit', 1600, refused, remainingUnits],
+      [
+        'refuse added units that do not fit',
+        capacity + 1,
+        refused,
+        remainingUnits
+      ],
       ['accept no added units', originalUnits, accepted, remainingUnits]
     ])('should %s', async (_, units, expected, remaining) => {
       expect(await submit({ units, amendment })).toEqual(expected)
