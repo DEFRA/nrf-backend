@@ -9,7 +9,6 @@ import { sendCertificateCreatedEmails } from './helpers/send-certificate-created
 import { auditCommitmentCertificate } from './helpers/audit-commitment-certificate.js'
 import { publishReassessment } from './helpers/publish-reassessment.js'
 import { findCertificateLpaNames } from './helpers/find-quote-lpa-names.js'
-import { auditQuoteLpaNames } from './helpers/audit-quote-lpa-names.js'
 import { commitmentCertificateSchema } from './validation/commitment-certificate-schema.js'
 import { statusCodes } from '../../common/constants/status-codes.js'
 import { referenceParamSchema } from './validation/reference-param-schema.js'
@@ -57,9 +56,9 @@ import { referenceParamSchema } from './validation/reference-param-schema.js'
  *       The LPAs are looked up each time, before anything is saved, from the
  *       new boundary if one is sent, otherwise from the quote's saved boundary,
  *       because LPA boundaries may have changed since the quote was created.
- *       The names found replace the quote's in the same transaction and are
- *       audited. When the lookup fails or finds none, the certificate is still
- *       created and the quote's names are cleared.
+ *       The names found replace the quote's in the same transaction. When the
+ *       lookup fails or finds none, the certificate is still created and the
+ *       quote's names are cleared.
  *
  *       Once everything is saved, the request to use confirmation email is
  *       sent to the email address of the Defra ID account that completed
@@ -77,7 +76,7 @@ import { referenceParamSchema } from './validation/reference-param-schema.js'
  *       Once the emails have been sent or have failed, a
  *       create-commitment-certificate audit event is sent, confirming request
  *       to use is complete, with the user and organisation, the quote's
- *       request to use answers, the accepted levy and the stored certificate
+ *       request to use answers and LPAs, the accepted levy and the stored certificate
  *       time. It is flagged internal when the quote was created with analytics
  *       and audit turned off. A failure to send it is logged and does not fail
  *       the request. No event is sent for a request that saves nothing.
@@ -313,15 +312,9 @@ export const commitmentCertificateController = {
     auditCommitmentCertificate({
       reference,
       payload: request.payload,
-      certificate
+      certificate,
+      lpaNames
     })
-    if (lpaNames) {
-      auditQuoteLpaNames({
-        reference,
-        lpaNames,
-        internal: certificate.disableAnalyticsAudit
-      })
-    }
     if (impactRequestedAt) {
       await publishReassessment({
         request,

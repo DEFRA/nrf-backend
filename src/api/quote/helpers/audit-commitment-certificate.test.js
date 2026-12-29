@@ -10,6 +10,7 @@ import {
   testCreatedCertificate,
   testReference
 } from '../../../test-utils/fixtures/quotePayloads.js'
+import { QUOTE_LPA_NAMES } from '../../../test-utils/fixtures/lpas.js'
 import { buildCommitmentCertificatePayload } from '../../../test-utils/quote-request-helpers.js'
 import { mockLogger } from '../../../test-utils/mock-logger.js'
 import { auditUnavailableError } from '../../../test-utils/fixtures/service-errors.js'
@@ -25,13 +26,19 @@ describe('auditCommitmentCertificate', () => {
    * @param {object} [params]
    * @param {Partial<ReturnType<typeof buildCommitmentCertificatePayload>>} [params.payload] - payload fields to override
    * @param {Partial<typeof testCreatedCertificate>} [params.saved] - certificate fields to override
+   * @param {string[] | null} [params.lpaNames]
    * @returns {Parameters<typeof audit>[0]} the event sent
    */
-  const auditCertificate = ({ payload = {}, saved = {} } = {}) => {
+  const auditCertificate = ({
+    payload = {},
+    saved = {},
+    lpaNames = QUOTE_LPA_NAMES
+  } = {}) => {
     auditCommitmentCertificate({
       reference: testReference,
       payload: buildCommitmentCertificatePayload(payload),
-      certificate: { ...testCreatedCertificate, ...saved }
+      certificate: { ...testCreatedCertificate, ...saved },
+      lpaNames
     })
     return vi.mocked(audit).mock.calls[0][0]
   }
@@ -56,6 +63,15 @@ describe('auditCommitmentCertificate', () => {
     const { context } = auditCertificate()
 
     expect(context.levy).toEqual(terms)
+  })
+
+  it.each([
+    ['the LPAs saved with the certificate', QUOTE_LPA_NAMES, QUOTE_LPA_NAMES],
+    ['no LPAs when they are not known', null, []]
+  ])('records %s', (_case, lpaNames, recorded) => {
+    const { context } = auditCertificate({ lpaNames })
+
+    expect(context.quote.lpaNames).toEqual(recorded)
   })
 
   it('leaves the organisation out for an individual', () => {

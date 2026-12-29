@@ -45,8 +45,9 @@ const auditedLevy = ({
  * @param {object} params
  * @param {string} params.reference
  * @param {CommitmentCertificatePayload} params.payload
+ * @param {string[] | null} params.lpaNames
  */
-const auditedQuote = ({ reference, payload }) => {
+const auditedQuote = ({ reference, payload, lpaNames }) => {
   const { levy, developerFullName, address, amendment, quote } = payload
   const { isAmendment, isOriginalNrl, originalNrlReference } = amendment
   return {
@@ -56,7 +57,8 @@ const auditedQuote = ({ reference, payload }) => {
     developerFullName,
     address,
     amendment: { isAmendment, isOriginalNrl, originalNrlReference },
-    edps: [{ edpId: levy.edpId, edpName: levy.edpName }]
+    edps: [{ edpId: levy.edpId, edpName: levy.edpName }],
+    lpaNames: lpaNames ?? []
   }
 }
 
@@ -91,12 +93,14 @@ const auditedParties = ({ user, organisation }) => ({
  * @param {string} params.reference
  * @param {CommitmentCertificatePayload} params.payload
  * @param {import('../../../services/db/quotes/create-commitment-certificate.js').CreatedCommitmentCertificate} params.certificate
+ * @param {string[] | null} params.lpaNames the LPAs saved with the certificate; null, recorded as none, when not known
  * @returns {void}
  */
 export const auditCommitmentCertificate = ({
   reference,
   payload,
-  certificate
+  certificate,
+  lpaNames
 }) => {
   try {
     audit({
@@ -109,7 +113,7 @@ export const auditCommitmentCertificate = ({
         internal: certificate.disableAnalyticsAudit,
         ...auditedParties(payload),
         commitmentCertificate: { createdAt: certificate.createdAt },
-        quote: auditedQuote({ reference, payload }),
+        quote: auditedQuote({ reference, payload, lpaNames }),
         levy: auditedLevy(payload.levy)
       }
     })

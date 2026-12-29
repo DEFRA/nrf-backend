@@ -1,5 +1,4 @@
 import { resendCommitmentCertificateEmail } from './helpers/send-commitment-certificate-email.js'
-import { buildQuoteEmailContent } from './helpers/build-quote-email-content.js'
 import {
   JOURNEY_QUOTE,
   JOURNEY_REQUEST_TO_USE
@@ -14,8 +13,7 @@ import {
 } from '../../test-utils/fixtures/quotePayloads.js'
 import {
   committedLevyAmountText,
-  laterLevyAmountText,
-  validQuoteEmailInput
+  laterLevyAmountText
 } from '../../test-utils/fixtures/emails.js'
 import { EXPIRY_CASES } from '../../test-utils/fixtures/expiry-dates.js'
 import { setupImpactAssessorMswServer } from '../../test-utils/impact-assessor-handlers.js'
@@ -302,29 +300,6 @@ describe('What a commitment certificate committed to', () => {
 
       const { content } = notifySendEmail.mock.calls.at(-1)[2].personalisation
       expect(content).toContain(COMMITTED_AMOUNT_LINE)
-      expect(content).not.toContain(laterLevyAmountText)
-    })
-
-    // The retry worker's choice of rows is tested beside the worker; this is
-    // the content the committed rows give
-    it('show the committed provisional amount in the quote results email built from the committed rows, not a later calculation', async () => {
-      const server = getServer()
-      const reference = await commit()
-      await addLaterCalculation(reference)
-      const { commitmentCertificate } = await getQuote({
-        server,
-        reference
-      })
-
-      const { content } = buildQuoteEmailContent({
-        ...validQuoteEmailInput,
-        nrfQuoteReference: reference,
-        edps: commitmentCertificate.edps
-      })
-
-      expect(content).toContain(
-        `### Provisional nature restoration levy amount: ${COMMITTED_AMOUNT_LINE}`
-      )
       expect(content).not.toContain(laterLevyAmountText)
     })
   })

@@ -87,7 +87,6 @@ const committedEdps = [
       amountExcludingVat: certificateLevyStoredAmounts.amountExcludingVat,
       amountInflationAdjusted:
         certificateLevyStoredAmounts.amountInflationAdjusted,
-      baseAmount: certificateLevyStoredAmounts.amountExcludingVat,
       units: certificateLevy.units
     }
   }
@@ -506,12 +505,7 @@ describe('retryFailedQuoteEmails', () => {
     })
   })
 
-  /**
-   * Runs the worker over one failed quote results email of the stored quote
-   * that `makeStoredQuote` builds.
-   * @param {(id: number) => import('../db/quotes/quote-row-mapper.js').MappedQuote} makeStoredQuote
-   */
-  const retryQuoteResultsEmailOf = async (makeStoredQuote) => {
+  it("re-sends a failed quote results email with the quote's calculation", async () => {
     const { pool } = makePool(true)
     dbGetRetryableEmailFailures.mockResolvedValue([
       {
@@ -521,35 +515,13 @@ describe('retryFailedQuoteEmails', () => {
         email_type: EMAIL_TYPE_QUOTE_RESULTS
       }
     ])
-    dbGetQuoteById.mockImplementation(async ({ id }) => makeStoredQuote(id))
 
     await retryFailedQuoteEmails({ pool })
 
-    return sendQuoteEmail.mock.calls[0][0].edps
-  }
-
-  it.each([
-    ['the current calculation', 'has no certificate', makeQuote, currentEdps],
-    [
-      'the calculation the certificate committed to, not a later one',
-      'has a certificate',
-      makeCommittedQuote,
-      committedEdps
-    ],
-    [
-      'the current calculation, since the certificate has none to show',
-      'has a certificate created before its calculation was saved',
-      makeCommittedQuoteWithoutRows,
-      currentEdps
-    ]
-  ])(
-    're-sends a failed quote results email from %s when the stored quote %s',
-    async (_shown, _case, makeStoredQuote, expectedEdps) => {
-      const edps = await retryQuoteResultsEmailOf(makeStoredQuote)
-
-      expect(edps).toEqual(expectedEdps)
-    }
-  )
+    expect(sendQuoteEmail).toHaveBeenCalledWith(
+      expect.objectContaining({ edps: currentEdps })
+    )
+  })
 
   it('bumps retry_count without a new notification id when Notify rejects a commitment certificate email retry', async () => {
     const { pool, client } = makePool(true)

@@ -22,13 +22,12 @@ import {
   uniqueUserCommitmentCertificatePayload
 } from '../../test-utils/quote-request-helpers.js'
 import { setupTestServer } from '../../test-utils/setup-test-server.js'
-import { auditedEvents, failAuditOf } from '../../test-utils/audited-events.js'
+import { auditedEvents } from '../../test-utils/audited-events.js'
 
 vi.mock('@defra/cdp-auditing')
 vi.mock('../../services/send-email/notify-client.js')
 vi.mock('../../services/sns/publish-event.js')
 
-const UPDATE_QUOTE = 'update-quote'
 // What a lookup finds once the LPA boundaries have changed since the quote
 const CURRENT_LPA_NAMES = [LPA_BROADLAND]
 
@@ -50,15 +49,13 @@ describe('LPAs on completing request to use', () => {
    * Creates a quote with levy results, its LPA lookup answered by `handler`.
    * @param {object} [params]
    * @param {import('msw').RequestHandler} [params.handler]
-   * @param {Parameters<typeof createQuoteWithEdps>[1]} [params.overrides]
    * @returns {Promise<string>} the quote's reference
    */
   const createQuoteWithResults = async ({
-    handler = failedBoundaryLpasHandler(),
-    overrides
+    handler = failedBoundaryLpasHandler()
   } = {}) => {
     mswServer.use(handler)
-    const reference = await createQuoteWithEdps(getServer(), overrides)
+    const reference = await createQuoteWithEdps(getServer())
     mswServer.resetHandlers()
     notifySendEmail.mockClear()
     vi.mocked(audit).mockClear()
@@ -71,13 +68,17 @@ describe('LPAs on completing request to use', () => {
   const savedLpaNames = async (reference) =>
     (await getQuote({ server: getServer(), reference })).lpaNames
 
-  const lpasAuditEvent = (reference) => ({
-    event: { category: 'quote', action: UPDATE_QUOTE },
-    context: {
-      internal: false,
-      quote: { reference, lpaNames: CURRENT_LPA_NAMES }
-    }
-  })
+  // The LPAs go out with the certificate's own event, never in one of their own
+  const expectAuditedOnce = (lpaNames) => {
+    expect(auditedEvents('create-commitment-certificate')).toEqual([
+      expect.objectContaining({
+        context: expect.objectContaining({
+          quote: expect.objectContaining({ lpaNames })
+        })
+      })
+    ])
+    expect(auditedEvents('update-quote')).toEqual([])
+  }
 
   it.each([
     { case: 'replace those saved with it', handler: boundaryLpasHandler() },
@@ -105,7 +106,7 @@ describe('LPAs on completing request to use', () => {
       expect(operationsEmailContent()).toContain(
         lpasEmailLine(CURRENT_LPA_NAMES)
       )
-      expect(auditedEvents(UPDATE_QUOTE)).toEqual([lpasAuditEvent(reference)])
+      expectAuditedOnce(CURRENT_LPA_NAMES)
     }
   )
 
@@ -149,7 +150,7 @@ describe('LPAs on completing request to use', () => {
     ])
     expect(await savedLpaNames(reference)).toEqual(CURRENT_LPA_NAMES)
     expect(operationsEmailContent()).toContain(lpasEmailLine(CURRENT_LPA_NAMES))
-    expect(auditedEvents(UPDATE_QUOTE)).toEqual([lpasAuditEvent(reference)])
+    expectAuditedOnce(CURRENT_LPA_NAMES)
   })
 
   it.each([
@@ -166,7 +167,7 @@ describe('LPAs on completing request to use', () => {
       const reference = await createQuoteWithResults({
         handler: boundaryLpasHandler()
       })
-      const before = await savedLpaNames(reference)
+      expect(await savedLpaNames(reference)).toEqual(QUOTE_LPA_NAMES)
       mswServer.use(handler)
 
       const response = await sendCommitmentCertificateRequest({
@@ -178,44 +179,12 @@ describe('LPAs on completing request to use', () => {
       expect(response.statusCode).toBe(200)
       const quote = await getQuote({ server: getServer(), reference })
       expect(quote.commitmentCertificate).not.toBeNull()
-      expect(before).toEqual(QUOTE_LPA_NAMES)
       expect(quote.lpaNames).toEqual([])
       expect(notifySendEmail).toHaveBeenCalledTimes(2)
       expect(operationsEmailContent()).toContain(
         lpasEmailLine(LPA_LOOKUP_FAILED)
       )
-      expect(auditedEvents(UPDATE_QUOTE)).toEqual([])
+      expectAuditedOnce([])
     }
   )
-
-  it('should audit the LPAs found flagged internal when the quote has auditing turned off', async () => {
-    const reference = await createQuoteWithResults({
-      overrides: { disableAnalyticsAudit: true }
-    })
-    mswServer.use(boundaryLpasHandler(CURRENT_LPA_NAMES))
-
-    await sendCommitmentCertificateRequest({ server: getServer(), reference })
-
-    expect(await savedLpaNames(reference)).toEqual(CURRENT_LPA_NAMES)
-    expect(auditedEvents(UPDATE_QUOTE)).toEqual([
-      expect.objectContaining({
-        context: expect.objectContaining({ internal: true })
-      })
-    ])
-  })
-
-  it('should still complete request to use and keep the LPAs found when auditing them fails', async () => {
-    const reference = await createQuoteWithResults()
-    mswServer.use(boundaryLpasHandler(CURRENT_LPA_NAMES))
-    failAuditOf(UPDATE_QUOTE)
-
-    const response = await sendCommitmentCertificateRequest({
-      server: getServer(),
-      reference
-    })
-
-    expect(response.statusCode).toBe(200)
-    expect(operationsEmailContent()).toContain(lpasEmailLine(CURRENT_LPA_NAMES))
-    expect(await savedLpaNames(reference)).toEqual(CURRENT_LPA_NAMES)
-  })
 })

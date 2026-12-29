@@ -11,6 +11,7 @@ import {
   commitmentRequestToUse,
   unknownReference
 } from '../../test-utils/fixtures/quotePayloads.js'
+import { QUOTE_LPA_NAMES } from '../../test-utils/fixtures/lpas.js'
 import {
   createQuoteWithEdps,
   createQuoteWithEdpsPastItsEmail,
@@ -99,7 +100,8 @@ describe('Commitment certificate audit event', () => {
             amendment: { isAmendment: false },
             edps: [
               { edpId: commitmentLevy.edpId, edpName: commitmentLevy.edpName }
-            ]
+            ],
+            lpaNames: QUOTE_LPA_NAMES
           },
           levy: {
             calculationDate: new Date(commitmentLevy.calculationDate),
