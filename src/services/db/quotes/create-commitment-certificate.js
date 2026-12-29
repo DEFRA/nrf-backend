@@ -74,21 +74,14 @@ const saveRequestToUseUser = async ({ db, quoteId, user, organisation }) => {
  * @param {import('../../../common/helpers/postgres.js').Db} params.db a client inside the caller's transaction
  * @param {number} params.quoteId
  * @param {ReassessImpact} params.reassessImpact
- * @param {string[] | null} params.lpaNames the LPAs of the new boundary, if any; null when not known
  * @returns {Promise<Date>} the new impact_requested_at
  */
-const requestReassessment = async ({
-  db,
-  quoteId,
-  reassessImpact,
-  lpaNames
-}) => {
+const requestReassessment = async ({ db, quoteId, reassessImpact }) => {
   if (reassessImpact.boundary) {
     await dbSaveRequestToUseBoundary({
       db,
       quoteId,
-      boundary: reassessImpact.boundary,
-      lpaNames
+      boundary: reassessImpact.boundary
     })
   }
   return dbRecordImpactRequest({ db, quoteId })
@@ -287,8 +280,7 @@ export const dbCreateCommitmentCertificate = ({
         ? await requestReassessment({
             db: client,
             quoteId,
-            reassessImpact,
-            lpaNames
+            reassessImpact
           })
         : undefined
       return {

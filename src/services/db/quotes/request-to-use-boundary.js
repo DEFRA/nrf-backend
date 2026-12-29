@@ -1,5 +1,4 @@
 import { getBoundaryCrs } from './boundary-crs.js'
-import { toLpasColumn } from './lpas-column.js'
 
 // The impact assessor assesses boundaries in British National Grid
 const CRS_BRITISH_NATIONAL_GRID = 27700
@@ -14,37 +13,29 @@ const CRS_BRITISH_NATIONAL_GRID = 27700
 
 /**
  * Replaces the quote's boundary with the one the user saved in request to
- * use, in its original CRS, and its LPA names with those of the new one, so
- * the old boundary's names never stay with it.
+ * use, in its original CRS. The new boundary's LPA names are saved by the
+ * statement that stamps the certificate.
  *
  * @param {object} params
  * @param {import('../../../common/helpers/postgres.js').Db} params.db
  * @param {number} params.quoteId
  * @param {RequestToUseBoundary} params.boundary
- * @param {string[] | null} params.lpaNames the LPAs the new boundary overlaps; null when not known
  * @returns {Promise<void>}
  */
-export const dbSaveRequestToUseBoundary = async ({
-  db,
-  quoteId,
-  boundary,
-  lpaNames
-}) => {
+export const dbSaveRequestToUseBoundary = async ({ db, quoteId, boundary }) => {
   const { boundaryGeometryOriginal } = boundary.boundaryGeojson
   await db.query(
     `UPDATE quotes
         SET boundary_entry_type = $2,
             boundary_geodata = ST_SetSRID(ST_GeomFromGeoJSON($3), $4),
-            boundary_filename = $5,
-            lpas = $6
+            boundary_filename = $5
       WHERE id = $1`,
     [
       quoteId,
       boundary.boundaryEntryType,
       JSON.stringify(boundaryGeometryOriginal),
       getBoundaryCrs(boundaryGeometryOriginal),
-      boundary.boundaryFilename ?? null,
-      toLpasColumn(lpaNames)
+      boundary.boundaryFilename ?? null
     ]
   )
 }

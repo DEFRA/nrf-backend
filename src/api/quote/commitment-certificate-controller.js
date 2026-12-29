@@ -312,14 +312,16 @@ export const commitmentCertificateController = {
       templateVersion
     } = request.payload
 
-    const edpCapacity = await getEdpCapacity({ edpId: levy.edpId })
-    // Outside the transaction, which must not wait on another service, so it
-    // also runs for a request the transaction then refuses
-    const lpaNames = await findCertificateLpaNames({
-      db: request.pg,
-      reference,
-      newBoundary: reassessImpact?.boundary
-    })
+    // Outside the transaction, which must not wait on another service, so both
+    // also run for a request the transaction then refuses
+    const [edpCapacity, lpaNames] = await Promise.all([
+      getEdpCapacity({ edpId: levy.edpId }),
+      findCertificateLpaNames({
+        db: request.pg,
+        reference,
+        newBoundary: reassessImpact?.boundary
+      })
+    ])
 
     const { outcome, certificate, impactRequestedAt } =
       await dbCreateCommitmentCertificate({
