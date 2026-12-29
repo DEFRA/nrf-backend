@@ -2,19 +2,23 @@ import { audit } from '@defra/cdp-auditing'
 import { mockNotifyClient } from '../../test-utils/mock-notify-client.js'
 import { setupTestServer } from '../../test-utils/setup-test-server.js'
 import { unknownReference } from '../../test-utils/fixtures/quotePayloads.js'
+import { protectCommittedQuotes } from '../../test-utils/protect-committed-quotes.js'
 import {
   buildCommitmentCertificatePayload,
+  createCommittedQuote,
   createQuote,
+  getLevyRows,
   getQuote,
   getQuoteId,
   insertEmailNotification,
   issueAccessToken,
   sendCommitmentCertificateRequest,
   sendDeleteRequest,
+  sendGetRequest,
   sendImpactAssessment,
+  uniqueApprovedEmail,
   uniqueCommitmentUser
 } from '../../test-utils/quote-request-helpers.js'
-import { routePath } from '../../routes/quote.js'
 import { setupImpactAssessorMswServer } from '../../test-utils/impact-assessor-handlers.js'
 
 vi.mock('@defra/cdp-auditing')
@@ -163,15 +167,118 @@ describe('Delete quote endpoint', () => {
     expect(response.statusCode).toBe(400)
   })
 
-  it('marks the quote as deletable in the list', async () => {
+  it('deletes a committed quote when committed quotes are not protected', async () => {
     const server = getServer()
-    const postResponse = await createQuote(server)
-    const { reference } = JSON.parse(postResponse.payload)
+    const reference = await createCommittedQuote({ server })
 
-    const listResponse = await server.inject({ method: 'GET', url: routePath })
-    const quotes = JSON.parse(listResponse.payload)
-    const quote = quotes.find((item) => item.reference === reference)
+    const response = await sendDeleteRequest({ server, reference })
 
-    expect(quote.deleteEligible).toBe(true)
+    expect(response.statusCode).toBe(204)
+    expect((await sendGetRequest({ server, reference })).statusCode).toBe(404)
+  })
+
+  it('lets only one of two deletes sent together remove a quote', async () => {
+    const server = getServer()
+    const { reference } = JSON.parse((await createQuote(server)).payload)
+
+    const responses = await Promise.all([
+      sendDeleteRequest({ server, reference }),
+      sendDeleteRequest({ server, reference })
+    ])
+
+    expect(responses.map((response) => response.statusCode).sort()).toEqual([
+      204, 404
+    ])
+  })
+
+  describe('while committed quotes are protected', () => {
+    protectCommittedQuotes()
+
+    it.each([
+      {
+        approved: 'original',
+        asParams: () => ({ email: uniqueApprovedEmail() })
+      },
+      {
+        approved: 'certificate',
+        asParams: () => ({ certificateEmail: uniqueApprovedEmail() })
+      }
+    ])(
+      'deletes a committed quote whose $approved email is an approved internal address',
+      async ({ asParams }) => {
+        const server = getServer()
+        const reference = await createCommittedQuote({ server, ...asParams() })
+
+        const response = await sendDeleteRequest({ server, reference })
+
+        expect(response.statusCode).toBe(204)
+        expect((await sendGetRequest({ server, reference })).statusCode).toBe(
+          404
+        )
+      }
+    )
+
+    it('keeps a quote that has a commitment certificate, with its certificate and its levy rows', async () => {
+      const server = getServer()
+      const reference = await createCommittedQuote({ server })
+      const levyRowsBefore = await getLevyRows({ server, reference })
+
+      const response = await sendDeleteRequest({ server, reference })
+
+      expect(response.statusCode).toBe(409)
+      const { commitmentCertificateCreatedAt } = await getQuote({
+        server,
+        reference
+      })
+      expect(commitmentCertificateCreatedAt).not.toBeNull()
+      expect(levyRowsBefore).not.toEqual([])
+      expect(await getLevyRows({ server, reference })).toEqual(levyRowsBefore)
+    })
+
+    it('never deletes a quote that is given a commitment certificate while a delete is under way', async () => {
+      const server = getServer()
+      const { reference } = JSON.parse((await createQuote(server)).payload)
+      await sendImpactAssessment({ server, reference })
+
+      const [deletion, certificate] = await Promise.all([
+        sendDeleteRequest({ server, reference }),
+        sendCommitmentCertificateRequest({
+          server,
+          reference,
+          payload: buildCommitmentCertificatePayload({
+            user: uniqueCommitmentUser()
+          })
+        })
+      ])
+
+      // Either the delete wins and the certificate finds no quote, or the
+      // certificate wins and the delete is refused
+      expect([
+        [204, 404],
+        [409, 200]
+      ]).toContainEqual([deletion.statusCode, certificate.statusCode])
+
+      if (deletion.statusCode === 204) {
+        expect((await sendGetRequest({ server, reference })).statusCode).toBe(
+          404
+        )
+      } else {
+        const { commitmentCertificateCreatedAt } = await getQuote({
+          server,
+          reference
+        })
+        expect(commitmentCertificateCreatedAt).not.toBeNull()
+      }
+    })
+
+    it('still deletes a quote that has no commitment certificate', async () => {
+      const server = getServer()
+      const { reference } = JSON.parse((await createQuote(server)).payload)
+
+      const response = await sendDeleteRequest({ server, reference })
+
+      expect(response.statusCode).toBe(204)
+      expect((await sendGetRequest({ server, reference })).statusCode).toBe(404)
+    })
   })
 })
