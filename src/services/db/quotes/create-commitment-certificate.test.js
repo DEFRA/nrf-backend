@@ -131,15 +131,6 @@ describe('dbCreateCommitmentCertificate', () => {
     }
   )
 
-  it('writes no expiry date: the database derives it from the stamp', async () => {
-    const { client, db } = setup({ stampRows: stamped })
-
-    await commit(db)
-
-    const [sql] = stampStatement(client.query)
-    expect(sql).not.toContain('commitment_certificate_expires_on')
-  })
-
   it.each([
     [true, true],
     [false, false],

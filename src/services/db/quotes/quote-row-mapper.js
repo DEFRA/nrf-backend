@@ -136,11 +136,10 @@ export const QUOTE_SELECT_SQL = `SELECT q.id, q.reference, q.user_id, q.planning
  */
 
 /**
- * What a quote's commitment certificate keeps, which no later change to the
- * organisation can reach.
+ * The values saved with a quote's commitment certificate.
  * @typedef {object} MappedCommitmentCertificate
  * @property {number} templateVersion - the number of the certificate's wording the frontend rendered
- * @property {string} expiresOn - YYYY-MM-DD, six months after the UK calendar day of issue
+ * @property {string} expiresOn - YYYY-MM-DD
  * @property {string|null} organisationName - the organisation's name when the certificate was created; null for an individual
  */
 

@@ -84,10 +84,8 @@ const requestReassessment = async ({ db, quoteId, reassessImpact }) => {
 
 /**
  * Sets commitment_certificate_created_at, unless the quote is unknown or
- * already has a certificate. The template version and the organisation's name
- * are written in the same statement, because the database refuses a stamp
- * without a version. The expiry date is never written: the database derives
- * it from the stamp.
+ * already has a certificate. The template version is written in the same
+ * statement, because the database refuses a stamp without one.
  *
  * @param {object} params
  * @param {import('../../../common/helpers/postgres.js').Db} params.db
@@ -124,16 +122,14 @@ const claimCertificate = async ({
 
 /**
  * Atomically records that the commitment certificate has been created, with
- * the template version and the organisation's name as it is now, so a later
- * rename cannot reach the certificate, the levy calculation the user committed
- * to as a new row in the quote's levy history, the request to use answers and
- * the levy's housing units on the quote, the user, organisation and
- * relationship request to use was completed under, and, when the user changed
- * the boundary or housing units, the new boundary and the request for a new
- * impact assessment. The
- * commitment_certificate_created_at IS NULL guard means only the first of any
- * concurrent calls succeeds, and the original timestamp is never overwritten.
- * Everything is written together or not at all.
+ * the template version and the organisation's name, the levy calculation the
+ * user committed to as a new row in the quote's levy history, the request to
+ * use answers and the levy's housing units on the quote, the user, organisation
+ * and relationship request to use was completed under, and, when the user
+ * changed the boundary or housing units, the new boundary and the request for a
+ * new impact assessment. The commitment_certificate_created_at IS NULL guard
+ * means only the first of any concurrent calls succeeds, and the original
+ * timestamp is never overwritten. Everything is written together or not at all.
  *
  * @param {object} params
  * @param {import('../../../common/helpers/postgres.js').Pool} params.db the connection pool

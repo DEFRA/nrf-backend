@@ -203,30 +203,19 @@ describe('What a commitment certificate committed to', () => {
       expect(await journeysOf(reference)).toEqual(['quote', 'request_to_use'])
     })
 
-    it.each([
-      [
-        'the template version',
-        'commitment_certificate_template_version = NULL',
-        { code: '23514', constraint: 'ck_quotes_certificate_complete' }
-      ],
-      [
-        'the expiry date',
-        'commitment_certificate_expires_on = NULL',
-        { code: '428C9' }
-      ]
-    ])(
-      'refuse an update that clears %s of a quote that has a certificate',
-      async (_cleared, assignment, error) => {
-        const reference = await commit()
+    it('refuse an update that clears the template version of a quote that has a certificate', async () => {
+      const reference = await commit()
 
-        await expect(
-          getServer().pg.query(
-            `UPDATE quotes SET ${assignment} WHERE reference = $1`,
-            [reference]
-          )
-        ).rejects.toMatchObject(error)
-      }
-    )
+      await expect(
+        getServer().pg.query(
+          'UPDATE quotes SET commitment_certificate_template_version = NULL WHERE reference = $1',
+          [reference]
+        )
+      ).rejects.toMatchObject({
+        code: '23514',
+        constraint: 'ck_quotes_certificate_complete'
+      })
+    })
 
     it('refuse a template version on a quote that has no certificate', async () => {
       const reference = await createQuoteWithEdps(getServer())

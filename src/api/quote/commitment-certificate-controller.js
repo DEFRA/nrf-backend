@@ -43,11 +43,9 @@ import { referenceParamSchema } from './validation/reference-param-schema.js'
  *       ID, that user is merged into theirs: its quotes move to the Defra ID
  *       user and it is deleted.
  *
- *       The template version sent, or 1 when none is sent, and the
- *       organisation's name as given are saved with the stamp, and the
- *       database sets the expiry date at six months after the UK calendar day
- *       of issue. A later rename of the organisation does not reach them. GET
- *       /quotes/{reference} returns them as the quote's commitmentCertificate.
+ *       The template version, the organisation's name and the expiry date are
+ *       saved with the certificate. GET /quotes/{reference} returns them as the
+ *       quote's commitmentCertificate.
  *
  *       Once everything is saved, the request to use confirmation email is
  *       sent to the email address of the Defra ID account that completed
