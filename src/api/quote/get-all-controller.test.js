@@ -1,8 +1,14 @@
 import { routePath } from '../../routes/quote.js'
 import { setupTestServer } from '../../test-utils/setup-test-server.js'
 import { boundaryGeojson } from '../../test-utils/fixtures/boundaryGeojson.js'
-import { levyEndpointHandler } from '../../test-utils/levy-endpoint.js'
-import { setupMswServer } from '../../test-utils/setup-msw-server.js'
+import { setupImpactAssessorMswServer } from '../../test-utils/impact-assessor-handlers.js'
+import { mockNotifyClient } from '../../test-utils/mock-notify-client.js'
+import { protectCommittedQuotes } from '../../test-utils/protect-committed-quotes.js'
+import {
+  createQuote,
+  getDeleteEligibility,
+  sendGetAllRequest
+} from '../../test-utils/quote-request-helpers.js'
 
 vi.mock('../../services/send-email/notify-client.js')
 vi.mock('../../services/sns/publish-event.js')
@@ -15,10 +21,6 @@ const validPayload = {
   email: 'developer@housebuilder.com'
 }
 
-const sendGetAllRequest = ({ server }) => {
-  return server.inject({ method: 'GET', url: routePath })
-}
-
 const sendPostRequest = ({ server }) => {
   return server.inject({
     method: 'POST',
@@ -28,9 +30,13 @@ const sendPostRequest = ({ server }) => {
 }
 
 describe('Get all quotes endpoint', () => {
-  setupMswServer(levyEndpointHandler())
+  setupImpactAssessorMswServer()
 
   const getServer = setupTestServer()
+
+  beforeEach(() => {
+    mockNotifyClient()
+  })
 
   it('returns 200 with an array', async () => {
     const response = await sendGetAllRequest({ server: getServer() })
@@ -73,5 +79,35 @@ describe('Get all quotes endpoint', () => {
     const references = quotes.map((q) => q.reference)
     expect(references).toContain(ref1)
     expect(references).toContain(ref2)
+  })
+
+  it('marks a quote without a commitment certificate as deletable', async () => {
+    const server = getServer()
+    const { reference } = JSON.parse((await createQuote(server)).payload)
+
+    const response = await sendGetAllRequest({ server })
+
+    const quote = JSON.parse(response.payload).find(
+      (item) => item.reference === reference
+    )
+    expect(quote.deleteEligible).toBe(true)
+  })
+
+  it('lists a committed quote as deletable when committed quotes are not protected', async () => {
+    const eligibility = await getDeleteEligibility({ server: getServer() })
+
+    expect(eligibility.committed).toBe(true)
+  })
+
+  describe('while committed quotes are protected', () => {
+    protectCommittedQuotes()
+
+    it('lists only a committed quote with no approved email as not deletable', async () => {
+      const eligibility = await getDeleteEligibility({ server: getServer() })
+
+      expect(eligibility.committed).toBe(false)
+      expect(eligibility.internal).toBe(true)
+      expect(eligibility.uncommitted).toBe(true)
+    })
   })
 })

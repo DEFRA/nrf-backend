@@ -4,12 +4,16 @@
  * ON DELETE CASCADE foreign keys.
  *
  * @param {object} params
- * @param {{ query: Function }} params.db
+ * @param {import('../../../common/helpers/postgres.js').Db} params.db
  * @param {number} params.id - quote id
+ * @param {boolean} [params.refuseCommitted=false] - leave a quote that has a commitment certificate in place
  * @returns {Promise<boolean>} whether a quote was deleted
  */
-export const dbDeleteQuote = async ({ db, id }) => {
-  const { rowCount } = await db.query('DELETE FROM quotes WHERE id = $1', [id])
+export const dbDeleteQuote = async ({ db, id, refuseCommitted = false }) => {
+  const { rowCount } = await db.query(
+    'DELETE FROM quotes WHERE id = $1 AND (NOT $2 OR commitment_certificate_created_at IS NULL)',
+    [id, refuseCommitted]
+  )
 
   return rowCount === 1
 }
