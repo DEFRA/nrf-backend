@@ -15,7 +15,7 @@ export const dbGetCapacityHeld = async ({ db, edpId }) => {
   const { rows } = await db.query(
     `${COMMITTED_DEVELOPMENTS_SQL}
      SELECT COALESCE(SUM(held.units), 0)::int AS capacity_held
-       FROM (SELECT MAX(units) AS units FROM development GROUP BY first_reference) held`,
+       FROM (SELECT MAX(units) AS units FROM certificate GROUP BY development_reference) held`,
     [edpId]
   )
   return rows[0].capacity_held

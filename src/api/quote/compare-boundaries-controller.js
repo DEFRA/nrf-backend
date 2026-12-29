@@ -2,7 +2,7 @@ import Boom from '@hapi/boom'
 import { dbGetQuote } from '../../services/db/quotes/get-quote.js'
 import { compareBoundaries } from '../../services/impact-assessor/impact-assessor.js'
 import { statusCodes } from '../../common/constants/status-codes.js'
-import { originalCoversUnits } from '../../services/capacity/assess-capacity.js'
+import { originalCoversUnits } from '../../services/impact-assessor/capacity/assess-capacity.js'
 import { compareBoundariesPayloadSchema } from './validation/compare-boundaries-payload-schema.js'
 
 /**

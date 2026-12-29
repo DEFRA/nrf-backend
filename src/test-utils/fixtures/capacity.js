@@ -1,6 +1,18 @@
 // The capacity the stubbed impact assessor EDP lookup returns by default
 export const testEdpCapacity = 15780
 
+/**
+ * An EDP as the impact assessor's GET /edps/{edp_id} returns it.
+ * @param {{ edpId: string | number, capacity?: number }} params left out, the capacity tests an answer without one
+ * @returns {{ id: number, name: string, startDate: string, capacity?: number }}
+ */
+export const edpResponse = ({ edpId, capacity }) => ({
+  id: Number(edpId),
+  name: 'Test EDP',
+  startDate: '2026-01-01',
+  capacity
+})
+
 // More than the certificates every test commits in a shared EDP can use up
 export const ampleEdpCapacity = 1_000_000_000
 

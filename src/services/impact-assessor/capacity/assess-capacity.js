@@ -29,7 +29,7 @@ export const originalCoversUnits = ({ housingUnits, originalUnits }) =>
  * committed for the development, and needs none when the original certificate
  * already covers all its units.
  *
- * @param {{ housingUnits: number, capacityHeld: number, edpCapacity: number } & import('../db/quotes/get-development-units.js').DevelopmentUnits} params committedUnits can be more than originalUnits after an earlier amendment
+ * @param {{ housingUnits: number, capacityHeld: number, edpCapacity: number } & import('../../db/quotes/get-amended-development-units.js').AmendedDevelopmentUnits} params committedUnits can be more than originalUnits after an earlier amendment
  * @returns {CapacityOutcome}
  */
 export const assessCapacity = ({
@@ -43,8 +43,7 @@ export const assessCapacity = ({
     return CAPACITY_OUTCOMES.originalCoversUnits
   }
   const unitsNeeded = housingUnits - committedUnits
-  // An EDP whose capacity was lowered can hold more than it has
-  const remainingCapacity = Math.max(edpCapacity - capacityHeld, 0)
+  const remainingCapacity = edpCapacity - capacityHeld
   return unitsNeeded <= remainingCapacity
     ? CAPACITY_OUTCOMES.enoughCapacity
     : CAPACITY_OUTCOMES.notEnoughCapacity

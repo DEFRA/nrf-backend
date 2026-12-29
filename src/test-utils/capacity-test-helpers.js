@@ -1,9 +1,10 @@
 import { randomInt } from 'node:crypto'
 import { http, HttpResponse } from 'msw'
 import { dbGetCapacityHeld } from '../services/db/quotes/get-capacity-held.js'
-import { dbGetDevelopmentUnits } from '../services/db/quotes/get-development-units.js'
+import { dbGetAmendedDevelopmentUnits } from '../services/db/quotes/get-amended-development-units.js'
 import {
   amendedUnits,
+  edpResponse,
   levyAmendment,
   originalUnits,
   testEdpCapacity,
@@ -167,13 +168,13 @@ export const capacityAddedBy = ({ pool, edpId, insertRows }) =>
  * @param {import('pg').Pool} params.pool
  * @param {number} params.edpId
  * @param {(db: import('../common/helpers/postgres.js').Db) => Promise<string>} params.insertRows
- * @returns {Promise<import('../services/db/quotes/get-development-units.js').DevelopmentUnits>}
+ * @returns {Promise<import('../services/db/quotes/get-amended-development-units.js').AmendedDevelopmentUnits>}
  */
-export const developmentUnitsOf = ({ pool, edpId, insertRows }) =>
+export const amendedDevelopmentUnitsOf = ({ pool, edpId, insertRows }) =>
   inRolledBackSnapshot({
     pool,
     callback: async (db) =>
-      dbGetDevelopmentUnits({
+      dbGetAmendedDevelopmentUnits({
         db,
         originalNrlReference: await insertRows(db),
         edpId
@@ -199,7 +200,7 @@ export const mockEdpLookup = ({
     http.get(edpUrl(), ({ params }) => {
       edpIdsLookedUp.push(String(params.edpId))
       return status === 200
-        ? HttpResponse.json({ id: Number(params.edpId), capacity })
+        ? HttpResponse.json(edpResponse({ edpId: params.edpId, capacity }))
         : HttpResponse.json({ detail: 'error' }, { status })
     })
   )

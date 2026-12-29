@@ -1,5 +1,5 @@
 import { capacityCheckSchema } from '@defra/nrf-library'
-import { assessEdpCapacity } from '../../services/capacity/assess-edp-capacity.js'
+import { assessEdpCapacity } from '../../services/impact-assessor/capacity/assess-edp-capacity.js'
 import { getEdpCapacity } from '../../services/impact-assessor/impact-assessor.js'
 
 /**

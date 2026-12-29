@@ -1,7 +1,7 @@
 import { http, HttpResponse } from 'msw'
 
 import { getImpactAssessorUrl } from '../services/impact-assessor/impact-assessor.js'
-import { ampleEdpCapacity } from './fixtures/capacity.js'
+import { ampleEdpCapacity, edpResponse } from './fixtures/capacity.js'
 import { QUOTE_LPA_NAMES } from './fixtures/lpas.js'
 import { levyEndpointHandler } from './levy-endpoint.js'
 import { setupMswServer } from './setup-msw-server.js'
@@ -41,7 +41,9 @@ export const edpUrl = () => `${getImpactAssessorUrl()}/edps/:edpId`
  */
 const ampleEdpCapacityHandler = () =>
   http.get(edpUrl(), ({ params }) =>
-    HttpResponse.json({ id: Number(params.edpId), capacity: ampleEdpCapacity })
+    HttpResponse.json(
+      edpResponse({ edpId: params.edpId, capacity: ampleEdpCapacity })
+    )
   )
 
 /**

@@ -2,8 +2,7 @@ import Boom from '@hapi/boom'
 import { getTraceId } from '@defra/hapi-tracing'
 import {
   dbCreateCommitmentCertificate,
-  COMMITMENT_CERTIFICATE_CREATED,
-  COMMITMENT_CERTIFICATE_NOT_ENOUGH_CAPACITY
+  COMMITMENT_CERTIFICATE_CREATED
 } from '../../services/db/quotes/create-commitment-certificate.js'
 import { getEdpCapacity } from '../../services/impact-assessor/impact-assessor.js'
 import { dbGetQuote } from '../../services/db/quotes/get-quote.js'
@@ -15,20 +14,14 @@ import { statusCodes } from '../../common/constants/status-codes.js'
 import { referenceParamSchema } from './validation/reference-param-schema.js'
 
 /**
- * The response to a request that created no certificate.
+ * The response when the quote is unknown or already has a certificate.
  *
  * @param {object} params
  * @param {import('../../common/helpers/postgres.js').Db} params.db
  * @param {string} params.reference
- * @param {import('../../services/db/quotes/create-commitment-certificate.js').CertificateRefusal} params.outcome
  * @returns {Promise<import('@hapi/boom').Boom>}
  */
-const refuseCertificate = async ({ db, reference, outcome }) => {
-  if (outcome === COMMITMENT_CERTIFICATE_NOT_ENOUGH_CAPACITY) {
-    const refusal = Boom.badData()
-    refusal.output.payload.outcome = outcome
-    return refusal
-  }
+const refuseCertificate = async ({ db, reference }) => {
   const quote = await dbGetQuote({ db, reference })
   return quote ? Boom.conflict() : Boom.notFound()
 }
@@ -65,11 +58,12 @@ const refuseCertificate = async ({ db, reference, outcome }) => {
  *       user and it is deleted.
  *
  *       The certificate holds the levy's units in its EDP, so the EDP's
- *       remaining capacity is checked first, as the capacity check endpoint
- *       does: an amendment of a committed original needs room only for the
- *       units it adds. Requests for the same EDP are checked one at a time.
- *       When there is not enough, the response is 422, nothing is saved or
- *       sent and the remaining capacity is unchanged.
+ *       capacity is checked before anything is kept: an amendment of a
+ *       committed original needs room only for the units it adds. An amendment
+ *       that names another amendment is saved with their original's reference,
+ *       so the development is counted once. Requests for the same EDP are
+ *       checked one at a time. When there is not enough, the response is 422,
+ *       nothing is saved or sent and the remaining capacity is unchanged.
  *
  *       Once everything is saved, the request to use confirmation email is
  *       sent to the email address of the Defra ID account that completed
@@ -228,7 +222,7 @@ const refuseCertificate = async ({ db, reference, outcome }) => {
  *                   originalNrlReference:
  *                     type: string
  *                     pattern: ^NRL-\d{6}$
- *                     description: Required when isOriginalNrl is true, forbidden otherwise
+ *                     description: Required when isOriginalNrl is true, forbidden otherwise. When it names an amendment, the reference of its original is saved instead
  *               quote:
  *                 type: object
  *                 description: The quote answers as they stand in the user's session
@@ -314,7 +308,7 @@ export const commitmentCertificateController = {
       })
 
     if (outcome !== COMMITMENT_CERTIFICATE_CREATED) {
-      return refuseCertificate({ db: request.pg, reference, outcome })
+      return refuseCertificate({ db: request.pg, reference })
     }
 
     await sendCertificateCreatedEmails({ db: request.pg, reference, levy })

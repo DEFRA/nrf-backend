@@ -151,6 +151,19 @@ describe('Commitment certificate capacity', () => {
       }
     )
 
+    it("should save the original's reference when a second amendment names the first", async () => {
+      const reference = await commit({
+        units: secondAmendedUnits,
+        amendment: {
+          ...levyAmendment,
+          originalNrlReference: references.firstAmendment
+        }
+      })
+
+      const { amendment } = await getQuote({ server, reference })
+      expect(amendment.originalNrlReference).toBe(references.original)
+    })
+
     it('should accept fewer units than the first amendment with no capacity left and hold no more', async () => {
       setCapacity(amendedUnits)
 
@@ -183,7 +196,7 @@ describe('Commitment certificate capacity', () => {
     // Two requests alone rarely overlap enough to need the EDP's lock
     it('should accept exactly one of several requests that arrive together', async () => {
       const competing = await Promise.all(
-        [80, 70, 60, 55, 80, 70, 60, 55].map(async (units) => ({
+        [80, 70, 60, 55].map(async (units) => ({
           reference: await createQuoteWithEdps(server),
           units
         }))

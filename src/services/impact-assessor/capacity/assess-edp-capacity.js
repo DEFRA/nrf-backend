@@ -1,15 +1,14 @@
-import { dbGetCapacityHeld } from '../db/quotes/get-capacity-held.js'
-import { dbGetDevelopmentUnits } from '../db/quotes/get-development-units.js'
+import { dbGetCapacityHeld } from '../../db/quotes/get-capacity-held.js'
+import { dbGetAmendedDevelopmentUnits } from '../../db/quotes/get-amended-development-units.js'
 import { assessCapacity } from './assess-capacity.js'
 
 /**
  * Whether the EDP has capacity left for a request to use, given the units its
  * commitment certificates hold now. The caller looks up the EDP's total
- * capacity first, so a transaction is not held open while the impact assessor
- * answers.
+ * capacity first.
  *
  * @param {object} params
- * @param {import('../../common/helpers/postgres.js').Db} params.db
+ * @param {import('../../../common/helpers/postgres.js').Db} params.db
  * @param {number} params.edpId
  * @param {number} params.edpCapacity the units the EDP can commit to in total
  * @param {number} params.housingUnits
@@ -23,7 +22,7 @@ export const assessEdpCapacity = async ({
   housingUnits,
   originalNrlReference
 }) => {
-  const developmentUnits = await dbGetDevelopmentUnits({
+  const developmentUnits = await dbGetAmendedDevelopmentUnits({
     db,
     originalNrlReference,
     edpId

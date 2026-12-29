@@ -1,7 +1,7 @@
-import { dbGetDevelopmentUnits } from './get-development-units.js'
+import { dbGetAmendedDevelopmentUnits } from './get-amended-development-units.js'
 import { setupTestServer } from '../../../test-utils/setup-test-server.js'
 import {
-  developmentUnitsOf,
+  amendedDevelopmentUnitsOf,
   insertAmendedDevelopment,
   insertQuoteRow,
   moveQuoteToEdp
@@ -18,11 +18,11 @@ vi.mock('../../sns/publish-event.js')
 const nothingCommitted = { originalUnits: null, committedUnits: 0 }
 const originalOnly = { originalUnits, committedUnits: originalUnits }
 
-describe('dbGetDevelopmentUnits', () => {
+describe('dbGetAmendedDevelopmentUnits', () => {
   const getServer = setupTestServer()
 
   const unitsFor = (insertRows) =>
-    developmentUnitsOf({ pool: getServer().pg, edpId, insertRows })
+    amendedDevelopmentUnitsOf({ pool: getServer().pg, edpId, insertRows })
 
   it.each([
     ['the units of a certificate', { units: originalUnits }, originalOnly],
@@ -99,7 +99,7 @@ describe('dbGetDevelopmentUnits', () => {
     'should return nothing committed when the reference %s',
     async (_, originalNrlReference) => {
       expect(
-        await dbGetDevelopmentUnits({
+        await dbGetAmendedDevelopmentUnits({
           db: getServer().pg,
           originalNrlReference,
           edpId

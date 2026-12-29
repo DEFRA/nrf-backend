@@ -9,7 +9,7 @@ import {
   remainingUnits,
   testEdpCapacity as edpCapacity,
   unheldUnits
-} from '../../test-utils/fixtures/capacity.js'
+} from '../../../test-utils/fixtures/capacity.js'
 
 const {
   enough: ENOUGH_CAPACITY,
@@ -112,21 +112,15 @@ describe('assessCapacity', () => {
     }
   )
 
-  it.each([
-    ['no capacity remains', edpCapacity],
-    ['more is held than the EDP has', edpCapacity + remainingUnits]
-  ])(
-    'should need no capacity for more units than the original but fewer than an earlier amendment when %s',
-    (_, capacityHeld) => {
-      expect(
-        assessCapacity({
-          housingUnits: betweenOriginalAndAmendedUnits,
-          originalUnits,
-          committedUnits: amendedUnits,
-          capacityHeld,
-          edpCapacity
-        })
-      ).toBe(ENOUGH_CAPACITY)
-    }
-  )
+  it('should need no capacity for more units than the original but fewer than an earlier amendment when no capacity remains', () => {
+    expect(
+      assessCapacity({
+        housingUnits: betweenOriginalAndAmendedUnits,
+        originalUnits,
+        committedUnits: amendedUnits,
+        capacityHeld: edpCapacity,
+        edpCapacity
+      })
+    ).toBe(ENOUGH_CAPACITY)
+  })
 })

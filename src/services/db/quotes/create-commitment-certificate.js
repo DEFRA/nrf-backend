@@ -1,5 +1,5 @@
+import Boom from '@hapi/boom'
 import { CAPACITY_OUTCOMES } from '@defra/nrf-library'
-import { assessEdpCapacity } from '../../capacity/assess-edp-capacity.js'
 import { dbSaveLevyCalculation } from '../quote_levy_history/queries.js'
 import { withTransaction } from '../with-transaction.js'
 import { JOURNEY_REQUEST_TO_USE } from '../../../common/constants/journey.js'
@@ -11,6 +11,8 @@ import {
   dbLockRequestToUseUser,
   dbSaveRequestToUseUser
 } from '../users/save-request-to-use-user.js'
+import { dbGetCapacityHeld } from './get-capacity-held.js'
+import { dbGetDevelopmentReference } from './get-development-reference.js'
 import { dbSaveRequestToUseAnswers } from './save-request-to-use-answers.js'
 import { dbSaveRequestToUseUserOnQuote } from './save-request-to-use-user-on-quote.js'
 import { dbRecordImpactRequest } from './impact-assessment.js'
@@ -18,18 +20,11 @@ import { dbSaveRequestToUseBoundary } from './request-to-use-boundary.js'
 
 export const COMMITMENT_CERTIFICATE_CREATED = 'created'
 export const COMMITMENT_CERTIFICATE_UNAVAILABLE = 'unavailable'
-export const COMMITMENT_CERTIFICATE_NOT_ENOUGH_CAPACITY =
-  CAPACITY_OUTCOMES.notEnoughCapacity
 
 /**
  * @typedef {import('../users/save-request-to-use-user.js').RequestToUseUser} RequestToUseUser
  * @typedef {import('../organisations/save-organisation.js').RequestToUseOrganisation} RequestToUseOrganisation
  * @typedef {{ boundary?: import('./request-to-use-boundary.js').RequestToUseBoundary }} ReassessImpact
- */
-
-/**
- * Why no certificate was created.
- * @typedef {'unavailable' | 'not_enough_capacity'} CertificateRefusal
  */
 
 /**
@@ -107,58 +102,46 @@ const lockEdpCapacity = async ({ db, edpId }) => {
 }
 
 /**
- * @param {object} params
- * @param {import('../../../common/helpers/postgres.js').Db} params.db
- * @param {string} params.reference
- * @returns {Promise<boolean>} false when the quote is unknown or already has a certificate
- */
-const canClaimCertificate = async ({ db, reference }) => {
-  const { rows } = await db.query(
-    `SELECT id FROM quotes
-     WHERE reference = $1
-       AND commitment_certificate_created_at IS NULL`,
-    [reference]
-  )
-  return rows.length > 0
-}
-
-/**
- * Whether the EDP has room for the units the request adds. A request whose
- * original certificate covers all its units adds none, so it has room.
+ * Checks the EDP has room for every certificate in it, once the request's own
+ * has been saved.
  *
  * @param {object} params
  * @param {import('../../../common/helpers/postgres.js').Db} params.db a client inside the caller's transaction, holding the EDP's capacity lock
- * @param {import('../quote_levy_history/queries.js').LevyCalculation} params.levy
- * @param {import('./quote-row-mapper.js').RequestToUseAmendment} params.amendment
+ * @param {number} params.edpId
  * @param {number} params.edpCapacity
- * @returns {Promise<boolean>}
+ * @returns {Promise<void>}
+ * @throws {import('@hapi/boom').Boom} 422 with the outcome not_enough_capacity when there is not enough room
  */
-const hasEnoughCapacity = async ({ db, levy, amendment, edpCapacity }) => {
-  const outcome = await assessEdpCapacity({
-    db,
-    edpId: levy.edpId,
-    edpCapacity,
-    housingUnits: levy.units,
-    originalNrlReference: amendment.originalNrlReference
-  })
-  return outcome !== CAPACITY_OUTCOMES.notEnoughCapacity
+const requireCapacity = async ({ db, edpId, edpCapacity }) => {
+  if ((await dbGetCapacityHeld({ db, edpId })) > edpCapacity) {
+    const refusal = Boom.badData()
+    refusal.output.payload.outcome = CAPACITY_OUTCOMES.notEnoughCapacity
+    throw refusal
+  }
 }
 
 /**
- * Why the quote cannot have a commitment certificate, if it cannot. The quote
- * is checked before the capacity, so a repeat of the request that took the
- * last units is not told there is no capacity.
+ * The amendment answers to save. An amendment that names another amendment is
+ * saved as one of the same original.
  *
- * @param {Parameters<typeof hasEnoughCapacity>[0] & { reference: string }} params
- * @returns {Promise<CertificateRefusal | undefined>}
+ * @param {object} params
+ * @param {import('../../../common/helpers/postgres.js').Db} params.db
+ * @param {import('./quote-row-mapper.js').RequestToUseAmendment} params.amendment
+ * @param {number} params.edpId
+ * @returns {Promise<import('./quote-row-mapper.js').RequestToUseAmendment>}
  */
-const findRefusal = async ({ db, reference, ...capacityParams }) => {
-  if (!(await canClaimCertificate({ db, reference }))) {
-    return COMMITMENT_CERTIFICATE_UNAVAILABLE
-  }
-  return (await hasEnoughCapacity({ db, ...capacityParams }))
-    ? undefined
-    : COMMITMENT_CERTIFICATE_NOT_ENOUGH_CAPACITY
+const withOriginalReference = async ({ db, amendment, edpId }) => {
+  const { originalNrlReference } = amendment
+  return originalNrlReference
+    ? {
+        ...amendment,
+        originalNrlReference: await dbGetDevelopmentReference({
+          db,
+          originalNrlReference,
+          edpId
+        })
+      }
+    : amendment
 }
 
 /**
@@ -200,9 +183,9 @@ const claimCertificate = async ({ db, reference }) => {
  * concurrent calls succeeds, and the original timestamp is never overwritten.
  * Everything is written together or not at all.
  *
- * The certificate is what holds the units in the EDP, so remaining capacity is
- * checked in the same transaction, one request for the EDP at a time. Nothing
- * is written when it is not enough.
+ * The certificate is what holds the units in the EDP, so once it is saved the
+ * capacity held is compared with the EDP's in the same transaction, one request
+ * for the EDP at a time. Everything is rolled back when it is over.
  *
  * @param {object} params
  * @param {import('../../../common/helpers/postgres.js').Pool} params.db the connection pool
@@ -213,7 +196,8 @@ const claimCertificate = async ({ db, reference }) => {
  * @param {RequestToUseOrganisation} [params.organisation] absent for an individual
  * @param {import('./save-request-to-use-answers.js').RequestToUseAnswers} params.answers
  * @param {ReassessImpact} [params.reassessImpact] present when the impact must be assessed again
- * @returns {Promise<{ outcome: 'created' | CertificateRefusal, certificate?: CreatedCommitmentCertificate, impactRequestedAt?: Date }>} `unavailable`, with no certificate, when the quote is unknown or already has a certificate; `not_enough_capacity`, with no certificate, when the EDP has no room for the units; impactRequestedAt when a re-assessment was requested
+ * @returns {Promise<{ outcome: 'created' | 'unavailable', certificate?: CreatedCommitmentCertificate, impactRequestedAt?: Date }>} `unavailable`, with no certificate, when the quote is unknown or already has a certificate; impactRequestedAt when a re-assessment was requested
+ * @throws {import('@hapi/boom').Boom} 422 with the outcome not_enough_capacity when the EDP has no room for the units
  */
 export const dbCreateCommitmentCertificate = ({
   db,
@@ -230,17 +214,6 @@ export const dbCreateCommitmentCertificate = ({
     work: async (client) => {
       await dbLockRequestToUseUser({ db: client, defraId: user.defraId })
       await lockEdpCapacity({ db: client, edpId: levy.edpId })
-      const refusal = await findRefusal({
-        db: client,
-        reference,
-        levy,
-        amendment: answers.amendment,
-        edpCapacity
-      })
-      if (refusal) {
-        return { outcome: refusal }
-      }
-
       const claimed = await claimCertificate({ db: client, reference })
       if (!claimed) {
         return { outcome: COMMITMENT_CERTIFICATE_UNAVAILABLE }
@@ -265,9 +238,17 @@ export const dbCreateCommitmentCertificate = ({
       await dbSaveRequestToUseAnswers({
         db: client,
         quoteId,
-        answers,
+        answers: {
+          ...answers,
+          amendment: await withOriginalReference({
+            db: client,
+            amendment: answers.amendment,
+            edpId: levy.edpId
+          })
+        },
         housingUnits: levy.units
       })
+      await requireCapacity({ db: client, edpId: levy.edpId, edpCapacity })
       const impactRequestedAt = reassessImpact
         ? await requestReassessment({ db: client, quoteId, reassessImpact })
         : undefined

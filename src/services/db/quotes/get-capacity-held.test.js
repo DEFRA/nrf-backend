@@ -157,27 +157,21 @@ describe('dbGetCapacityHeld', () => {
     }
   )
 
-  it.each([
-    ['the original', ({ original }) => original],
-    ['the first amendment', ({ amendment }) => amendment]
-  ])(
-    'should count a development amended twice once, at the most units on any certificate, when the second amendment names %s',
-    async (_, getNamedReference) => {
-      const added = await addedBy(async (db) => {
-        const references = await insertAmendedDevelopment(db)
-        await insertQuoteRow({
-          db,
-          answers: {
-            units: secondAmendedUnits,
-            originalNrlReference: getNamedReference(references),
-            ...levyAmendment
-          }
-        })
+  it('should count a development amended twice once, at the most units on any certificate', async () => {
+    const added = await addedBy(async (db) => {
+      const { original } = await insertAmendedDevelopment(db)
+      await insertQuoteRow({
+        db,
+        answers: {
+          units: secondAmendedUnits,
+          originalNrlReference: original,
+          ...levyAmendment
+        }
       })
+    })
 
-      expect(added).toBe(secondAmendedUnits)
-    }
-  )
+    expect(added).toBe(secondAmendedUnits)
+  })
 
   it('should count a quote with no units as none', async () => {
     const added = await addedBy((db) =>

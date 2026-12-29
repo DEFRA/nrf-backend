@@ -1,19 +1,19 @@
 import { assessEdpCapacity } from './assess-edp-capacity.js'
-import { dbGetCapacityHeld } from '../db/quotes/get-capacity-held.js'
-import { setupTestServer } from '../../test-utils/setup-test-server.js'
+import { dbGetCapacityHeld } from '../../db/quotes/get-capacity-held.js'
+import { setupTestServer } from '../../../test-utils/setup-test-server.js'
 import {
   inRolledBackSnapshot,
   insertAmendedDevelopment
-} from '../../test-utils/capacity-test-helpers.js'
+} from '../../../test-utils/capacity-test-helpers.js'
 import {
   amendedUnits,
   capacityOutcome,
   originalUnits,
   secondAmendedUnits,
   testEdpId as edpId
-} from '../../test-utils/fixtures/capacity.js'
+} from '../../../test-utils/fixtures/capacity.js'
 
-vi.mock('../sns/publish-event.js')
+vi.mock('../../sns/publish-event.js')
 
 describe('assessEdpCapacity', () => {
   const getServer = setupTestServer()

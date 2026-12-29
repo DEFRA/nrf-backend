@@ -18,6 +18,10 @@ const logger = createLogger()
 const COMPARE_BOUNDARIES_PATH = '/compare-boundaries'
 const BOUNDARY_LPAS_PATH = '/boundary-lpas'
 
+// How long to wait for the LPA, EDP and levy lookups. Saving a quote or
+// submitting a request to use waits for them.
+const LOOKUP_TIMEOUT_MS = 10_000
+
 // Local planning authority names are well within this limit
 const maxLpaNameLength = 255
 
@@ -311,9 +315,7 @@ export async function getBoundaryLpaNames(boundary) {
       method: 'POST',
       headers: impactAssessorHeaders({ 'Content-Type': 'application/json' }),
       body: JSON.stringify({ boundary }),
-      signal: AbortSignal.timeout(
-        config.get('impactAssessor.boundaryLpasTimeoutMs')
-      )
+      signal: AbortSignal.timeout(LOOKUP_TIMEOUT_MS)
     })
 
     if (!response.ok) {
@@ -351,7 +353,7 @@ async function fetchEdp(url) {
   try {
     return await fetch(url, {
       headers: impactAssessorHeaders(),
-      signal: AbortSignal.timeout(config.get('impactAssessor.edpTimeoutMs'))
+      signal: AbortSignal.timeout(LOOKUP_TIMEOUT_MS)
     })
   } catch (error) {
     logger.error(error, `Error calling impact assessor - url: ${url}`)
@@ -430,7 +432,7 @@ async function postLevyRequest({ url, body }) {
       method: 'POST',
       headers: impactAssessorHeaders({ 'Content-Type': 'application/json' }),
       body: JSON.stringify(body),
-      signal: AbortSignal.timeout(config.get('impactAssessor.levyTimeoutMs'))
+      signal: AbortSignal.timeout(LOOKUP_TIMEOUT_MS)
     })
   } catch (error) {
     logger.error(error, `Error calling impact assessor - url: ${url}`)
