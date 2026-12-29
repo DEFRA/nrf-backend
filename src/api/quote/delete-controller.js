@@ -5,6 +5,8 @@ import { dbDeleteQuote } from '../../services/db/quotes/delete-quote.js'
 import { auditEvents } from '../../common/constants/audit-events.js'
 import { statusCodes } from '../../common/constants/status-codes.js'
 import { isCommittedQuoteDeletionBlocked } from '../../common/helpers/is-committed-quote-deletion-blocked.js'
+import { hasApprovedEmail } from '../../common/helpers/has-approved-email.js'
+import { config } from '../../config.js'
 import { referenceParamSchema } from './validation/reference-param-schema.js'
 
 /**
@@ -42,9 +44,12 @@ const notDeletedError = async ({ db, reference }) => {
  *       deleted, where committed quotes are protected: that is on in
  *       production and can be switched on in another environment with
  *       QUOTE_DELETE_BLOCK_COMMITTED_QUOTES. Such a quote answers 409 and an
- *       unknown one 404. The two are distinct because the callers are the
- *       frontend and admin services, which send a reference they already hold,
- *       so no end user can probe which references exist.
+ *       unknown one 404. A committed quote is not kept when either its original
+ *       or its certificate email is on QUOTE_DELETE_ELIGIBLE_EMAIL_PATTERNS,
+ *       so internal test quotes can be cleared. The 409 and 404 are distinct
+ *       because the callers are the frontend and admin services, which send a
+ *       reference they already hold, so no end user can probe which references
+ *       exist.
  *     parameters:
  *       - in: path
  *         name: reference
@@ -61,7 +66,7 @@ const notDeletedError = async ({ db, reference }) => {
  *       404:
  *         description: Quote not found
  *       409:
- *         description: The quote has a commitment certificate, and committed quotes are protected
+ *         description: The quote has a commitment certificate and no approved email, and committed quotes are protected
  */
 export const deleteController = {
   options: {
@@ -78,11 +83,16 @@ export const deleteController = {
     }
 
     // The certificate is checked in the delete itself, so a quote given one
-    // after it was read is kept as well
+    // after it was read is kept as well, unless its original email is approved
     const deleted = await dbDeleteQuote({
       db: request.pg,
       id: quote.id,
-      refuseCommitted: isCommittedQuoteDeletionBlocked()
+      refuseCommitted:
+        isCommittedQuoteDeletionBlocked() &&
+        !hasApprovedEmail({
+          quote,
+          patterns: config.get('quoteDelete.eligibleEmailPatterns')
+        })
     })
 
     if (!deleted) {

@@ -409,6 +409,12 @@ const config = convict({
       format: Boolean,
       default: false,
       env: 'QUOTE_DELETE_BLOCK_COMMITTED_QUOTES'
+    },
+    eligibleEmailPatterns: {
+      doc: 'Comma-separated email addresses or @domain suffixes. A quote with a commitment certificate can still be deleted if either its original or its certificate email matches one, so internal test quotes can be cleared. Set it to the admin frontend value (from cdp-app-config). Empty means no committed quote is exempt',
+      format: Array,
+      default: [],
+      env: 'QUOTE_DELETE_ELIGIBLE_EMAIL_PATTERNS'
     }
   },
   sscl: ssclConfigSchema,

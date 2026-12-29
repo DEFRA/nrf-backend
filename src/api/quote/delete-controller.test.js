@@ -3,6 +3,7 @@ import { config } from '../../config.js'
 import { mockNotifyClient } from '../../test-utils/mock-notify-client.js'
 import { setupTestServer } from '../../test-utils/setup-test-server.js'
 import { unknownReference } from '../../test-utils/fixtures/quotePayloads.js'
+import { approvedEmailPatterns } from '../../test-utils/fixtures/quoteDelete.js'
 import {
   buildCommitmentCertificatePayload,
   createCommittedQuote,
@@ -17,6 +18,7 @@ import {
   sendDeleteRequest,
   sendGetRequest,
   sendImpactAssessment,
+  uniqueApprovedEmail,
   uniqueCommitmentUser
 } from '../../test-utils/quote-request-helpers.js'
 import { routePath } from '../../routes/quote.js'
@@ -212,15 +214,43 @@ describe('Delete quote endpoint', () => {
 
   describe('while committed quotes are protected', () => {
     const blockSetting = 'quoteDelete.blockCommittedQuotes'
+    const patternsSetting = 'quoteDelete.eligibleEmailPatterns'
     const originalBlock = config.get(blockSetting)
+    const originalPatterns = config.get(patternsSetting)
 
     beforeAll(() => {
       config.set(blockSetting, true)
+      config.set(patternsSetting, approvedEmailPatterns)
     })
 
     afterAll(() => {
       config.set(blockSetting, originalBlock)
+      config.set(patternsSetting, originalPatterns)
     })
+
+    it.each([
+      {
+        approved: 'original',
+        asParams: () => ({ email: uniqueApprovedEmail() })
+      },
+      {
+        approved: 'certificate',
+        asParams: () => ({ certificateEmail: uniqueApprovedEmail() })
+      }
+    ])(
+      'deletes a committed quote whose $approved email is an approved internal address',
+      async ({ asParams }) => {
+        const server = getServer()
+        const reference = await createCommittedQuote({ server, ...asParams() })
+
+        const response = await sendDeleteRequest({ server, reference })
+
+        expect(response.statusCode).toBe(204)
+        expect((await sendGetRequest({ server, reference })).statusCode).toBe(
+          404
+        )
+      }
+    )
 
     it('keeps a quote that has a commitment certificate, with its certificate and its levy rows', async () => {
       const server = getServer()
@@ -285,10 +315,11 @@ describe('Delete quote endpoint', () => {
       expect((await sendGetRequest({ server, reference })).statusCode).toBe(404)
     })
 
-    it('lists a committed quote as not deletable and another quote as deletable', async () => {
+    it('lists only a committed quote with no approved email as not deletable', async () => {
       const eligibility = await getDeleteEligibility({ server: getServer() })
 
       expect(eligibility.committed).toBe(false)
+      expect(eligibility.internal).toBe(true)
       expect(eligibility.uncommitted).toBe(true)
     })
   })
