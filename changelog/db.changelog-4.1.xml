@@ -11,9 +11,9 @@
 
   <!-- Names of the local planning authorities (LPAs) the quote's boundary
        overlaps, distinct and sorted, as the impact assessor returns them.
-       NULL means not recorded: the lookup failed or found none. They are
-       looked up again each time a commitment certificate is created. An
-       empty array is never stored. -->
+       NULL means not recorded: the lookup failed or found none, and it is
+       tried again before the Natural England operations email. An empty
+       array is never stored. -->
   <changeSet id="48" author="engin.gem">
     <addColumn tableName="quotes">
       <column name="lpas" type="JSONB"/>
@@ -232,10 +232,9 @@
     <rollback/>
   </changeSet>
 
-  <!-- A certificate is complete or absent: a quote with a commitment
-       certificate always has a template version and an expiry date, and a
-       quote without one has neither. NULL passes most checks, so each state is
-       spelled out.
+  <!-- A quote has a template version exactly when it has a commitment
+       certificate. The expiry date needs no check: it is generated from the
+       certificate's time.
        From here on, a version of the service that stamps a quote without a
        template version cannot complete a request to use: the check refuses its
        statement. So the service and the database move together, and an older
@@ -245,13 +244,8 @@
       <![CDATA[
       ALTER TABLE quotes
         ADD CONSTRAINT ck_quotes_certificate_complete CHECK (
-          (commitment_certificate_created_at IS NULL
-           AND commitment_certificate_template_version IS NULL
-           AND commitment_certificate_expires_on IS NULL)
-          OR
-          (commitment_certificate_created_at IS NOT NULL
-           AND commitment_certificate_template_version IS NOT NULL
-           AND commitment_certificate_expires_on IS NOT NULL)
+          (commitment_certificate_created_at IS NULL)
+          = (commitment_certificate_template_version IS NULL)
         );
       ]]>
     </sql>

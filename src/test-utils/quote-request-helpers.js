@@ -5,7 +5,6 @@ import { routePath } from '../routes/quote.js'
 import { generateToken } from '../common/helpers/token/generate-token.js'
 import { dbSaveLevyCalculation } from '../services/db/quote_levy_history/queries.js'
 import {
-  certificateLevy,
   commitmentLevy,
   commitmentOrganisation,
   commitmentRequestToUse,
@@ -394,31 +393,40 @@ export const getUserOrganisationRows = async ({ server, organisationId }) => {
 }
 
 /**
- * Sends the request that completes request to use, throwing with the response
- * when the certificate is refused, so a test reports why instead of failing
- * later on a quote that has no certificate.
+ * Completes request to use for a quote, throwing with the response when the
+ * certificate is refused, so a test reports why instead of failing later on a
+ * quote that has no certificate.
  * @param {object} params
  * @param {import('@hapi/hapi').Server} params.server
  * @param {string} params.reference
- * @param {Record<string, unknown>} params.payload
- * @returns {Promise<void>}
+ * @param {Record<string, unknown>} [params.payload] - fields of the certificate request to add or override
+ * @returns {Promise<string>} the committed quote's reference
  */
-const sendCommitmentCertificateOrThrow = async ({
-  server,
-  reference,
-  payload
-}) => {
+const commitQuote = async ({ server, reference, payload }) => {
   const response = await sendCommitmentCertificateRequest({
     server,
     reference,
-    payload
+    payload: uniqueUserCommitmentCertificatePayload(payload)
   })
   if (response.statusCode !== statusCodes.ok) {
     throw new Error(
       `Committing ${reference} failed with ${response.statusCode}: ${response.payload}`
     )
   }
+  return reference
 }
+
+/**
+ * Creates a quote with its levy results and completes request to use for it as
+ * a user no other test has used, throwing with the response when the
+ * certificate is refused.
+ * @param {object} params
+ * @param {import('@hapi/hapi').Server} params.server
+ * @param {Record<string, unknown>} [params.payload] - fields of the certificate request to add or override
+ * @returns {Promise<string>} the committed quote's reference
+ */
+export const completeRequestToUse = async ({ server, payload }) =>
+  commitQuote({ server, reference: await createQuoteWithEdps(server), payload })
 
 /**
  * Creates a quote and its commitment certificate for the given housing units,
@@ -438,37 +446,11 @@ export const createCommittedQuote = async ({
 }) => {
   const { reference } = JSON.parse((await createQuote(server)).payload)
   await sendImpactAssessment({ server, reference })
-  await sendCommitmentCertificateOrThrow({
+  return commitQuote({
     server,
     reference,
-    payload: uniqueUserCommitmentCertificatePayload({
-      levy: { ...commitmentLevy, units, edpId },
-      amendment
-    })
+    payload: { levy: { ...commitmentLevy, units, edpId }, amendment }
   })
-  return reference
-}
-
-/**
- * Creates a quote with its levy results and completes request to use for it,
- * committing to `certificateLevy` as a user no other test has used, throwing
- * with the response when the certificate is refused.
- * @param {object} params
- * @param {import('@hapi/hapi').Server} params.server
- * @param {Record<string, unknown>} [params.payload] - fields of the certificate request to add or override
- * @returns {Promise<string>} the committed quote's reference
- */
-export const completeRequestToUse = async ({ server, payload }) => {
-  const reference = await createQuoteWithEdps(server)
-  await sendCommitmentCertificateOrThrow({
-    server,
-    reference,
-    payload: uniqueUserCommitmentCertificatePayload({
-      levy: certificateLevy,
-      ...payload
-    })
-  })
-  return reference
 }
 
 /**
@@ -580,9 +562,8 @@ export const getLevyRows = async ({ server, reference }) => {
 
 /**
  * Adds a levy calculation to a quote's history, as only the pricing of a new
- * quote and the certificate request do. No journey can add one to a committed
- * quote, so this is how a test gives a committed quote a later calculation,
- * or tries to add a second committed row.
+ * quote and the certificate request do, so a test can try to add a second
+ * committed row.
  * @param {object} params
  * @param {import('@hapi/hapi').Server} params.server - test server with a real pg pool
  * @param {string} params.reference

@@ -1,20 +1,11 @@
-import { resendCommitmentCertificateEmail } from './helpers/send-commitment-certificate-email.js'
+import { JOURNEY_REQUEST_TO_USE } from '../../common/constants/journey.js'
 import {
-  JOURNEY_QUOTE,
-  JOURNEY_REQUEST_TO_USE
-} from '../../common/constants/journey.js'
-import {
-  certificateLevy,
-  certificateLevyStoredAmounts,
+  commitmentLevy,
   commitmentOrganisation,
-  laterLevy,
   renamedCommitmentOrganisation,
-  templateVersionSent
+  templateVersionSent,
+  validEdpsPayload
 } from '../../test-utils/fixtures/quotePayloads.js'
-import {
-  committedLevyAmountText,
-  laterLevyAmountText
-} from '../../test-utils/fixtures/emails.js'
 import { EXPIRY_CASES } from '../../test-utils/fixtures/expiry-dates.js'
 import { setupImpactAssessorMswServer } from '../../test-utils/impact-assessor-handlers.js'
 import { mockNotifyClient } from '../../test-utils/mock-notify-client.js'
@@ -25,12 +16,12 @@ import {
   getLevyRows,
   getQuote,
   sendCommitmentCertificateRequest,
+  sendImpactAssessment,
   uniqueCommitmentOrganisation,
   uniqueCommitmentUser,
   uniqueUserCommitmentCertificatePayload
 } from '../../test-utils/quote-request-helpers.js'
 import { setupTestServer } from '../../test-utils/setup-test-server.js'
-import { sixMonthsAfterUkDay } from '../../test-utils/six-months-after-uk-day.js'
 
 vi.mock('@defra/cdp-auditing')
 vi.mock('../../services/send-email/notify-client.js')
@@ -38,37 +29,20 @@ vi.mock('../../services/sns/publish-event.js')
 
 setupImpactAssessorMswServer()
 
-const COMMITTED_AMOUNT_LINE = `${committedLevyAmountText} (plus VAT)`
-
 describe('What a commitment certificate committed to', () => {
   const getServer = setupTestServer()
-  let notifySendEmail
 
   beforeEach(() => {
-    notifySendEmail = mockNotifyClient()
+    mockNotifyClient()
   })
 
   /**
-   * Completes request to use for a new quote, committing to `certificateLevy`.
+   * Completes request to use for a new quote.
    * @param {Record<string, unknown>} [payload] - fields of the certificate request to add or override
    * @returns {Promise<string>} the quote's reference
    */
   const commit = (payload) =>
     completeRequestToUse({ server: getServer(), payload })
-
-  /**
-   * Gives a committed quote a later calculation, worth `laterLevy`, which
-   * becomes its current one. No journey can do this.
-   * @param {string} reference
-   * @returns {Promise<void>}
-   */
-  const addLaterCalculation = (reference) =>
-    addLevyCalculation({
-      server: getServer(),
-      reference,
-      journey: JOURNEY_QUOTE,
-      levy: laterLevy
-    })
 
   /**
    * The quote's commitment certificate, read back through the get quote
@@ -78,6 +52,15 @@ describe('What a commitment certificate committed to', () => {
    */
   const certificateOf = async (reference) =>
     (await getQuote({ server: getServer(), reference })).commitmentCertificate
+
+  /**
+   * @param {string} reference
+   * @returns {Promise<string[]>} the journey of each of the quote's levy rows
+   */
+  const journeysOf = async (reference) =>
+    (await getLevyRows({ server: getServer(), reference })).map(
+      ({ journey }) => journey
+    )
 
   it('is nothing until request to use is completed', async () => {
     const reference = await createQuoteWithEdps(getServer())
@@ -112,7 +95,6 @@ describe('What a commitment certificate committed to', () => {
         server,
         reference,
         payload: uniqueUserCommitmentCertificatePayload({
-          levy: certificateLevy,
           templateVersion: 0
         })
       })
@@ -121,10 +103,7 @@ describe('What a commitment certificate committed to', () => {
       const quote = await getQuote({ server, reference })
       expect(quote.commitmentCertificate).toBeNull()
       // Still only the calculation that priced the quote: none was committed
-      const journeys = (await getLevyRows({ server, reference })).map(
-        ({ journey }) => journey
-      )
-      expect(journeys).toEqual(['quote'])
+      expect(await journeysOf(reference)).toEqual(['quote'])
     })
   })
 
@@ -147,14 +126,6 @@ describe('What a commitment certificate committed to', () => {
         expect((await certificateOf(reference)).expiresOn).toBe(expiresOn)
       }
     )
-
-    it('is six months after the UK day of issue for a certificate a request creates', async () => {
-      const reference = await commit()
-
-      const { createdAt, expiresOn } = await certificateOf(reference)
-
-      expect(expiresOn).toBe(sixMonthsAfterUkDay(createdAt))
-    })
   })
 
   describe('organisation name', () => {
@@ -198,35 +169,20 @@ describe('What a commitment certificate committed to', () => {
     })
   })
 
-  describe('committed levy rows', () => {
-    it('are the calculation the certificate committed to once the quote gains a later one', async () => {
-      const reference = await commit()
-      await addLaterCalculation(reference)
+  it('keeps the EDP name saved with the committed levy when an impact assessment brings another one', async () => {
+    const server = getServer()
+    const reference = await commit()
 
-      const quote = await getQuote({ server: getServer(), reference })
-      const { commitmentCertificate } = quote
-
-      expect(commitmentCertificate.edps).toHaveLength(1)
-      expect(commitmentCertificate.edps[0]).toMatchObject({
-        edpId: certificateLevy.edpId,
-        edpName: certificateLevy.edpName,
-        levyGbp: {
-          amountExcludingVat: certificateLevyStoredAmounts.amountExcludingVat,
-          amountInflationAdjusted:
-            certificateLevyStoredAmounts.amountInflationAdjusted,
-          units: certificateLevy.units
-        }
-      })
-      // The response holds the committed EDPs only, and the calculations made
-      // before them
-      expect(quote).not.toHaveProperty('edps')
-      expect(quote).not.toHaveProperty('commitmentCertificateCreatedAt')
-      expect(
-        commitmentCertificate.edps[0].previousLevyCalculations.map(
-          ({ journey }) => journey
-        )
-      ).toEqual(['quote'])
+    await sendImpactAssessment({
+      server,
+      reference,
+      edps: [{ ...validEdpsPayload.edps[0], edpName: 'Renamed EDP' }]
     })
+
+    const { edps } = await getQuote({ server, reference })
+    // The assessment did arrive: only its name is left out
+    expect(edps[0].impact).toEqual(validEdpsPayload.edps[0].impact)
+    expect(edps[0].edpName).toBe(commitmentLevy.edpName)
   })
 
   describe('database rules', () => {
@@ -238,13 +194,13 @@ describe('What a commitment certificate committed to', () => {
           server: getServer(),
           reference,
           journey: JOURNEY_REQUEST_TO_USE,
-          levy: laterLevy
+          levy: commitmentLevy
         })
       ).rejects.toMatchObject({
         code: '23505',
         constraint: 'uq_quote_levy_history_request_to_use'
       })
-      expect((await certificateOf(reference)).edps).toHaveLength(1)
+      expect(await journeysOf(reference)).toEqual(['quote', 'request_to_use'])
     })
 
     it.each([
@@ -284,23 +240,6 @@ describe('What a commitment certificate committed to', () => {
         code: '23514',
         constraint: 'ck_quotes_certificate_complete'
       })
-    })
-  })
-
-  describe('emails for a quote that gained a later calculation', () => {
-    it('show the committed provisional amount in the re-sent commitment certificate email, not a later calculation', async () => {
-      const server = getServer()
-      const reference = await commit()
-      await addLaterCalculation(reference)
-
-      await resendCommitmentCertificateEmail({
-        quote: await getQuote({ server, reference }),
-        retryNo: 1
-      })
-
-      const { content } = notifySendEmail.mock.calls.at(-1)[2].personalisation
-      expect(content).toContain(COMMITTED_AMOUNT_LINE)
-      expect(content).not.toContain(laterLevyAmountText)
     })
   })
 })

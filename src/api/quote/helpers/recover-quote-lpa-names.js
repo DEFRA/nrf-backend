@@ -2,8 +2,9 @@ import { audit } from '@defra/cdp-auditing'
 
 import { auditEvents } from '../../../common/constants/audit-events.js'
 import { createLogger } from '../../../common/helpers/logging/logger.js'
+import { dbGetQuoteBoundary } from '../../../services/db/quotes/get-quote-boundary.js'
 import { dbSaveQuoteLpas } from '../../../services/db/quotes/save-quote-lpas.js'
-import { findSavedBoundaryLpaNames } from './find-quote-lpa-names.js'
+import { findQuoteLpaNames } from './find-quote-lpa-names.js'
 
 const logger = createLogger()
 
@@ -43,8 +44,9 @@ const auditRecoveredLpaNames = ({ quote, lpaNames }) => {
 }
 
 /**
- * Saves the names found and audits them. The save leaves any that something
- * else has saved in the meantime.
+ * Saves the names found and audits them. Completing request to use happens
+ * once per quote, so nothing else saves its LPAs meanwhile; the save still
+ * leaves any it finds.
  *
  * @param {object} params
  * @param {import('../../../common/helpers/postgres.js').Db} params.db
@@ -65,28 +67,34 @@ const saveLpaNames = async ({ db, quote, lpaNames }) => {
 }
 
 /**
- * The LPA names for a retried Natural England operations email. A quote whose
- * lookup failed when its certificate was created has none, so they are looked
- * up again from its saved boundary and saved.
+ * The LPA names to tell Natural England about for a committed quote. A quote
+ * saved before LPAs were recorded, or whose lookup failed when it was saved,
+ * has none, so they are looked up again from its saved boundary and saved.
  *
- * Never throws: a failure is logged and gives no names.
+ * Called once the request to use is saved, so it never throws: a failure is
+ * logged and gives no names.
  *
  * @param {object} params
  * @param {import('../../../common/helpers/postgres.js').Db} params.db
- * @param {MappedQuote} params.quote
+ * @param {MappedQuote} params.quote - as read back once the request to use is saved
  * @returns {Promise<string[]>} the names, empty when they are still not known
  */
 export const recoverQuoteLpaNames = async ({ db, quote }) => {
   if (quote.lpaNames.length) {
     return quote.lpaNames
   }
-  const lpaNames = await findSavedBoundaryLpaNames({
-    db,
-    reference: quote.reference
-  })
-  if (!lpaNames) {
+  const { id, reference } = quote
+  try {
+    const boundary = await dbGetQuoteBoundary({ db, quoteId: id })
+    const lpaNames =
+      boundary && (await findQuoteLpaNames({ boundary, reference }))
+    if (!lpaNames) {
+      return []
+    }
+    await saveLpaNames({ db, quote, lpaNames })
+    return lpaNames
+  } catch (error) {
+    logger.error(error, `Could not look up the LPAs of ${reference} again`)
     return []
   }
-  await saveLpaNames({ db, quote, lpaNames })
-  return lpaNames
 }

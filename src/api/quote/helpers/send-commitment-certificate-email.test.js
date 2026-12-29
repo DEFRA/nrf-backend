@@ -2,16 +2,11 @@ import { config } from '../../../config.js'
 import {
   COMMITMENT_CERTIFICATE_LINK_EMAIL_TYPE,
   commitmentCertificateEmailCommittedQuoteRow,
-  commitmentCertificateEmailLaterCalculationRow,
   commitmentCertificateEmailQuoteRow,
   expectedCommitmentCertificateEmail,
   validCommitmentCertificateEmailInput
 } from '../../../test-utils/fixtures/emails.js'
-import {
-  anotherEdp,
-  commitmentLevy,
-  testEdp
-} from '../../../test-utils/fixtures/quotePayloads.js'
+import { commitmentLevy } from '../../../test-utils/fixtures/quotePayloads.js'
 import {
   FAILED_NOTIFY_SENDS,
   INSERT_EMAIL_NOTIFICATION,
@@ -43,9 +38,12 @@ vi.mock('../../../common/helpers/logging/logger.js', () => ({
 // the message say which
 const NOT_SENT = 'commitment-certificate-email-not-sent'
 
-// The quote as read back once the request to use is saved, and as the retry
-// worker reads it: a committed row through the real mapper
+// The quote as the retry worker reads it back: a committed row through the
+// real mapper
 const storedQuote = mapQuoteRows([commitmentCertificateEmailCommittedQuoteRow])
+
+// The quote as read back once the request to use is saved
+const savedQuote = mapQuoteRows([commitmentCertificateEmailQuoteRow])
 
 describe('sendCommitmentCertificateEmail', () => {
   let db
@@ -53,10 +51,10 @@ describe('sendCommitmentCertificateEmail', () => {
 
   beforeEach(() => {
     notifySendEmail = mockNotifyClient()
-    db = mockQuoteEmailDb(commitmentCertificateEmailCommittedQuoteRow)
+    db = mockQuoteEmailDb(commitmentCertificateEmailQuoteRow)
   })
 
-  const send = (quote = storedQuote) =>
+  const send = (quote = savedQuote) =>
     sendCommitmentCertificateEmail({
       db,
       quote,
@@ -86,14 +84,6 @@ describe('sendCommitmentCertificateEmail', () => {
     )
   })
 
-  it('names the EDP the certificate committed to, not the current one', async () => {
-    await send(mapQuoteRows([commitmentCertificateEmailLaterCalculationRow]))
-
-    const [, , { personalisation }] = notifySendEmail.mock.calls[0]
-    expect(personalisation.content).toContain(testEdp.edpName)
-    expect(personalisation.content).not.toContain(anotherEdp.edpName)
-  })
-
   it('records the notification with the id Notify returns', async () => {
     await send()
 
@@ -109,7 +99,7 @@ describe('sendCommitmentCertificateEmail', () => {
 
   it('records a failed send and logs the real reason when the quote has no request to use user', async () => {
     // A quote committed before request to use details were recorded
-    await send({ ...storedQuote, user: null })
+    await send({ ...savedQuote, user: null })
 
     expect(notifySendEmail).not.toHaveBeenCalled()
     expect(db.query).toHaveBeenCalledWith(
@@ -163,17 +153,15 @@ describe('committedLevy', () => {
 
   it('keeps the provisional and the inflation-adjusted amount apart', () => {
     const quote = {
-      commitmentCertificate: {
-        edps: [
-          {
-            levyGbp: {
-              units: 12,
-              amountExcludingVat: '1234.50',
-              amountInflationAdjusted: '9876.75'
-            }
+      edps: [
+        {
+          levyGbp: {
+            units: 12,
+            amountExcludingVat: '1234.50',
+            amountInflationAdjusted: '9876.75'
           }
-        ]
-      }
+        }
+      ]
     }
 
     expect(committedLevy(quote)).toEqual({
@@ -184,9 +172,7 @@ describe('committedLevy', () => {
   })
 
   it('is undefined when the quote has no calculation to show', () => {
-    expect(
-      committedLevy({ commitmentCertificate: { edps: [] } })
-    ).toBeUndefined()
+    expect(committedLevy({ edps: [] })).toBeUndefined()
   })
 })
 
@@ -217,18 +203,6 @@ describe('resendCommitmentCertificateEmail', () => {
     expect(options.personalisation).toEqual(expectedCommitmentCertificateEmail)
   })
 
-  it('shows the levy and the EDP the certificate committed to, not a later calculation of the quote', async () => {
-    // The quote as the retry worker reads it once a later calculation has
-    // made it worth more, for an EDP under another name
-    const quote = mapQuoteRows([commitmentCertificateEmailLaterCalculationRow])
-
-    await resendCommitmentCertificateEmail({ quote, retryNo: 1 })
-
-    expect(notifySendEmail.mock.calls[0][2].personalisation).toEqual(
-      expectedCommitmentCertificateEmail
-    )
-  })
-
   it.each(FAILED_NOTIFY_SENDS)(
     'returns null and logs when %s',
     async (_description, arrange) => {
@@ -248,7 +222,7 @@ describe('resendCommitmentCertificateEmail', () => {
   it.each([
     [
       'no calculation to show',
-      { commitmentCertificate: { edps: [] } },
+      { edps: [] },
       'no-levy-calculation',
       'has no levy calculation'
     ],

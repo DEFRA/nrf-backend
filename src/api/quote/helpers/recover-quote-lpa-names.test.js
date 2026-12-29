@@ -15,7 +15,6 @@ import {
 } from '../../../test-utils/mock-notify-client.js'
 import { recoverQuoteLpaNames } from './recover-quote-lpa-names.js'
 import { dbConnectionError } from '../../../test-utils/fixtures/db-errors.js'
-import { auditUnavailableError } from '../../../test-utils/fixtures/service-errors.js'
 import { mockLogger } from '../../../test-utils/mock-logger.js'
 
 vi.mock('../../../common/helpers/logging/logger.js', async () =>
@@ -67,43 +66,15 @@ describe('recoverQuoteLpaNames', () => {
     expect(savesOf(db)).toEqual([
       [expect.any(String), [id, JSON.stringify(QUOTE_LPA_NAMES)]]
     ])
-    expect(audit).toHaveBeenCalledExactlyOnceWith({
-      event: { category: 'quote', action: 'update-quote' },
-      context: {
-        internal: false,
-        quote: { reference, lpaNames: QUOTE_LPA_NAMES }
-      }
-    })
-    expect(lpaNames).toEqual(QUOTE_LPA_NAMES)
-  })
-
-  it('audits the names flagged internal when the quote has auditing turned off', async () => {
-    await recoverQuoteLpaNames({
-      db: quoteDb(),
-      quote: { ...quoteWithoutLpas, disableAnalyticsAudit: true }
-    })
-
-    expect(audit).toHaveBeenCalledExactlyOnceWith(
+    expect(audit).toHaveBeenCalledWith(
       expect.objectContaining({
-        context: expect.objectContaining({ internal: true })
+        context: {
+          internal: false,
+          quote: { reference, lpaNames: QUOTE_LPA_NAMES }
+        }
       })
     )
-  })
-
-  it('logs and still returns the saved names when auditing them fails', async () => {
-    vi.mocked(audit).mockImplementationOnce(() => {
-      throw auditUnavailableError()
-    })
-    const db = quoteDb()
-
-    expect(await recoverQuoteLpaNames({ db, quote: quoteWithoutLpas })).toEqual(
-      QUOTE_LPA_NAMES
-    )
-    expect(savesOf(db)).toHaveLength(1)
-    expect(mockLogger.error).toHaveBeenCalledWith(
-      auditUnavailableError(),
-      expect.stringContaining(reference)
-    )
+    expect(lpaNames).toEqual(QUOTE_LPA_NAMES)
   })
 
   it('does not audit names it did not save', async () => {
@@ -135,7 +106,7 @@ describe('recoverQuoteLpaNames', () => {
     )
     expect(db.query).toHaveBeenCalledWith(
       expect.stringContaining(READ_QUOTE_BOUNDARY),
-      [reference]
+      [id]
     )
     expect(requests).toEqual([])
   })

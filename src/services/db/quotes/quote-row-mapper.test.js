@@ -2,13 +2,10 @@ import { mapQuoteRows } from './quote-row-mapper.js'
 import { buildNotifyStatusUrl } from '../../../common/helpers/notify-status-url.js'
 import { boundaryFilename } from '../../../test-utils/fixtures/boundaryGeojson.js'
 import {
-  commitmentCertificateEmailCommittedQuoteRow,
-  commitmentCertificateEmailLaterCalculationRow,
-  commitmentCertificateEmailQuoteRow
-} from '../../../test-utils/fixtures/emails.js'
-import {
   commitmentOrganisation,
-  commitmentUser
+  commitmentUser,
+  renamedCommitmentOrganisation,
+  templateVersionSent
 } from '../../../test-utils/fixtures/quotePayloads.js'
 import { QUOTE_LPA_NAMES } from '../../../test-utils/fixtures/lpas.js'
 
@@ -52,7 +49,28 @@ describe('mapQuoteRows', () => {
       }
     ])
 
-    expect(result.commitmentCertificate.createdAt).toBe(createdAt)
+    expect(result.commitmentCertificateCreatedAt).toBe(createdAt)
+  })
+
+  it('maps what the commitment certificate keeps, apart from the organisation as it is now', () => {
+    const result = mapQuoteRows([
+      {
+        ...baseRow,
+        edp_id: null,
+        commitment_certificate_created_at: new Date('2026-05-01T10:30:00.000Z'),
+        commitment_certificate_template_version: templateVersionSent,
+        commitment_certificate_expires_on: '2026-11-01',
+        developer_organisation_name: commitmentOrganisation.name,
+        organisation_defra_id: commitmentOrganisation.defraId,
+        organisation_name: renamedCommitmentOrganisation.name
+      }
+    ])
+
+    expect(result.commitmentCertificate).toEqual({
+      templateVersion: templateVersionSent,
+      expiresOn: '2026-11-01',
+      organisationName: commitmentOrganisation.name
+    })
   })
 
   it('maps the request to use user and organisation once completed', () => {
@@ -173,6 +191,7 @@ describe('mapQuoteRows', () => {
       address: null,
       amendment: null,
       createdAt: '2026-03-23T00:00:00.000Z',
+      commitmentCertificateCreatedAt: null,
       commitmentCertificate: null,
       planningType: undefined,
       housingUnits: 10,
@@ -451,89 +470,5 @@ describe('mapQuoteRows levy calculation history', () => {
       units: 10
     })
     expect(result.edps[0].previousLevyCalculations).toEqual([earlier])
-  })
-})
-
-describe('mapQuoteRows commitment certificate', () => {
-  it('maps no commitment certificate while the quote has none', () => {
-    const result = mapQuoteRows([
-      { ...commitmentCertificateEmailQuoteRow, edp_id: null }
-    ])
-
-    expect(result.commitmentCertificate).toBeNull()
-  })
-
-  it('maps what the certificate committed to, with the committed row mapping like a current one', () => {
-    const row = commitmentCertificateEmailCommittedQuoteRow
-    const committedRow = row.committed_levy_rows[0]
-
-    const { commitmentCertificate } = mapQuoteRows([row])
-
-    expect(commitmentCertificate).toEqual({
-      createdAt: row.commitment_certificate_created_at,
-      templateVersion: row.commitment_certificate_template_version,
-      expiresOn: row.commitment_certificate_expires_on,
-      organisationName: row.developer_organisation_name,
-      edps: [
-        {
-          edpId: committedRow.edp_id,
-          edpName: committedRow.edp_name,
-          levyGbp: {
-            amountExcludingVat: committedRow.levy_provisional_amount,
-            amountInflationAdjusted: committedRow.levy_inflation_adjusted,
-            baseAmount: committedRow.levy_provisional_amount,
-            modelVersion: committedRow.levy_model_version,
-            journey: committedRow.journey,
-            // The JSON of the committed row holds its dates as text
-            createdAt: new Date(committedRow.levy_created_at),
-            calculatedAt: new Date(committedRow.levy_calculated_at),
-            baseChargePerUnit: committedRow.levy_base_charge_per_unit,
-            units: committedRow.levy_units,
-            originalBaseAmount: committedRow.levy_original_base_amount,
-            originalBaseChargePerUnit:
-              committedRow.levy_original_base_charge_per_unit
-          },
-          previousLevyCalculations: []
-        }
-      ]
-    })
-  })
-
-  it('maps the calculations made before the committed one with it', () => {
-    const row = commitmentCertificateEmailCommittedQuoteRow
-    const earlier = [{ journey: 'quote' }]
-
-    const { commitmentCertificate } = mapQuoteRows([
-      {
-        ...row,
-        committed_levy_rows: [
-          {
-            ...row.committed_levy_rows[0],
-            previous_levy_calculations: earlier
-          }
-        ]
-      }
-    ])
-
-    expect(commitmentCertificate.edps[0].previousLevyCalculations).toEqual(
-      earlier
-    )
-  })
-
-  it("keeps the committed calculation and the quote's later one apart", () => {
-    const { edps, commitmentCertificate } = mapQuoteRows([
-      commitmentCertificateEmailLaterCalculationRow
-    ])
-    const committedLevyGbp = commitmentCertificate.edps[0].levyGbp
-
-    expect(committedLevyGbp.amountExcludingVat).toBe(
-      commitmentCertificateEmailCommittedQuoteRow.levy_provisional_amount
-    )
-    expect(edps[0].levyGbp.amountExcludingVat).toBe(
-      commitmentCertificateEmailLaterCalculationRow.levy_provisional_amount
-    )
-    // The same fields as a current calculation, none of them left unset
-    expect(Object.keys(committedLevyGbp)).toEqual(Object.keys(edps[0].levyGbp))
-    expect(Object.values(committedLevyGbp)).not.toContain(undefined)
   })
 })

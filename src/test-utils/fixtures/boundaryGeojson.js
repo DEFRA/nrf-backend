@@ -42,9 +42,3 @@ export const boundaryGeojson = {
 
 /** The file name of an uploaded boundary */
 export const boundaryFilename = 'site-boundary.shp'
-
-// A boundary the user drew in request to use, as the certificate request sends it
-export const drawnRequestToUseBoundary = {
-  boundaryEntryType: 'draw',
-  boundaryGeojson
-}

@@ -8,7 +8,6 @@ import { dbGetQuote } from '../../services/db/quotes/get-quote.js'
 import { sendCertificateCreatedEmails } from './helpers/send-certificate-created-emails.js'
 import { auditCommitmentCertificate } from './helpers/audit-commitment-certificate.js'
 import { publishReassessment } from './helpers/publish-reassessment.js'
-import { findCertificateLpaNames } from './helpers/find-quote-lpa-names.js'
 import { commitmentCertificateSchema } from './validation/commitment-certificate-schema.js'
 import { statusCodes } from '../../common/constants/status-codes.js'
 import { referenceParamSchema } from './validation/reference-param-schema.js'
@@ -44,21 +43,11 @@ import { referenceParamSchema } from './validation/reference-param-schema.js'
  *       ID, that user is merged into theirs: its quotes move to the Defra ID
  *       user and it is deleted.
  *
- *       The certificate then keeps what it committed to. The template version
- *       sent, or 1 when none is sent, and the organisation's name as given are
- *       saved with the stamp, and the database sets the expiry date at six
- *       months after the UK calendar day of issue. A later rename of the
- *       organisation or a later levy calculation does not reach them. GET
- *       /quotes/{reference} returns them, with the creation time and the
- *       committed levy rows, as the quote's commitmentCertificate, and then
- *       returns no top-level edps.
- *
- *       The LPAs are looked up each time, before anything is saved, from the
- *       new boundary if one is sent, otherwise from the quote's saved boundary,
- *       because LPA boundaries may have changed since the quote was created.
- *       The names found replace the quote's in the same transaction. When the
- *       lookup fails or finds none, the certificate is still created and the
- *       quote's names are cleared.
+ *       The template version sent, or 1 when none is sent, and the
+ *       organisation's name as given are saved with the stamp, and the
+ *       database sets the expiry date at six months after the UK calendar day
+ *       of issue. A later rename of the organisation does not reach them. GET
+ *       /quotes/{reference} returns them as the quote's commitmentCertificate.
  *
  *       Once everything is saved, the request to use confirmation email is
  *       sent to the email address of the Defra ID account that completed
@@ -76,18 +65,17 @@ import { referenceParamSchema } from './validation/reference-param-schema.js'
  *       Once the emails have been sent or have failed, a
  *       create-commitment-certificate audit event is sent, confirming request
  *       to use is complete, with the user and organisation, the quote's
- *       request to use answers and LPAs, the accepted levy and the stored certificate
+ *       request to use answers, the accepted levy and the stored certificate
  *       time. It is flagged internal when the quote was created with analytics
  *       and audit turned off. A failure to send it is logged and does not fail
  *       the request. No event is sent for a request that saves nothing.
  *
  *       When reassessImpact is sent (the user changed the boundary or the
  *       housing units), its boundary, if any, replaces the quote's boundary in
- *       the same transaction.
- *       Once everything is saved the impact assessment is requested again for
- *       the quote's boundary and the levy's units. A failure to request it is
- *       logged and does not fail the request. The impact assessment can arrive
- *       after the certificate.
+ *       the same transaction, and once everything is saved the impact
+ *       assessment is requested again for the quote's boundary and the levy's
+ *       units. A failure to request it is logged and does not fail the
+ *       request. The impact assessment can arrive after the certificate.
  *     parameters:
  *       - in: path
  *         name: reference
@@ -252,7 +240,7 @@ import { referenceParamSchema } from './validation/reference-param-schema.js'
  *                         description: Required for an upload, forbidden for a drawn boundary
  *     responses:
  *       200:
- *         description: Commitment certificate creation recorded; the request to use confirmation email and the email to the Natural England operations team are then sent, and a failure to send either is logged rather than failing the request. The email to the operations team lists the local planning authorities looked up for the certificate, or says an error occurred fetching them
+ *         description: Commitment certificate creation recorded; the request to use confirmation email and the email to the Natural England operations team are then sent, and a failure to send either is logged rather than failing the request. A quote saved without its local planning authorities has them looked up again from its boundary before the operations email, and saved if found
  *       400:
  *         description: Reference format or body is invalid
  *       404:
@@ -283,13 +271,6 @@ export const commitmentCertificateController = {
       templateVersion
     } = request.payload
 
-    // Outside the transaction, which must not wait on another service
-    const lpaNames = await findCertificateLpaNames({
-      db: request.pg,
-      reference,
-      newBoundary: reassessImpact?.boundary
-    })
-
     const { outcome, certificate, impactRequestedAt } =
       await dbCreateCommitmentCertificate({
         db: request.pg,
@@ -299,7 +280,6 @@ export const commitmentCertificateController = {
         organisation,
         answers: { developerFullName, address, amendment, quote: quoteAnswers },
         reassessImpact,
-        lpaNames,
         templateVersion
       })
 
@@ -312,8 +292,7 @@ export const commitmentCertificateController = {
     auditCommitmentCertificate({
       reference,
       payload: request.payload,
-      certificate,
-      lpaNames
+      certificate
     })
     if (impactRequestedAt) {
       await publishReassessment({

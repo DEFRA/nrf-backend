@@ -7,7 +7,7 @@ import {
 } from '../../../test-utils/fixtures/emails.js'
 import {
   LPA_BROADLAND,
-  LPA_LOOKUP_FAILED
+  LPAS_NOT_RECORDED
 } from '../../../test-utils/fixtures/lpas.js'
 import { buildNeOperationsCertificateEmailContent } from './build-ne-operations-certificate-email-content.js'
 
@@ -38,9 +38,9 @@ describe('buildNeOperationsCertificateEmailContent', () => {
       shown: [LPA_BROADLAND]
     },
     {
-      case: 'says an error occurred fetching the LPAs when there are none',
+      case: 'says the LPAs were not recorded when there are none',
       lpaNames: [],
-      shown: LPA_LOOKUP_FAILED
+      shown: LPAS_NOT_RECORDED
     }
   ])('$case', ({ lpaNames, shown }) => {
     const { content } = buildNeOperationsCertificateEmailContent({

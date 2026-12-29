@@ -112,8 +112,8 @@ const sendResultsEmail = async ({ request, quoteData, quote, levy }) => {
  *       Also looks up the local planning authorities (LPAs) the boundary
  *       overlaps from the impact assessor, and saves their names with the
  *       quote. Any LPA names in the request are rejected. When the lookup
- *       fails, times out or finds none, the quote is saved without them. They
- *       are always looked up again when request to use is completed.
+ *       fails, times out or finds none, the quote is saved without them; they
+ *       are looked up again when request to use is completed.
  *     requestBody:
  *       required: true
  *       content:

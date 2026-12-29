@@ -1,7 +1,6 @@
 /**
  * An instant a commitment certificate was created at, the expiry date six
- * months after its UK calendar day, and what makes the case. For the UK date
- * worked out in tests, and for the date the database generates.
+ * months after its UK calendar day, and what makes the case.
  * @type {Array<[string, string, string]>}
  */
 export const EXPIRY_CASES = [

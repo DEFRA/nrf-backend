@@ -78,7 +78,7 @@ export const emailQuoteLinkController = {
       return respond(h, { matched: false, committed: false })
     }
 
-    if (quote.commitmentCertificate) {
+    if (quote.commitmentCertificateCreatedAt) {
       return respond(h, { matched: true, committed: true })
     }
 

@@ -11,7 +11,6 @@ import {
   commitmentRequestToUse,
   unknownReference
 } from '../../test-utils/fixtures/quotePayloads.js'
-import { QUOTE_LPA_NAMES } from '../../test-utils/fixtures/lpas.js'
 import {
   createQuoteWithEdps,
   createQuoteWithEdpsPastItsEmail,
@@ -100,8 +99,7 @@ describe('Commitment certificate audit event', () => {
             amendment: { isAmendment: false },
             edps: [
               { edpId: commitmentLevy.edpId, edpName: commitmentLevy.edpName }
-            ],
-            lpaNames: QUOTE_LPA_NAMES
+            ]
           },
           levy: {
             calculationDate: new Date(commitmentLevy.calculationDate),
@@ -126,7 +124,7 @@ describe('Commitment certificate audit event', () => {
     const quote = await getQuote({ server: getServer(), reference })
     const [{ context }] = certificateEvents()
     expect(context.commitmentCertificate.createdAt.toISOString()).toBe(
-      quote.commitmentCertificate.createdAt
+      quote.commitmentCertificateCreatedAt
     )
   })
 
@@ -275,6 +273,6 @@ describe('Commitment certificate audit event', () => {
 
     const quote = await getQuote({ server: getServer(), reference })
     expect(response.statusCode).toBe(200)
-    expect(quote.commitmentCertificate).not.toBeNull()
+    expect(quote.commitmentCertificateCreatedAt).not.toBeNull()
   })
 })

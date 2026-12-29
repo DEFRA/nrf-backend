@@ -51,16 +51,17 @@ const cannotSend = ({ quote, reason, cause }) => {
 
 /**
  * @param {object} params
- * @param {MappedQuote} params.quote - a committed quote
+ * @param {string} params.reference
+ * @param {MappedQuote['edps']} params.edps
  * @param {CertificateEmailLevy} params.levy
  * @returns {import('./build-quote-email-content.js').EmailContent}
  */
-const emailContent = ({ quote: { reference, commitmentCertificate }, levy }) =>
+const emailContent = ({ reference, edps, levy }) =>
   buildCommitmentCertificateEmailContent({
     nrfQuoteReference: reference,
     startPageUrl: buildStartPageLink(),
     certificateUrl: buildCommitmentCertificateLink({ reference }),
-    edpNames: commitmentCertificate.edps.map(({ edpName }) => edpName),
+    edpNames: edps.map(({ edpName }) => edpName),
     housingUnits: levy.units,
     levyAmount: levy.provisionalAmount,
     levyAmountInflationAdjusted: levy.inflationAdjustedAmount
@@ -74,7 +75,7 @@ const emailContent = ({ quote: { reference, commitmentCertificate }, levy }) =>
  * the caller.
  *
  * @param {object} params
- * @param {MappedQuote} params.quote - the email names the EDPs its certificate committed to
+ * @param {MappedQuote} params.quote
  * @param {CertificateEmailLevy} params.levy
  * @param {string} [params.emailReference=quote.reference] - the Notify client reference; a re-send passes one that names the attempt
  * @returns {Promise<SentEmail | typeof CANNOT_SEND | null>} null when Notify rejected the send
@@ -84,7 +85,7 @@ const sendCertificateEmail = async ({
   levy,
   emailReference = quote.reference
 }) => {
-  const { reference, user } = quote
+  const { reference, user, edps } = quote
 
   // A quote committed before request to use details were recorded has no
   // request to use user, so no account can open its certificate. The first
@@ -102,7 +103,7 @@ const sendCertificateEmail = async ({
     return await sendEmail({
       recipientEmailAddress: user.email,
       emailReference,
-      emailBodyVariables: emailContent({ quote, levy }),
+      emailBodyVariables: emailContent({ reference, edps, levy }),
       templateId: config.get('notify.templateIds.commitmentCertificate')
     })
   } catch (error) {
@@ -136,17 +137,16 @@ const sendAndRecord = async ({ db, quote, levy }) => {
 }
 
 /**
- * The levy the request to use committed to, read from a stored quote's
- * certificate: the calculations written when the certificate was created, one
- * row per EDP, and every row carries the same figures. A later calculation of
- * the quote does not reach the certificate. The database returns the amounts
- * as strings; the email is built from numbers.
+ * The levy the request to use committed to, read from a stored quote. That
+ * request saved the accepted calculation as the quote's current one, one row
+ * per EDP, and every row carries the same figures. The database returns the
+ * amounts as strings; the email is built from numbers.
  *
  * @param {MappedQuote} quote
  * @returns {CertificateEmailLevy | undefined} undefined when the quote has no calculation to show
  */
-export const committedLevy = ({ commitmentCertificate }) => {
-  const { levyGbp } = commitmentCertificate?.edps[0] ?? {}
+export const committedLevy = ({ edps }) => {
+  const { levyGbp } = edps[0] ?? {}
 
   if (!levyGbp) {
     return undefined
@@ -162,10 +162,8 @@ export const committedLevy = ({ commitmentCertificate }) => {
 /**
  * Sends the email again after Notify failed to deliver it, rebuilt from the
  * quote as it is stored, to the request to use user's email address as it is
- * stored now. Its figures and EDP names are the ones its certificate
- * committed to, so a later calculation of the quote does not reach the email.
- * Never throws: a send that fails counts as one Notify rejected, so the
- * attempt is still recorded against the email's row.
+ * stored now. Never throws: a send that fails counts as one Notify rejected,
+ * so the attempt is still recorded against the email's row.
  *
  * @param {object} params
  * @param {MappedQuote} params.quote

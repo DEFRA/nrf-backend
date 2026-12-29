@@ -7,7 +7,6 @@ import {
   boundaryFilename,
   boundaryGeojson
 } from '../../../test-utils/fixtures/boundaryGeojson.js'
-import { QUOTE_LPA_NAMES } from '../../../test-utils/fixtures/lpas.js'
 import { IMPACT_REQUESTED_AT } from '../../../test-utils/fixtures/impact-requests.js'
 import {
   commitmentLevy,
@@ -80,7 +79,6 @@ describe('dbCreateCommitmentCertificate', () => {
       levy: commitmentLevy,
       user: commitmentUser,
       answers: commitmentRequestToUse,
-      lpaNames: QUOTE_LPA_NAMES,
       templateVersion: templateVersionSent,
       ...overrides
     })
@@ -129,24 +127,9 @@ describe('dbCreateCommitmentCertificate', () => {
         'commitment_certificate_template_version = $2'
       )
       expect(normalised).toContain('developer_organisation_name = $3')
-      expect(params).toEqual([
-        reference,
-        templateVersionSent,
-        organisationName,
-        JSON.stringify(QUOTE_LPA_NAMES)
-      ])
+      expect(params).toEqual([reference, templateVersionSent, organisationName])
     }
   )
-
-  it('clears the LPAs saved with the quote, in the statement that stamps it, when they are not known', async () => {
-    const { client, db } = setup({ stampRows: stamped })
-
-    await commit(db, { lpaNames: null })
-
-    const [sql, params] = stampStatement(client.query)
-    expect(sql).toContain('lpas = $4')
-    expect(params.at(-1)).toBeNull()
-  })
 
   it('writes no expiry date: the database derives it from the stamp', async () => {
     const { client, db } = setup({ stampRows: stamped })

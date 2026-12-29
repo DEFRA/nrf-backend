@@ -2,7 +2,7 @@ import { boundaryGeojson } from '../../../test-utils/fixtures/boundaryGeojson.js
 import { commitmentCertificateEmailQuoteRow } from '../../../test-utils/fixtures/emails.js'
 import { dbGetQuoteBoundary } from './get-quote-boundary.js'
 
-const { reference } = commitmentCertificateEmailQuoteRow
+const { id: quoteId } = commitmentCertificateEmailQuoteRow
 
 describe('dbGetQuoteBoundary', () => {
   it('returns the saved boundary as GeoJSON naming its CRS', async () => {
@@ -13,18 +13,18 @@ describe('dbGetQuoteBoundary', () => {
       })
     }
 
-    const boundary = await dbGetQuoteBoundary({ db, reference })
+    const boundary = await dbGetQuoteBoundary({ db, quoteId })
 
     const [sql, params] = db.query.mock.calls[0]
     // Option 2 adds a short `crs` member, so a BNG boundary keeps its CRS
     expect(sql).toContain('ST_AsGeoJSON(boundary_geodata, 9, 2)')
-    expect(params).toEqual([reference])
+    expect(params).toEqual([quoteId])
     expect(boundary).toEqual(boundaryGeometryOriginal)
   })
 
   it('returns null when the quote does not exist', async () => {
     const db = { query: vi.fn().mockResolvedValue({ rows: [] }) }
 
-    expect(await dbGetQuoteBoundary({ db, reference })).toBeNull()
+    expect(await dbGetQuoteBoundary({ db, quoteId })).toBeNull()
   })
 })

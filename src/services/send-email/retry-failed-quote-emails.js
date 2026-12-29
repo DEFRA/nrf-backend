@@ -88,14 +88,14 @@ const RESENDERS = new Map([
  *
  * The send goes out with the sender for the row's email type: the quote
  * results email (its Notify reference suffixed so the re-send can never be
- * deduplicated against an earlier attempt), the retrieve quote link (a fresh
- * single-use token — the emailed link's raw value is unrecoverable — with no
- * Notify reference to vary, matching its initial send), the commitment
- * certificate email (from the committed rows), or the Natural England
- * operations email, each rebuilt from the stored quote. A type with no sender
- * is logged and left alone. A commitment certificate email that cannot be sent
- * at all, because its quote has no committed levy calculation or no request to
- * use user, is marked a permanent failure: no later tick can send it either.
+ * deduplicated against an earlier attempt), the retrieve quote link (a
+ * fresh single-use token — the emailed link's raw value is unrecoverable —
+ * with no Notify reference to vary, matching its initial send), the
+ * commitment certificate email, or the Natural England operations email,
+ * each rebuilt from the stored quote. A type with no sender is logged and
+ * left alone. A commitment certificate email that cannot be sent at all,
+ * because its quote has no levy calculation or no request to use user, is
+ * marked a permanent failure: no later tick can send it either.
  *
  * @param {object} params
  * @param {import('../../common/helpers/postgres.js').Db} params.db - the locked pooled client
