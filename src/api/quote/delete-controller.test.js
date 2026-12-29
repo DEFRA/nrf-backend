@@ -1,9 +1,8 @@
 import { audit } from '@defra/cdp-auditing'
-import { config } from '../../config.js'
 import { mockNotifyClient } from '../../test-utils/mock-notify-client.js'
 import { setupTestServer } from '../../test-utils/setup-test-server.js'
 import { unknownReference } from '../../test-utils/fixtures/quotePayloads.js'
-import { approvedEmailPatterns } from '../../test-utils/fixtures/quoteDelete.js'
+import { protectCommittedQuotes } from '../../test-utils/protect-committed-quotes.js'
 import {
   buildCommitmentCertificatePayload,
   createCommittedQuote,
@@ -193,20 +192,7 @@ describe('Delete quote endpoint', () => {
   })
 
   describe('while committed quotes are protected', () => {
-    const blockSetting = 'quoteDelete.blockCommittedQuotes'
-    const patternsSetting = 'quoteDelete.eligibleEmailPatterns'
-    const originalBlock = config.get(blockSetting)
-    const originalPatterns = config.get(patternsSetting)
-
-    beforeAll(() => {
-      config.set(blockSetting, true)
-      config.set(patternsSetting, approvedEmailPatterns)
-    })
-
-    afterAll(() => {
-      config.set(blockSetting, originalBlock)
-      config.set(patternsSetting, originalPatterns)
-    })
+    protectCommittedQuotes()
 
     it.each([
       {

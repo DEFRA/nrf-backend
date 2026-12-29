@@ -1,11 +1,10 @@
-import { config } from '../../config.js'
 import { routePath } from '../../routes/quote.js'
 import { setupTestServer } from '../../test-utils/setup-test-server.js'
 import { boundaryGeojson } from '../../test-utils/fixtures/boundaryGeojson.js'
 import { levyEndpointHandler } from '../../test-utils/levy-endpoint.js'
 import { setupMswServer } from '../../test-utils/setup-msw-server.js'
 import { mockNotifyClient } from '../../test-utils/mock-notify-client.js'
-import { approvedEmailPatterns } from '../../test-utils/fixtures/quoteDelete.js'
+import { protectCommittedQuotes } from '../../test-utils/protect-committed-quotes.js'
 import {
   createQuote,
   getDeleteEligibility,
@@ -102,20 +101,7 @@ describe('Get all quotes endpoint', () => {
   })
 
   describe('while committed quotes are protected', () => {
-    const blockSetting = 'quoteDelete.blockCommittedQuotes'
-    const patternsSetting = 'quoteDelete.eligibleEmailPatterns'
-    const originalBlock = config.get(blockSetting)
-    const originalPatterns = config.get(patternsSetting)
-
-    beforeAll(() => {
-      config.set(blockSetting, true)
-      config.set(patternsSetting, approvedEmailPatterns)
-    })
-
-    afterAll(() => {
-      config.set(blockSetting, originalBlock)
-      config.set(patternsSetting, originalPatterns)
-    })
+    protectCommittedQuotes()
 
     it('lists only a committed quote with no approved email as not deletable', async () => {
       const eligibility = await getDeleteEligibility({ server: getServer() })
