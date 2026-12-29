@@ -1,8 +1,7 @@
 import { routePath } from '../../routes/quote.js'
 import { setupTestServer } from '../../test-utils/setup-test-server.js'
 import { boundaryGeojson } from '../../test-utils/fixtures/boundaryGeojson.js'
-import { levyEndpointHandler } from '../../test-utils/levy-endpoint.js'
-import { setupMswServer } from '../../test-utils/setup-msw-server.js'
+import { setupImpactAssessorMswServer } from '../../test-utils/impact-assessor-handlers.js'
 import { mockNotifyClient } from '../../test-utils/mock-notify-client.js'
 import { protectCommittedQuotes } from '../../test-utils/protect-committed-quotes.js'
 import {
@@ -31,7 +30,7 @@ const sendPostRequest = ({ server }) => {
 }
 
 describe('Get all quotes endpoint', () => {
-  setupMswServer(levyEndpointHandler())
+  setupImpactAssessorMswServer()
 
   const getServer = setupTestServer()
 

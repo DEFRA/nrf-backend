@@ -1,3 +1,4 @@
+import { http } from 'msw'
 import { audit } from '@defra/cdp-auditing'
 import { mockNotifyClient } from '../../test-utils/mock-notify-client.js'
 import { setupTestServer } from '../../test-utils/setup-test-server.js'
@@ -19,13 +20,16 @@ import {
   uniqueApprovedEmail,
   uniqueCommitmentUser
 } from '../../test-utils/quote-request-helpers.js'
-import { setupImpactAssessorMswServer } from '../../test-utils/impact-assessor-handlers.js'
+import {
+  edpUrl,
+  setupImpactAssessorMswServer
+} from '../../test-utils/impact-assessor-handlers.js'
 
 vi.mock('@defra/cdp-auditing')
 vi.mock('../../services/send-email/notify-client.js')
 vi.mock('../../services/sns/publish-event.js')
 
-setupImpactAssessorMswServer()
+const mswServer = setupImpactAssessorMswServer()
 
 describe('Delete quote endpoint', () => {
   const getServer = setupTestServer()
@@ -240,8 +244,14 @@ describe('Delete quote endpoint', () => {
       const { reference } = JSON.parse((await createQuote(server)).payload)
       await sendImpactAssessment({ server, reference })
 
+      // The certificate looks up the EDP before it reaches the database, so the
+      // delete waits for that lookup. Sent together, the delete nearly always wins.
+      // The handler returns nothing, which leaves the answer to the default one
+      const edpLookup = Promise.withResolvers()
+      mswServer.use(http.get(edpUrl(), () => edpLookup.resolve()))
+
       const [deletion, certificate] = await Promise.all([
-        sendDeleteRequest({ server, reference }),
+        edpLookup.promise.then(() => sendDeleteRequest({ server, reference })),
         sendCommitmentCertificateRequest({
           server,
           reference,

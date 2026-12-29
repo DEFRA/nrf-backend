@@ -1,4 +1,5 @@
 import { delay, http, HttpResponse } from 'msw'
+import { onTestFinished } from 'vitest'
 
 import { config } from '../../config.js'
 import { statusCodes } from '../../common/constants/status-codes.js'
@@ -11,15 +12,20 @@ import {
 import {
   boundaryLpasHandler,
   boundaryLpasUrl,
+  edpUrl,
   failedBoundaryLpasHandler,
   recordingBoundaryLpasHandler,
   UNNAMED_LPA_ERROR,
   unnamedLpaBoundaryLpasHandler
 } from '../../test-utils/impact-assessor-handlers.js'
 import { createLogger } from '../../common/helpers/logging/logger.js'
-import { testEdpCapacity } from '../../test-utils/fixtures/capacity.js'
+import {
+  edpResponse,
+  testEdpCapacity,
+  testEdpId
+} from '../../test-utils/fixtures/capacity.js'
 import { mockEdpLookup } from '../../test-utils/capacity-test-helpers.js'
-import { mockLevyEndpoint } from '../../test-utils/levy-endpoint.js'
+import { levyUrl, mockLevyEndpoint } from '../../test-utils/levy-endpoint.js'
 import { quoteLevy } from '../../test-utils/fixtures/quotePayloads.js'
 
 const mswServer = setupMswServer()
@@ -34,10 +40,27 @@ const {
   recalculateLevy
 } = await import('./impact-assessor.js')
 
+const testApiKey = 'ia-secret-key'
 const CHECK_BOUNDARY_URL = 'http://localhost:8085/check-boundary'
 
 const mockCheckBoundary = (handler) =>
   mswServer.use(http.post(CHECK_BOUNDARY_URL, handler))
+
+/** A successful response whose body is not JSON */
+const notJson = () => new HttpResponse('Bad gateway', { status: 200 })
+
+/**
+ * Makes calls that have a timeout give up quickly, until the test finishes.
+ * @returns {import('vitest').MockInstance<typeof AbortSignal.timeout>} records the timeouts the calls asked for
+ */
+const shortenTimeouts = () => {
+  const shortSignal = AbortSignal.timeout.bind(AbortSignal, 50)
+  const timeout = vi
+    .spyOn(AbortSignal, 'timeout')
+    .mockImplementation(() => shortSignal())
+  onTestFinished(() => timeout.mockRestore())
+  return timeout
+}
 
 describe('getImpactAssessorUrl', () => {
   const originalEnv = process.env.ENVIRONMENT
@@ -352,7 +375,7 @@ describe('checkBoundary', () => {
         return 'x-cdp-request-id'
       }
       if (key === 'impactAssessorApiKey') {
-        return 'ia-secret-key'
+        return testApiKey
       }
       return null
     })
@@ -374,7 +397,7 @@ describe('checkBoundary', () => {
       'application/geo+json'
     )
 
-    expect(capturedRequest.headers.get('x-api-key')).toBe('ia-secret-key')
+    expect(capturedRequest.headers.get('x-api-key')).toBe(testApiKey)
   })
 })
 
@@ -685,22 +708,14 @@ describe('compareBoundaries', () => {
 })
 
 describe('getBoundaryLpaNames', () => {
-  const LOOKUP_TIMEOUT_MS = 50
+  const originalApiKey = config.get('impactAssessorApiKey')
 
   beforeEach(() => {
-    vi.spyOn(config, 'get').mockImplementation((key) => {
-      if (key === 'impactAssessor.boundaryLpasTimeoutMs') {
-        return LOOKUP_TIMEOUT_MS
-      }
-      if (key === 'impactAssessorApiKey') {
-        return 'ia-secret-key'
-      }
-      return null
-    })
-    delete process.env.ENVIRONMENT
+    config.set('impactAssessorApiKey', testApiKey)
   })
 
   afterEach(() => {
+    config.set('impactAssessorApiKey', originalApiKey)
     mswServer.events.removeAllListeners()
   })
 
@@ -715,7 +730,7 @@ describe('getBoundaryLpaNames', () => {
     const lpaNames = await getBoundaryLpaNames(boundaryGeometryWgs84)
 
     expect(lpaNames).toEqual(QUOTE_LPA_NAMES)
-    expect(apiKey).toBe('ia-secret-key')
+    expect(apiKey).toBe(testApiKey)
     expect(requests).toEqual([{ boundary: boundaryGeometryWgs84 }])
   })
 
@@ -745,23 +760,24 @@ describe('getBoundaryLpaNames', () => {
     },
     {
       case: 'the response is not JSON',
-      handler: () =>
-        http.post(
-          boundaryLpasUrl(),
-          () => new HttpResponse('Bad gateway', { status: 200 })
-        )
-    },
-    {
-      case: 'it does not answer in time',
-      handler: () =>
-        http.post(boundaryLpasUrl(), async () => {
-          await delay('infinite')
-        })
+      handler: () => http.post(boundaryLpasUrl(), notJson)
     }
   ])('should return null when $case', async ({ handler }) => {
     mswServer.use(handler())
 
     expect(await getBoundaryLpaNames(boundaryGeometryWgs84)).toBeNull()
+  })
+
+  it('should return null when it does not answer within 10 seconds', async () => {
+    const timeout = shortenTimeouts()
+    mswServer.use(
+      http.post(boundaryLpasUrl(), async () => {
+        await delay('infinite')
+      })
+    )
+
+    expect(await getBoundaryLpaNames(boundaryGeometryWgs84)).toBeNull()
+    expect(timeout).toHaveBeenCalledWith(10_000)
   })
 
   it("should log the impact assessor's error code when it responds with an error", async () => {
@@ -780,8 +796,7 @@ describe('getBoundaryLpaNames', () => {
 })
 
 describe('getEdpCapacity', () => {
-  const edpId = 1
-  const edpUrl = `http://localhost:8085/edps/${edpId}`
+  const edpId = testEdpId
 
   it('should return the capacity of the EDP', async () => {
     const edpIdsLookedUp = mockEdpLookup({ mswServer })
@@ -813,16 +828,8 @@ describe('getEdpCapacity', () => {
   })
 
   it('should throw a bad gateway when the impact assessor returns no capacity', async () => {
-    mswServer.use(http.get(edpUrl, () => HttpResponse.json({ id: edpId })))
-
-    await expect(getEdpCapacity({ edpId })).rejects.toMatchObject({
-      output: { statusCode: statusCodes.badGateway }
-    })
-  })
-
-  it('should throw a bad gateway when the response is not JSON', async () => {
     mswServer.use(
-      http.get(edpUrl, () => new HttpResponse('Bad gateway', { status: 200 }))
+      http.get(edpUrl(), () => HttpResponse.json(edpResponse({ edpId })))
     )
 
     await expect(getEdpCapacity({ edpId })).rejects.toMatchObject({
@@ -830,12 +837,34 @@ describe('getEdpCapacity', () => {
     })
   })
 
-  it('should throw a bad gateway when the impact assessor cannot be reached', async () => {
-    mswServer.use(http.get(edpUrl, () => HttpResponse.error()))
+  it('should throw a bad gateway when the response is not JSON', async () => {
+    mswServer.use(http.get(edpUrl(), notJson))
 
     await expect(getEdpCapacity({ edpId })).rejects.toMatchObject({
       output: { statusCode: statusCodes.badGateway }
     })
+  })
+
+  it('should throw a bad gateway when the impact assessor cannot be reached', async () => {
+    mswServer.use(http.get(edpUrl(), () => HttpResponse.error()))
+
+    await expect(getEdpCapacity({ edpId })).rejects.toMatchObject({
+      output: { statusCode: statusCodes.badGateway }
+    })
+  })
+
+  it('should throw a bad gateway when the impact assessor does not answer within 10 seconds', async () => {
+    const timeout = shortenTimeouts()
+    mswServer.use(
+      http.get(edpUrl(), async () => {
+        await delay('infinite')
+      })
+    )
+
+    await expect(getEdpCapacity({ edpId })).rejects.toMatchObject({
+      output: { statusCode: statusCodes.badGateway }
+    })
+    expect(timeout).toHaveBeenCalledWith(10_000)
   })
 })
 
@@ -887,11 +916,7 @@ describe('recalculateLevy', () => {
   })
 
   it('should throw a bad gateway when the impact assessor cannot be reached', async () => {
-    mswServer.use(
-      http.post('http://localhost:8085/levy/recalculate', () =>
-        HttpResponse.error()
-      )
-    )
+    mswServer.use(http.post(levyUrl(), () => HttpResponse.error()))
 
     await expect(recalculateLevy(levyRequest)).rejects.toMatchObject({
       output: { statusCode: statusCodes.badGateway }
@@ -899,25 +924,17 @@ describe('recalculateLevy', () => {
   })
 
   it('should throw a bad gateway when the response is not JSON', async () => {
-    mswServer.use(
-      http.post(
-        'http://localhost:8085/levy/recalculate',
-        () => new HttpResponse('Bad gateway', { status: 200 })
-      )
-    )
+    mswServer.use(http.post(levyUrl(), notJson))
 
     await expect(recalculateLevy(levyRequest)).rejects.toMatchObject({
       output: { statusCode: statusCodes.badGateway }
     })
   })
 
-  it('should throw a bad gateway when the impact assessor does not answer in time', async () => {
-    vi.spyOn(config, 'get').mockImplementation((key) =>
-      key === 'impactAssessor.levyTimeoutMs' ? 50 : null
-    )
-    delete process.env.ENVIRONMENT
+  it('should throw a bad gateway when the impact assessor does not answer within 10 seconds', async () => {
+    const timeout = shortenTimeouts()
     mswServer.use(
-      http.post('http://localhost:8085/levy/recalculate', async () => {
+      http.post(levyUrl(), async () => {
         await delay('infinite')
       })
     )
@@ -925,5 +942,6 @@ describe('recalculateLevy', () => {
     await expect(recalculateLevy(levyRequest)).rejects.toMatchObject({
       output: { statusCode: statusCodes.badGateway }
     })
+    expect(timeout).toHaveBeenCalledWith(10_000)
   })
 })

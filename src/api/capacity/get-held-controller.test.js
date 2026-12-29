@@ -1,8 +1,10 @@
-import { randomInt } from 'node:crypto'
 import { mockNotifyClient } from '../../test-utils/mock-notify-client.js'
 import { setupImpactAssessorMswServer } from '../../test-utils/impact-assessor-handlers.js'
 import { setupTestServer } from '../../test-utils/setup-test-server.js'
-import { insertQuoteRow } from '../../test-utils/capacity-test-helpers.js'
+import {
+  insertQuoteRow,
+  uniqueEdpId
+} from '../../test-utils/capacity-test-helpers.js'
 import {
   amendedUnits,
   heldUnits,
@@ -31,7 +33,7 @@ describe('Capacity held endpoint', () => {
   beforeEach(() => {
     server = getServer()
     db = server.pg
-    edpId = randomInt(1_000_000, 2_000_000_000)
+    edpId = uniqueEdpId()
     insertedReferences = []
   })
 
@@ -69,7 +71,7 @@ describe('Capacity held endpoint', () => {
 
     /**
      * Submits a request to use in the test's EDP, to be deleted after the test.
-     * @param {Omit<Parameters<typeof createCommittedQuote>[0], 'server' | 'edpId'>} answers
+     * @param {import('../../test-utils/quote-request-helpers.js').CommitmentAnswers} answers
      * @returns {Promise<string>} the quote's reference
      */
     const submitRequestToUse = async (answers) => {

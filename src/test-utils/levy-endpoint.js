@@ -2,7 +2,10 @@ import { http, HttpResponse } from 'msw'
 import { getImpactAssessorUrl } from '../services/impact-assessor/impact-assessor.js'
 import { quoteLevy } from './fixtures/quotePayloads.js'
 
-const LEVY_URL = `${getImpactAssessorUrl()}/levy/recalculate`
+/**
+ * @returns {string} the impact assessor's levy calculation URL
+ */
+export const levyUrl = () => `${getImpactAssessorUrl()}/levy/recalculate`
 
 /**
  * A handler for the impact assessor's levy endpoint, for setupMswServer, so
@@ -19,7 +22,7 @@ export const levyEndpointHandler = ({
   status = 200,
   requests = []
 } = {}) =>
-  http.post(LEVY_URL, async ({ request }) => {
+  http.post(levyUrl(), async ({ request }) => {
     requests.push(await request.json())
     return status === 200
       ? HttpResponse.json(levy)

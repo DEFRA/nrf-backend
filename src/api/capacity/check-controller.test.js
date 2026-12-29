@@ -8,15 +8,19 @@ import {
 import {
   amendedUnits,
   capacityOutcome,
-  originalUnits
+  originalUnits,
+  remainingUnits,
+  secondAmendedUnits
 } from '../../test-utils/fixtures/capacity.js'
 import {
   checkCapacity,
+  commitAmendedDevelopment,
   createCommittedQuote
 } from '../../test-utils/quote-request-helpers.js'
 import {
   leaveRemainingCapacity,
-  mockEdpLookup
+  mockEdpLookup,
+  uniqueEdpId
 } from '../../test-utils/capacity-test-helpers.js'
 
 vi.mock('@defra/cdp-auditing')
@@ -49,11 +53,10 @@ describe('Capacity check endpoint', () => {
 
   beforeEach(() => {
     mockNotifyClient()
-    mockEdpLookup({ mswServer })
   })
 
   it('should return enough_capacity when the units fit the remaining capacity', async () => {
-    const edpIdsLookedUp = await leaveRemaining(500)
+    const edpIdsLookedUp = await leaveRemaining(remainingUnits)
 
     expect(await check({ housingUnits: 10, edpId })).toEqual({
       statusCode: 200,
@@ -79,7 +82,7 @@ describe('Capacity check endpoint', () => {
         server: getServer(),
         units: originalUnits
       })
-      await leaveRemaining(500)
+      await leaveRemaining(remainingUnits)
     })
 
     it('should compare only the units added to the original certificate', async () => {
@@ -118,7 +121,7 @@ describe('Capacity check endpoint', () => {
         server: getServer(),
         mswServer,
         edpId: otherEdpId,
-        remaining: 500
+        remaining: remainingUnits
       })
 
       expect(
@@ -147,6 +150,29 @@ describe('Capacity check endpoint', () => {
         })
       }
     )
+  })
+
+  it('should compare only the units added to those an earlier amendment committed', async () => {
+    const server = getServer()
+    const ownEdpId = uniqueEdpId()
+    const { original } = await commitAmendedDevelopment({
+      server,
+      edpId: ownEdpId
+    })
+    await leaveRemainingCapacity({
+      server,
+      mswServer,
+      edpId: ownEdpId,
+      remaining: secondAmendedUnits - amendedUnits
+    })
+
+    expect(
+      await check({
+        housingUnits: secondAmendedUnits,
+        originalNrlReference: original,
+        edpId: ownEdpId
+      })
+    ).toEqual({ statusCode: 200, body: { outcome: capacityOutcome.enough } })
   })
 
   // The schema's rules are tested in nrf-library; this shows it is applied

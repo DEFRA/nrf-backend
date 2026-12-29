@@ -4,6 +4,11 @@ import { statusCodes } from '../common/constants/status-codes.js'
 import { routePath } from '../routes/quote.js'
 import { generateToken } from '../common/helpers/token/generate-token.js'
 import {
+  amendedUnits,
+  levyAmendment,
+  originalUnits
+} from './fixtures/capacity.js'
+import {
   commitmentLevy,
   commitmentOrganisation,
   commitmentRequestToUse,
@@ -395,30 +400,29 @@ export const getUserOrganisationRows = async ({ server, organisationId }) => {
 }
 
 /**
- * Creates a quote and its commitment certificate, throwing with the response
- * when the certificate is refused.
- * @param {object} params
- * @param {import('@hapi/hapi').Server} params.server
- * @param {number} [params.units] the certificate's housing units, the shared commitment levy's when left out
- * @param {number} [params.edpId] the EDP of the accepted levy, the quote's own when not given
- * @param {import('../services/db/quotes/quote-row-mapper.js').RequestToUseAmendment} [params.amendment] not an amendment when not given
- * @param {string} [params.email] the address the quote is created with, the shared quote payload's when not given
- * @param {string} [params.certificateEmail] the Defra ID address the certificate is created with, one nobody else has used when not given
- * @returns {Promise<string>} the committed quote's reference
+ * What a request to use commits to.
+ * @typedef {object} CommitmentAnswers
+ * @property {number} [units] the certificate's housing units, the shared commitment levy's when not given
+ * @property {number} [edpId] the EDP of the accepted levy, the quote's own when not given
+ * @property {import('../services/db/quotes/quote-row-mapper.js').RequestToUseAmendment} [amendment] not an amendment when not given
+ * @property {string} [certificateEmail] the Defra ID address the certificate is created with, one nobody else has used when not given
  */
-export const createCommittedQuote = async ({
+
+/**
+ * Sends the request that completes request to use for the given housing units,
+ * as a user no other test has used.
+ * @param {{ server: import('@hapi/hapi').Server, reference: string } & CommitmentAnswers} params
+ * @returns {Promise<import('@hapi/hapi').ServerInjectResponse>}
+ */
+export const commitUnits = ({
   server,
+  reference,
   units = commitmentLevy.units,
   edpId = commitmentLevy.edpId,
   amendment = commitmentRequestToUse.amendment,
-  email,
   certificateEmail
-}) => {
-  const { reference } = JSON.parse(
-    (await createQuote(server, email ? { email } : {})).payload
-  )
-  await sendImpactAssessment({ server, reference })
-  const response = await sendCommitmentCertificateRequest({
+}) =>
+  sendCommitmentCertificateRequest({
     server,
     reference,
     payload: uniqueUserCommitmentCertificatePayload({
@@ -429,12 +433,37 @@ export const createCommittedQuote = async ({
       })
     })
   })
+
+/**
+ * Creates a quote and its commitment certificate, throwing with the response
+ * when the certificate is refused.
+ * @param {{ server: import('@hapi/hapi').Server, email?: string } & CommitmentAnswers} params - email is
+ *   the address the quote is created with, the shared quote payload's when not given
+ * @returns {Promise<string>} the committed quote's reference
+ */
+export const createCommittedQuote = async ({ server, email, ...answers }) => {
+  const reference = await createQuoteWithEdps(server, email ? { email } : {})
+  const response = await commitUnits({ server, reference, ...answers })
   if (response.statusCode !== statusCodes.ok) {
     throw new Error(
       `Committing ${reference} failed with ${response.statusCode}: ${response.payload}`
     )
   }
   return reference
+}
+
+/**
+ * Creates a quote and submits its request to use, which may be refused.
+ * @param {{ server: import('@hapi/hapi').Server } & CommitmentAnswers} params
+ * @returns {Promise<{ statusCode: number, outcome?: string }>}
+ */
+export const submitNewQuote = async ({ server, ...answers }) => {
+  const reference = await createQuoteWithEdps(server)
+  const response = await commitUnits({ server, reference, ...answers })
+  return {
+    statusCode: response.statusCode,
+    outcome: response.payload && JSON.parse(response.payload).outcome
+  }
 }
 
 /**
@@ -472,6 +501,26 @@ export const getDeleteEligibility = async ({ server }) => {
     internal: deleteEligible.get(internalReference),
     uncommitted: deleteEligible.get(reference)
   }
+}
+
+/**
+ * Commits an original for originalUnits, then its amendment for amendedUnits.
+ * @param {{ server: import('@hapi/hapi').Server, edpId: number }} params
+ * @returns {Promise<{ original: string, firstAmendment: string }>} their references
+ */
+export const commitAmendedDevelopment = async ({ server, edpId }) => {
+  const original = await createCommittedQuote({
+    server,
+    edpId,
+    units: originalUnits
+  })
+  const firstAmendment = await createCommittedQuote({
+    server,
+    edpId,
+    units: amendedUnits,
+    amendment: { ...levyAmendment, originalNrlReference: original }
+  })
+  return { original, firstAmendment }
 }
 
 /**

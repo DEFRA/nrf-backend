@@ -10,8 +10,9 @@ import { idParamSchema } from '../validation/id-param-schema.js'
  *     summary: Get the housing units ring fenced in an EDP
  *     description: >
  *       The units held by commitment certificates for quotes in the EDP, as
- *       the capacity check counts them: an amendment of a committed original
- *       holds only the units it adds. EDPs belong to the impact assessor, so
+ *       the capacity check counts them: a development whose original
+ *       certificate has been amended counts once, at the most units on any of
+ *       its certificates. EDPs belong to the impact assessor, so
  *       an id it does not know holds 0 units rather than being not found.
  *     parameters:
  *       - in: path

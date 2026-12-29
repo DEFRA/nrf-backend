@@ -1,6 +1,7 @@
 import { http, HttpResponse } from 'msw'
 
 import { getImpactAssessorUrl } from '../services/impact-assessor/impact-assessor.js'
+import { ampleEdpCapacity, edpResponse } from './fixtures/capacity.js'
 import { QUOTE_LPA_NAMES } from './fixtures/lpas.js'
 import { levyEndpointHandler } from './levy-endpoint.js'
 import { setupMswServer } from './setup-msw-server.js'
@@ -28,6 +29,22 @@ export const UNNAMED_LPA_ERROR = Object.freeze({
  * @returns {string} the impact assessor's LPA lookup URL
  */
 export const boundaryLpasUrl = () => `${getImpactAssessorUrl()}/boundary-lpas`
+
+/**
+ * @returns {string} the impact assessor's EDP lookup URL, for any EDP
+ */
+export const edpUrl = () => `${getImpactAssessorUrl()}/edps/:edpId`
+
+/**
+ * Answers the impact assessor's EDP lookup with room for every request to use.
+ * @returns {import('msw').RequestHandler}
+ */
+const ampleEdpCapacityHandler = () =>
+  http.get(edpUrl(), ({ params }) =>
+    HttpResponse.json(
+      edpResponse({ edpId: params.edpId, capacity: ampleEdpCapacity })
+    )
+  )
 
 /**
  * Answers the impact assessor's LPA lookup with the given names, and keeps
@@ -73,12 +90,18 @@ export const unnamedLpaBoundaryLpasHandler = () =>
 /**
  * Sets up an MSW server for a test file that creates quotes through
  * POST /quotes, which prices the levy and looks up the quote's LPAs from the
- * impact assessor. Every levy request answers with `quoteLevy` and every LPA
- * lookup with `QUOTE_LPA_NAMES`, unless a test overrides them with
- * `server.use(...)`.
+ * impact assessor, or completes request to use, which looks up the EDP's
+ * capacity. Every levy request answers with `quoteLevy`, every LPA lookup with
+ * `QUOTE_LPA_NAMES` and every EDP lookup with `ampleEdpCapacity`, unless a test
+ * overrides them with `server.use(...)`.
  *
  * @param {...import('msw').RequestHandler} handlers more handlers, used before the defaults
  * @returns {import('msw/node').SetupServer}
  */
 export const setupImpactAssessorMswServer = (...handlers) =>
-  setupMswServer(...handlers, levyEndpointHandler(), boundaryLpasHandler())
+  setupMswServer(
+    ...handlers,
+    levyEndpointHandler(),
+    boundaryLpasHandler(),
+    ampleEdpCapacityHandler()
+  )

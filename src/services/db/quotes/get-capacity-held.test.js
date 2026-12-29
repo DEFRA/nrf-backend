@@ -1,18 +1,19 @@
 import { setupTestServer } from '../../../test-utils/setup-test-server.js'
 import {
   capacityAddedBy,
+  insertAmendedDevelopment,
   insertQuoteRow,
   moveQuoteToEdp
 } from '../../../test-utils/capacity-test-helpers.js'
 import {
   amendedUnits,
   levyAmendment,
-  originalUnits
+  originalUnits,
+  secondAmendedUnits,
+  testEdpId as edpId
 } from '../../../test-utils/fixtures/capacity.js'
 
 vi.mock('../../sns/publish-event.js')
-
-const edpId = 1
 
 describe('dbGetCapacityHeld', () => {
   const getServer = setupTestServer()
@@ -90,16 +91,7 @@ describe('dbGetCapacityHeld', () => {
   })
 
   it('should add only the units an amendment adds to its original', async () => {
-    const added = await addedBy(async (db) => {
-      const originalNrlReference = await insertQuoteRow({
-        db,
-        answers: { units: originalUnits }
-      })
-      await insertQuoteRow({
-        db,
-        answers: { units: amendedUnits, originalNrlReference, ...levyAmendment }
-      })
-    })
+    const added = await addedBy(insertAmendedDevelopment)
 
     expect(added).toBe(amendedUnits)
   })
@@ -164,6 +156,22 @@ describe('dbGetCapacityHeld', () => {
       expect(added).toBe(expected)
     }
   )
+
+  it('should count a development amended twice once, at the most units on any certificate', async () => {
+    const added = await addedBy(async (db) => {
+      const { original } = await insertAmendedDevelopment(db)
+      await insertQuoteRow({
+        db,
+        answers: {
+          units: secondAmendedUnits,
+          originalNrlReference: original,
+          ...levyAmendment
+        }
+      })
+    })
+
+    expect(added).toBe(secondAmendedUnits)
+  })
 
   it('should count a quote with no units as none', async () => {
     const added = await addedBy((db) =>
