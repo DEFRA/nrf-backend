@@ -18,6 +18,10 @@ const logger = createLogger()
 const COMPARE_BOUNDARIES_PATH = '/compare-boundaries'
 const BOUNDARY_LPAS_PATH = '/boundary-lpas'
 
+// How long to wait for the LPA, EDP and levy lookups. Saving a quote or
+// submitting a request to use waits for them.
+const LOOKUP_TIMEOUT_MS = 10_000
+
 // Local planning authority names are well within this limit
 const maxLpaNameLength = 255
 
@@ -311,9 +315,7 @@ export async function getBoundaryLpaNames(boundary) {
       method: 'POST',
       headers: impactAssessorHeaders({ 'Content-Type': 'application/json' }),
       body: JSON.stringify({ boundary }),
-      signal: AbortSignal.timeout(
-        config.get('impactAssessor.boundaryLpasTimeoutMs')
-      )
+      signal: AbortSignal.timeout(LOOKUP_TIMEOUT_MS)
     })
 
     if (!response.ok) {
@@ -345,11 +347,14 @@ const edpResponseSchema = Joi.object({
 /**
  * @param {string} url
  * @returns {Promise<Response>}
- * @throws {import('@hapi/boom').Boom} 502 when the impact assessor cannot be reached
+ * @throws {import('@hapi/boom').Boom} 502 when the impact assessor cannot be reached or does not answer in time
  */
 async function fetchEdp(url) {
   try {
-    return await fetch(url, { headers: impactAssessorHeaders() })
+    return await fetch(url, {
+      headers: impactAssessorHeaders(),
+      signal: AbortSignal.timeout(LOOKUP_TIMEOUT_MS)
+    })
   } catch (error) {
     logger.error(error, `Error calling impact assessor - url: ${url}`)
     throw Boom.badGateway(`Impact assessor unreachable - url: ${url}`)
@@ -360,7 +365,7 @@ async function fetchEdp(url) {
  * The housing units an EDP can commit to.
  * @param {{ edpId: number }} params
  * @returns {Promise<number>}
- * @throws {import('@hapi/boom').Boom} 404 when the impact assessor has no such EDP, 502 when it fails, cannot be reached or returns no valid capacity
+ * @throws {import('@hapi/boom').Boom} 404 when the impact assessor has no such EDP, 502 when it fails, cannot be reached, does not answer in time or returns no valid capacity
  */
 export async function getEdpCapacity({ edpId }) {
   const url = `${getImpactAssessorUrl()}/edps/${edpId}`
@@ -427,7 +432,7 @@ async function postLevyRequest({ url, body }) {
       method: 'POST',
       headers: impactAssessorHeaders({ 'Content-Type': 'application/json' }),
       body: JSON.stringify(body),
-      signal: AbortSignal.timeout(config.get('impactAssessor.levyTimeoutMs'))
+      signal: AbortSignal.timeout(LOOKUP_TIMEOUT_MS)
     })
   } catch (error) {
     logger.error(error, `Error calling impact assessor - url: ${url}`)

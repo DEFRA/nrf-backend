@@ -4,6 +4,7 @@ import {
   dbCreateCommitmentCertificate,
   COMMITMENT_CERTIFICATE_CREATED
 } from '../../services/db/quotes/create-commitment-certificate.js'
+import { getEdpCapacity } from '../../services/impact-assessor/impact-assessor.js'
 import { dbGetQuote } from '../../services/db/quotes/get-quote.js'
 import { sendCertificateCreatedEmails } from './helpers/send-certificate-created-emails.js'
 import { auditCommitmentCertificate } from './helpers/audit-commitment-certificate.js'
@@ -11,6 +12,19 @@ import { publishReassessment } from './helpers/publish-reassessment.js'
 import { commitmentCertificateSchema } from './validation/commitment-certificate-schema.js'
 import { statusCodes } from '../../common/constants/status-codes.js'
 import { referenceParamSchema } from './validation/reference-param-schema.js'
+
+/**
+ * The response when the quote is unknown or already has a certificate.
+ *
+ * @param {object} params
+ * @param {import('../../common/helpers/postgres.js').Db} params.db
+ * @param {string} params.reference
+ * @returns {Promise<import('@hapi/boom').Boom>}
+ */
+const refuseCertificate = async ({ db, reference }) => {
+  const quote = await dbGetQuote({ db, reference })
+  return quote ? Boom.conflict() : Boom.notFound()
+}
 
 /**
  * @openapi
@@ -46,6 +60,14 @@ import { referenceParamSchema } from './validation/reference-param-schema.js'
  *       The template version, the organisation's name and the expiry date are
  *       saved with the certificate. GET /quotes/{reference} returns them as the
  *       quote's commitmentCertificate.
+ *
+ *       The certificate holds the levy's units in its EDP, so the EDP's
+ *       capacity is checked before anything is kept: an amendment of a
+ *       committed original needs room only for the units it adds. An amendment
+ *       that names another amendment is saved with their original's reference,
+ *       so the development is counted once. Requests for the same EDP are
+ *       checked one at a time. When there is not enough, the response is 422,
+ *       nothing is saved or sent and the remaining capacity is unchanged.
  *
  *       Once everything is saved, the request to use confirmation email is
  *       sent to the email address of the Defra ID account that completed
@@ -204,7 +226,7 @@ import { referenceParamSchema } from './validation/reference-param-schema.js'
  *                   originalNrlReference:
  *                     type: string
  *                     pattern: ^NRL-\d{6}$
- *                     description: Required when isOriginalNrl is true, forbidden otherwise
+ *                     description: Required when isOriginalNrl is true, forbidden otherwise. When it names an amendment, the reference of its original is saved instead
  *               quote:
  *                 type: object
  *                 description: The quote answers as they stand in the user's session
@@ -242,11 +264,23 @@ import { referenceParamSchema } from './validation/reference-param-schema.js'
  *       400:
  *         description: Reference format or body is invalid
  *       404:
- *         description: Quote not found
+ *         description: Quote not found, or the impact assessor has no EDP with the levy's id
  *       409:
  *         description: A commitment certificate has already been created for the quote
+ *       422:
+ *         description: The EDP does not have enough capacity remaining for the units
+ *         content:
+ *           application/json:
+ *             schema:
+ *               type: object
+ *               properties:
+ *                 outcome:
+ *                   type: string
+ *                   enum: [not_enough_capacity]
  *       500:
  *         description: The new email of a known Defra ID user belongs to a user with a different Defra ID
+ *       502:
+ *         description: The impact assessor failed, could not be reached or did not answer in time when looking up the EDP's capacity
  */
 export const commitmentCertificateController = {
   options: {
@@ -269,11 +303,13 @@ export const commitmentCertificateController = {
       templateVersion
     } = request.payload
 
+    const edpCapacity = await getEdpCapacity({ edpId: levy.edpId })
     const { outcome, certificate, impactRequestedAt } =
       await dbCreateCommitmentCertificate({
         db: request.pg,
         reference,
         levy,
+        edpCapacity,
         user,
         organisation,
         answers: { developerFullName, address, amendment, quote: quoteAnswers },
@@ -282,8 +318,7 @@ export const commitmentCertificateController = {
       })
 
     if (outcome !== COMMITMENT_CERTIFICATE_CREATED) {
-      const quote = await dbGetQuote({ db: request.pg, reference })
-      return quote ? Boom.conflict() : Boom.notFound()
+      return refuseCertificate({ db: request.pg, reference })
     }
 
     await sendCertificateCreatedEmails({ db: request.pg, reference, levy })

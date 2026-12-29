@@ -1,20 +1,6 @@
 import { capacityCheckSchema } from '@defra/nrf-library'
-import { dbGetCapacityHeld } from '../../services/db/quotes/get-capacity-held.js'
-import { dbGetCommittedQuoteUnits } from '../../services/db/quotes/get-committed-quote-units.js'
+import { assessEdpCapacity } from '../../services/impact-assessor/capacity/assess-edp-capacity.js'
 import { getEdpCapacity } from '../../services/impact-assessor/impact-assessor.js'
-import { assessCapacity } from './assess-capacity.js'
-
-/**
- * @param {object} params
- * @param {import('../../common/helpers/postgres.js').Db} params.db
- * @param {string} [params.originalNrlReference]
- * @param {number} params.edpId
- * @returns {Promise<number | null>} the original certificate's units, or null when there is no committed original in the EDP
- */
-const getOriginalUnits = ({ db, originalNrlReference, edpId }) =>
-  originalNrlReference
-    ? dbGetCommittedQuoteUnits({ db, reference: originalNrlReference, edpId })
-    : Promise.resolve(null)
 
 /**
  * @openapi
@@ -27,7 +13,8 @@ const getOriginalUnits = ({ db, originalNrlReference, edpId }) =>
  *       Compares the housing units with the EDP's capacity, from the impact
  *       assessor, less the units held by commitment certificates for quotes
  *       in that EDP. For an amendment, send the original NRL reference: only
- *       the units added to the original certificate are compared, and when the
+ *       the units added to those already committed for the development, by the
+ *       original certificate or an amendment of it, are compared, and when the
  *       original certificate covers all the units the outcome is
  *       original_covers_units. A reference with no commitment certificate, or
  *       whose quote is in another EDP, is ignored and all the units are
@@ -68,7 +55,7 @@ const getOriginalUnits = ({ db, originalNrlReference, edpId }) =>
  *       404:
  *         description: The impact assessor has no EDP with that id
  *       502:
- *         description: The impact assessor failed or could not be reached
+ *         description: The impact assessor failed, could not be reached or did not answer in time
  */
 export const checkCapacityController = {
   options: {
@@ -78,17 +65,13 @@ export const checkCapacityController = {
   },
   async handler(request, h) {
     const { housingUnits, originalNrlReference, edpId } = request.payload
-    const db = request.pg
-    const [originalUnits, capacityHeld, edpCapacity] = await Promise.all([
-      getOriginalUnits({ db, originalNrlReference, edpId }),
-      dbGetCapacityHeld({ db, edpId }),
-      getEdpCapacity({ edpId })
-    ])
-    const outcome = assessCapacity({
+    const edpCapacity = await getEdpCapacity({ edpId })
+    const outcome = await assessEdpCapacity({
+      db: request.pg,
+      edpId,
+      edpCapacity,
       housingUnits,
-      originalUnits,
-      capacityHeld,
-      edpCapacity
+      originalNrlReference
     })
     return h.response({ outcome })
   }

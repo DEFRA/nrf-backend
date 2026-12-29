@@ -1,8 +1,23 @@
+import { randomInt } from 'node:crypto'
 import { http, HttpResponse } from 'msw'
 import { dbGetCapacityHeld } from '../services/db/quotes/get-capacity-held.js'
-import { testEdpCapacity } from './fixtures/capacity.js'
+import { dbGetAmendedDevelopmentUnits } from '../services/db/quotes/get-amended-development-units.js'
+import {
+  amendedUnits,
+  edpResponse,
+  levyAmendment,
+  originalUnits,
+  testEdpCapacity,
+  testEdpId
+} from './fixtures/capacity.js'
+import { edpUrl } from './impact-assessor-handlers.js'
 
-const EDP_URL = 'http://localhost:8085/edps/:edpId'
+/**
+ * An EDP no other test has used, so certificates that other test files and
+ * earlier runs committed cannot change its remaining capacity.
+ * @returns {number}
+ */
+export const uniqueEdpId = () => randomInt(1_000_000, 2_000_000_000)
 
 /**
  * @typedef {object} QuoteRowAnswers
@@ -11,7 +26,7 @@ const EDP_URL = 'http://localhost:8085/edps/:edpId'
  * @property {boolean} [isAmendment]
  * @property {boolean} [isOriginalNrl]
  * @property {string} [originalNrlReference]
- * @property {number} [edpId] the EDP the quote's levy is for, 1 when not given
+ * @property {number} [edpId] the EDP the quote's levy is for, testEdpId when not given
  */
 
 /**
@@ -50,7 +65,7 @@ export const insertQuoteRow = async ({
     isAmendment = false,
     isOriginalNrl,
     originalNrlReference,
-    edpId = 1
+    edpId = testEdpId
   }
 }) => {
   const { rows } = await db.query(
@@ -78,6 +93,29 @@ export const insertQuoteRow = async ({
     ]
   )
   return rows[0].reference
+}
+
+/**
+ * Inserts an original for originalUnits and its amendment for amendedUnits,
+ * both with commitment certificates.
+ *
+ * @param {import('../common/helpers/postgres.js').Db} db
+ * @returns {Promise<{ original: string, amendment: string }>} their references
+ */
+export const insertAmendedDevelopment = async (db) => {
+  const original = await insertQuoteRow({
+    db,
+    answers: { units: originalUnits }
+  })
+  const amendment = await insertQuoteRow({
+    db,
+    answers: {
+      units: amendedUnits,
+      originalNrlReference: original,
+      ...levyAmendment
+    }
+  })
+  return { original, amendment }
 }
 
 /**
@@ -124,6 +162,27 @@ export const capacityAddedBy = ({ pool, edpId, insertRows }) =>
   })
 
 /**
+ * The development units read for the reference insertRows returns, in a rolled
+ * back snapshot.
+ *
+ * @param {object} params
+ * @param {import('pg').Pool} params.pool
+ * @param {number} params.edpId
+ * @param {(db: import('../common/helpers/postgres.js').Db) => Promise<string>} params.insertRows
+ * @returns {Promise<import('../services/db/quotes/get-amended-development-units.js').AmendedDevelopmentUnits>}
+ */
+export const amendedDevelopmentUnitsOf = ({ pool, edpId, insertRows }) =>
+  inRolledBackSnapshot({
+    pool,
+    callback: async (db) =>
+      dbGetAmendedDevelopmentUnits({
+        db,
+        originalNrlReference: await insertRows(db),
+        edpId
+      })
+  })
+
+/**
  * Stubs the impact assessor's EDP lookup.
  *
  * @param {object} params
@@ -139,10 +198,10 @@ export const mockEdpLookup = ({
 }) => {
   const edpIdsLookedUp = []
   mswServer.use(
-    http.get(EDP_URL, ({ params }) => {
+    http.get(edpUrl(), ({ params }) => {
       edpIdsLookedUp.push(String(params.edpId))
       return status === 200
-        ? HttpResponse.json({ id: Number(params.edpId), capacity })
+        ? HttpResponse.json(edpResponse({ edpId: params.edpId, capacity }))
         : HttpResponse.json({ detail: 'error' }, { status })
     })
   )
