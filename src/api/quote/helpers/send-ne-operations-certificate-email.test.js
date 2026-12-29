@@ -7,7 +7,7 @@ import {
   NE_OPERATIONS_TEST_EMAIL_ADDRESS
 } from '../../../test-utils/fixtures/emails.js'
 import {
-  LPAS_NOT_RECORDED,
+  LPA_LOOKUP_FAILED,
   QUOTE_LPA_NAMES
 } from '../../../test-utils/fixtures/lpas.js'
 import {
@@ -40,8 +40,7 @@ const { id: QUOTE_ID, reference: REFERENCE } =
   commitmentCertificateEmailQuoteRow
 
 const storedQuote = mapQuoteRows([commitmentCertificateEmailQuoteRow])
-// A quote whose LPAs were not found when it was saved, and whose names found
-// when request to use was completed could not be saved either
+// A quote whose LPA lookup failed when its certificate was created
 const quoteWithoutLpas = mapQuoteRows([
   { ...commitmentCertificateEmailQuoteRow, lpas: null }
 ])
@@ -161,7 +160,7 @@ describe('resendNeOperationsCertificateEmail', () => {
     }
   )
 
-  describe('for a quote whose LPAs were never saved', () => {
+  describe('for a quote whose LPAs were not found when its certificate was created', () => {
     const resend = (db) =>
       resendNeOperationsCertificateEmail({
         db,
@@ -194,12 +193,12 @@ describe('resendNeOperationsCertificateEmail', () => {
       expect(sentContent()).toContain(lpasEmailLine(QUOTE_LPA_NAMES))
     })
 
-    it('sends the email saying the LPAs were not recorded when the lookup fails', async () => {
+    it('sends the email saying an error occurred fetching the LPAs when the lookup fails again', async () => {
       mswServer.use(failedBoundaryLpasHandler())
 
       await resend(mockQuoteEmailDb(commitmentCertificateEmailQuoteRow))
 
-      expect(sentContent()).toContain(lpasEmailLine(LPAS_NOT_RECORDED))
+      expect(sentContent()).toContain(lpasEmailLine(LPA_LOOKUP_FAILED))
     })
   })
 })

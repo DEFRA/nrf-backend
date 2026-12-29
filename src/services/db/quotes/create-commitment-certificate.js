@@ -17,6 +17,7 @@ import { dbSaveRequestToUseAnswers } from './save-request-to-use-answers.js'
 import { dbSaveRequestToUseUserOnQuote } from './save-request-to-use-user-on-quote.js'
 import { dbRecordImpactRequest } from './impact-assessment.js'
 import { dbSaveRequestToUseBoundary } from './request-to-use-boundary.js'
+import { toLpasColumn } from './lpas-column.js'
 
 export const COMMITMENT_CERTIFICATE_CREATED = 'created'
 export const COMMITMENT_CERTIFICATE_UNAVAILABLE = 'unavailable'
@@ -147,30 +148,35 @@ const withOriginalReference = async ({ db, amendment, edpId }) => {
 /**
  * Sets commitment_certificate_created_at, unless the quote is unknown or
  * already has a certificate. The template version is written in the same
- * statement, because the database refuses a stamp without one.
+ * statement, because the database refuses a stamp without one. The LPA names
+ * always replace those saved with the quote, and are cleared when not known,
+ * since the old ones may be out of date.
  *
  * @param {object} params
  * @param {import('../../../common/helpers/postgres.js').Db} params.db
  * @param {string} params.reference
  * @param {number} params.templateVersion the number of the certificate's wording the frontend rendered
  * @param {string|null} params.organisationName the organisation's name as the request gives it; null for an individual
+ * @param {string[] | null} params.lpaNames null when not known
  * @returns {Promise<ClaimedCertificate | undefined>} undefined when unavailable
  */
 const claimCertificate = async ({
   db,
   reference,
   templateVersion,
-  organisationName
+  organisationName,
+  lpaNames
 }) => {
   const { rows } = await db.query(
     `UPDATE quotes
      SET commitment_certificate_created_at = now(),
          commitment_certificate_template_version = $2,
-         developer_organisation_name = $3
+         developer_organisation_name = $3,
+         lpas = $4
      WHERE reference = $1
        AND commitment_certificate_created_at IS NULL
      RETURNING id, commitment_certificate_created_at, disable_analytics_audit`,
-    [reference, templateVersion, organisationName]
+    [reference, templateVersion, organisationName, toLpasColumn(lpaNames)]
   )
   const [row] = rows
   return (
@@ -189,9 +195,10 @@ const claimCertificate = async ({
  * use answers and the levy's housing units on the quote, the user, organisation
  * and relationship request to use was completed under, and, when the user
  * changed the boundary or housing units, the new boundary and the request for a
- * new impact assessment. The commitment_certificate_created_at IS NULL guard
- * means only the first of any concurrent calls succeeds, and the original
- * timestamp is never overwritten. Everything is written together or not at all.
+ * new impact assessment. The LPAs are saved as they are now. The
+ * commitment_certificate_created_at IS NULL guard means only the first of any
+ * concurrent calls succeeds, and the original timestamp is never overwritten.
+ * Everything is written together or not at all.
  *
  * The certificate is what holds the units in the EDP, so once it is saved the
  * capacity held is compared with the EDP's in the same transaction, one request
@@ -206,6 +213,7 @@ const claimCertificate = async ({
  * @param {RequestToUseOrganisation} [params.organisation] absent for an individual
  * @param {import('./save-request-to-use-answers.js').RequestToUseAnswers} params.answers
  * @param {ReassessImpact} [params.reassessImpact] present when the impact must be assessed again
+ * @param {string[] | null} params.lpaNames the LPAs the quote's boundary overlaps now, new boundary included; null when not known
  * @param {number} params.templateVersion the number of the certificate's wording the frontend rendered
  * @returns {Promise<{ outcome: 'created' | 'unavailable', certificate?: CreatedCommitmentCertificate, impactRequestedAt?: Date }>} `unavailable`, with no certificate, when the quote is unknown or already has a certificate; impactRequestedAt when a re-assessment was requested
  * @throws {import('@hapi/boom').Boom} 422 with the outcome not_enough_capacity when the EDP has no room for the units
@@ -219,6 +227,7 @@ export const dbCreateCommitmentCertificate = ({
   organisation,
   answers,
   reassessImpact,
+  lpaNames,
   templateVersion
 }) =>
   withTransaction({
@@ -230,7 +239,8 @@ export const dbCreateCommitmentCertificate = ({
         db: client,
         reference,
         templateVersion,
-        organisationName: organisation?.name ?? null
+        organisationName: organisation?.name ?? null,
+        lpaNames
       })
       if (!claimed) {
         return { outcome: COMMITMENT_CERTIFICATE_UNAVAILABLE }
