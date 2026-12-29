@@ -52,7 +52,7 @@ describe('mapQuoteRows', () => {
     expect(result.commitmentCertificateCreatedAt).toBe(createdAt)
   })
 
-  it('maps what the commitment certificate keeps, apart from the organisation as it is now', () => {
+  it("maps the values saved with the commitment certificate, not the organisation's current name", () => {
     const result = mapQuoteRows([
       {
         ...baseRow,
