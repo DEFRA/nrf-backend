@@ -26,30 +26,6 @@ const logger = createLogger()
  */
 
 /**
- * Returned in place of a send when nothing about the quote lets the email be
- * sent. The first send records a failed notification, as for any send that
- * failed. A re-send hands it to the retry worker, which stops trying: no
- * later tick can send the email either.
- */
-export const CANNOT_SEND = { cannotSend: true }
-
-/**
- * Logs, the ECS way, why the email cannot be sent for a stored quote.
- * @param {object} params
- * @param {MappedQuote} params.quote
- * @param {'no-levy-calculation' | 'no-request-to-use-user'} params.reason
- * @param {string} params.cause - what the quote has none of, as the message reads it
- * @returns {typeof CANNOT_SEND}
- */
-const cannotSend = ({ quote, reason, cause }) => {
-  logger.warn(
-    { event: { action: 'commitment-certificate-email-not-sent', reason } },
-    `Quote ${quote.reference} (id ${quote.id}) ${cause}; its commitment certificate email cannot be sent`
-  )
-  return CANNOT_SEND
-}
-
-/**
  * @param {object} params
  * @param {string} params.reference
  * @param {MappedQuote['edps']} params.edps
@@ -78,7 +54,7 @@ const emailContent = ({ reference, edps, levy }) =>
  * @param {MappedQuote} params.quote
  * @param {CertificateEmailLevy} params.levy
  * @param {string} [params.emailReference=quote.reference] - the Notify client reference; a re-send passes one that names the attempt
- * @returns {Promise<SentEmail | typeof CANNOT_SEND | null>} null when Notify rejected the send
+ * @returns {Promise<SentEmail | null>} null when Notify rejected the send
  */
 const sendCertificateEmail = async ({
   quote,
@@ -86,18 +62,6 @@ const sendCertificateEmail = async ({
   emailReference = quote.reference
 }) => {
   const { reference, user, edps } = quote
-
-  // A quote committed before request to use details were recorded has no
-  // request to use user, so no account can open its certificate. The first
-  // send cannot meet it, since its request saved the user in the same
-  // transaction; a re-send can
-  if (!user) {
-    return cannotSend({
-      quote,
-      reason: 'no-request-to-use-user',
-      cause: 'has no request to use user'
-    })
-  }
 
   try {
     return await sendEmail({
@@ -143,14 +107,10 @@ const sendAndRecord = async ({ db, quote, levy }) => {
  * amounts as strings; the email is built from numbers.
  *
  * @param {MappedQuote} quote
- * @returns {CertificateEmailLevy | undefined} undefined when the quote has no calculation to show
+ * @returns {CertificateEmailLevy}
  */
 export const committedLevy = ({ edps }) => {
-  const { levyGbp } = edps[0] ?? {}
-
-  if (!levyGbp) {
-    return undefined
-  }
+  const { levyGbp } = edps[0]
 
   return {
     units: levyGbp.units,
@@ -162,31 +122,20 @@ export const committedLevy = ({ edps }) => {
 /**
  * Sends the email again after Notify failed to deliver it, rebuilt from the
  * quote as it is stored, to the request to use user's email address as it is
- * stored now. Never throws: a send that fails counts as one Notify rejected,
- * so the attempt is still recorded against the email's row.
+ * stored now. A send that fails counts as one Notify rejected, so the attempt
+ * is still recorded against the email's row.
  *
  * @param {object} params
  * @param {MappedQuote} params.quote
  * @param {number} params.retryNo - retry number, which makes the Notify reference unique to the attempt
- * @returns {Promise<SentEmail | typeof CANNOT_SEND | null>} null when Notify rejected the send
+ * @returns {Promise<SentEmail | null>} null when Notify rejected the send
  */
-export const resendCommitmentCertificateEmail = async ({ quote, retryNo }) => {
-  const levy = committedLevy(quote)
-
-  if (!levy) {
-    return cannotSend({
-      quote,
-      reason: 'no-levy-calculation',
-      cause: 'has no levy calculation'
-    })
-  }
-
-  return sendCertificateEmail({
+export const resendCommitmentCertificateEmail = async ({ quote, retryNo }) =>
+  sendCertificateEmail({
     quote,
-    levy,
+    levy: committedLevy(quote),
     emailReference: `${quote.reference}-retry-${retryNo}`
   })
-}
 
 /**
  * Sends the request to use confirmation email, with the link to the quote's

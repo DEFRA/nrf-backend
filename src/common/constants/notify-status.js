@@ -1,11 +1,4 @@
 /**
- * Notify's status for a message that will never be delivered. The retry
- * worker also writes it for an email it cannot send at all, so that no later
- * tick picks the row up again.
- */
-export const PERMANENT_FAILURE = 'permanent-failure'
-
-/**
  * GOV.UK Notify delivery statuses that represent a final outcome — the message
  * will not transition further, so the poller stops fetching them. Every other
  * status (created, sending, temporary-failure, …) is still in flight.
@@ -15,7 +8,7 @@ export const PERMANENT_FAILURE = 'permanent-failure'
  */
 export const TERMINAL_STATUSES = [
   'delivered',
-  PERMANENT_FAILURE,
+  'permanent-failure',
   'technical-failure'
 ]
 
