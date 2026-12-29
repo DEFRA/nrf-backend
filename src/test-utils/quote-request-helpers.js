@@ -403,7 +403,7 @@ export const getUserOrganisationRows = async ({ server, organisationId }) => {
  * @param {Record<string, unknown>} params.payload
  * @returns {Promise<void>}
  */
-export const sendCommitmentCertificateOrThrow = async ({
+const sendCommitmentCertificateOrThrow = async ({
   server,
   reference,
   payload

@@ -227,7 +227,7 @@ describe('What a commitment certificate committed to', () => {
         commitmentCertificate.edps[0].previousLevyCalculations.map(
           ({ journey }) => journey
         )
-      ).toEqual([JOURNEY_QUOTE])
+      ).toEqual(['quote'])
     })
   })
 

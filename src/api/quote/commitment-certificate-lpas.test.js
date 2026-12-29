@@ -6,7 +6,7 @@ import {
   QUOTE_LPA_NAMES
 } from '../../test-utils/fixtures/lpas.js'
 import { lpasEmailLine } from '../../test-utils/fixtures/emails.js'
-import { boundaryGeojson } from '../../test-utils/fixtures/boundaryGeojson.js'
+import { drawnRequestToUseBoundary } from '../../test-utils/fixtures/boundaryGeojson.js'
 import {
   boundaryLpasHandler,
   failedBoundaryLpasHandler,
@@ -113,7 +113,7 @@ describe('LPAs on completing request to use', () => {
         reference,
         payload: uniqueUserCommitmentCertificatePayload({
           reassessImpact: {
-            boundary: { boundaryEntryType: 'draw', boundaryGeojson }
+            boundary: drawnRequestToUseBoundary
           }
         })
       })

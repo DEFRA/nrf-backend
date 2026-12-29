@@ -1,3 +1,5 @@
+import { addMonths } from '@defra/nrf-library'
+
 const UK_DAY = new Intl.DateTimeFormat('en-GB', {
   timeZone: 'Europe/London',
   year: 'numeric',
@@ -19,11 +21,7 @@ export const sixMonthsAfterUkDay = (instant) => {
       .filter(({ type }) => type !== 'literal')
       .map(({ type, value }) => [type, Number(value)])
   )
-  const lastDayOfTargetMonth = new Date(
-    Date.UTC(day.year, day.month + 6, 0)
-  ).getUTCDate()
-  const expires = new Date(
-    Date.UTC(day.year, day.month + 5, Math.min(day.day, lastDayOfTargetMonth))
-  )
-  return expires.toISOString().slice(0, 10)
+  // Noon, so a clock change on the way cannot move the date
+  const ukNoon = new Date(Date.UTC(day.year, day.month - 1, day.day, 12))
+  return addMonths(ukNoon, 6).toISOString().slice(0, 10)
 }

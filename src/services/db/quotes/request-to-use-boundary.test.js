@@ -5,7 +5,8 @@ import {
 import {
   boundaryFilename,
   boundaryGeojson,
-  boundaryGeometryWgs84
+  boundaryGeometryWgs84,
+  drawnRequestToUseBoundary
 } from '../../../test-utils/fixtures/boundaryGeojson.js'
 import {
   testQuoteId,
@@ -56,7 +57,7 @@ describe('dbSaveRequestToUseBoundary', () => {
     await dbSaveRequestToUseBoundary({
       db,
       quoteId: testQuoteId,
-      boundary: { boundaryEntryType: 'draw', boundaryGeojson }
+      boundary: drawnRequestToUseBoundary
     })
 
     expect(db.query.mock.calls[0][1][4]).toBeNull()

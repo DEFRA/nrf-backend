@@ -80,10 +80,10 @@ import { referenceParamSchema } from './validation/reference-param-schema.js'
  *       the same transaction. The LPAs the new boundary overlaps are looked up
  *       first and saved with it, and audited; when the lookup fails the
  *       certificate is still created and they are looked up again afterwards.
- *       Once everything is saved the impact
- *       assessment is requested again for the quote's boundary and the levy's
- *       units. A failure to request it is logged and does not fail the
- *       request. The impact assessment can arrive after the certificate.
+ *       Once everything is saved the impact assessment is requested again for
+ *       the quote's boundary and the levy's units. A failure to request it is
+ *       logged and does not fail the request. The impact assessment can arrive
+ *       after the certificate.
  *     parameters:
  *       - in: path
  *         name: reference

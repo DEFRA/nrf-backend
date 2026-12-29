@@ -1,4 +1,7 @@
-import { boundaryGeojson } from '../../../test-utils/fixtures/boundaryGeojson.js'
+import {
+  boundaryGeojson,
+  drawnRequestToUseBoundary
+} from '../../../test-utils/fixtures/boundaryGeojson.js'
 import { commitmentCertificateEmailQuoteRow } from '../../../test-utils/fixtures/emails.js'
 import { QUOTE_LPA_NAMES } from '../../../test-utils/fixtures/lpas.js'
 import {
@@ -67,7 +70,7 @@ describe('findNewBoundaryLpaNames', () => {
     mswServer.use(handler)
 
     const lpaNames = await findNewBoundaryLpaNames({
-      boundary: { boundaryEntryType: 'draw', boundaryGeojson },
+      boundary: drawnRequestToUseBoundary,
       reference: REFERENCE
     })
 

@@ -136,11 +136,11 @@ const claimCertificate = async ({
  * committed to as a new row in the quote's levy history, the request to use
  * answers and the levy's housing units on the quote, the user, organisation
  * and relationship request to use was completed under, and, when the user
- * changed the boundary or housing units, the new boundary with its LPAs and the
- * request for a new impact assessment. The commitment_certificate_created_at IS NULL guard
- * means only the first of any concurrent calls succeeds, and the original
- * timestamp is never overwritten. Everything is written together or not at
- * all.
+ * changed the boundary or housing units, the new boundary with its LPAs and
+ * the request for a new impact assessment. The
+ * commitment_certificate_created_at IS NULL guard means only the first of any
+ * concurrent calls succeeds, and the original timestamp is never overwritten.
+ * Everything is written together or not at all.
  *
  * @param {object} params
  * @param {import('../../../common/helpers/postgres.js').Pool} params.db the connection pool

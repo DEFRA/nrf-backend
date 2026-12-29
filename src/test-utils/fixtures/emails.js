@@ -192,7 +192,7 @@ export const commitmentCertificateEmailQuoteRow = {
 /**
  * A levy calculation as the JSON of a committed row holds it: the levy columns
  * under their names, the amounts and the dates as text.
- * @param {import('../../../services/db/quote_levy_history/queries.js').LevyCalculation} levy
+ * @param {import('../../services/db/quote_levy_history/queries.js').LevyCalculation} levy
  */
 const committedRowJson = (levy) => ({
   edp_id: levy.edpId,

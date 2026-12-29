@@ -1,9 +1,10 @@
 import { routePath } from '../../routes/quote.js'
 import { setupTestServer } from '../../test-utils/setup-test-server.js'
 import { boundaryGeojson } from '../../test-utils/fixtures/boundaryGeojson.js'
-import { levyEndpointHandler } from '../../test-utils/levy-endpoint.js'
-import { setupMswServer } from '../../test-utils/setup-msw-server.js'
+import { setupImpactAssessorMswServer } from '../../test-utils/impact-assessor-handlers.js'
+import { completeRequestToUse } from '../../test-utils/quote-request-helpers.js'
 
+vi.mock('@defra/cdp-auditing')
 vi.mock('../../services/send-email/notify-client.js')
 vi.mock('../../services/sns/publish-event.js')
 
@@ -28,7 +29,7 @@ const sendPostRequest = ({ server }) => {
 }
 
 describe('Get all quotes endpoint', () => {
-  setupMswServer(levyEndpointHandler())
+  setupImpactAssessorMswServer()
 
   const getServer = setupTestServer()
 
@@ -39,15 +40,18 @@ describe('Get all quotes endpoint', () => {
     expect(Array.isArray(JSON.parse(response.payload))).toBe(true)
   })
 
+  // Other test files share the database, so a quote is found by its reference
+  const listedQuote = async (reference) =>
+    JSON.parse((await sendGetAllRequest({ server: getServer() })).payload).find(
+      (quote) => quote.reference === reference
+    )
+
   it('returns all quotes with the expected shape', async () => {
-    await sendPostRequest({ server: getServer() })
+    const created = await sendPostRequest({ server: getServer() })
 
-    const response = await sendGetAllRequest({ server: getServer() })
+    const quote = await listedQuote(JSON.parse(created.payload).reference)
 
-    expect(response.statusCode).toBe(200)
-    const quotes = JSON.parse(response.payload)
-    expect(quotes.length).toBeGreaterThan(0)
-    expect(quotes[0]).toMatchObject({
+    expect(quote).toMatchObject({
       id: expect.any(Number),
       reference: expect.stringMatching(/^NRL-\d{6}$/),
       createdAt: expect.any(String),
@@ -57,6 +61,16 @@ describe('Get all quotes endpoint', () => {
       edps: expect.any(Array),
       deleteEligible: true
     })
+  })
+
+  it("lists a committed quote's EDPs under its certificate only, with their impact apart", async () => {
+    const reference = await completeRequestToUse({ server: getServer() })
+
+    const quote = await listedQuote(reference)
+
+    expect(quote).not.toHaveProperty('edps')
+    expect(quote.commitmentCertificate.edps).toHaveLength(1)
+    expect(quote.edpImpacts).toHaveLength(1)
   })
 
   it('includes newly created quotes in the response', async () => {

@@ -115,9 +115,6 @@ const makeQuote = (id) => ({
 const makeCommittedQuote = (id) => ({
   ...makeQuote(id),
   commitmentCertificate: {
-    templateVersion: 1,
-    expiresOn: '2027-01-01',
-    organisationName: null,
     edps: committedEdps
   }
 })

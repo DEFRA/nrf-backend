@@ -30,7 +30,7 @@ export const auditQuoteLpaNames = ({ reference, lpaNames, internal }) => {
   } catch (error) {
     logger.error(
       error,
-      `Could not audit the recovered LPAs of ${reference}; they are saved`
+      `Could not audit the LPAs of ${reference}; they are saved`
     )
   }
 }

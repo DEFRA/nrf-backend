@@ -4,7 +4,10 @@ import { mockNotifyClient } from '../../../test-utils/mock-notify-client.js'
 import { setupTestServer } from '../../../test-utils/setup-test-server.js'
 import { setupImpactAssessorMswServer } from '../../../test-utils/impact-assessor-handlers.js'
 import { createQuote } from '../../../test-utils/quote-request-helpers.js'
-import { boundaryGeojson } from '../../../test-utils/fixtures/boundaryGeojson.js'
+import {
+  boundaryGeojson,
+  drawnRequestToUseBoundary
+} from '../../../test-utils/fixtures/boundaryGeojson.js'
 import { IMPACT_REQUESTED_AT } from '../../../test-utils/fixtures/impact-requests.js'
 import {
   commitmentLevy,
@@ -57,7 +60,7 @@ describe('publishReassessment', () => {
     await publish({
       reference,
       reassessImpact: {
-        boundary: { boundaryEntryType: 'draw', boundaryGeojson }
+        boundary: drawnRequestToUseBoundary
       }
     })
 
