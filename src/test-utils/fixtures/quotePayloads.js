@@ -129,6 +129,10 @@ export const commitmentLevy = {
   units: 10
 }
 
+// The template version a request sends in tests: not the default, so a test
+// proves the version sent is the one kept
+export const templateVersionSent = 2
+
 export const commitmentUser = {
   defraId: 'defra-id-1383-individual',
   email: 'signed.in@housebuilder.com',
@@ -140,6 +144,13 @@ export const commitmentOrganisation = {
   defraId: 'defra-org-1383',
   name: 'Housebuilder Ltd',
   relationshipType: 'employee'
+}
+
+// The organisation as a later request to use gives it: renamed, with the user
+// now its agent
+export const renamedCommitmentOrganisation = {
+  name: 'Renamed Ltd',
+  relationshipType: 'agent'
 }
 
 export const commitmentRequestToUse = {

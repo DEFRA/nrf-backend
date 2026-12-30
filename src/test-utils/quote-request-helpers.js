@@ -3,6 +3,7 @@ import { randomUUID } from 'node:crypto'
 import { statusCodes } from '../common/constants/status-codes.js'
 import { routePath } from '../routes/quote.js'
 import { generateToken } from '../common/helpers/token/generate-token.js'
+import { dbSaveLevyCalculation } from '../services/db/quote_levy_history/queries.js'
 import {
   amendedUnits,
   levyAmendment,
@@ -435,6 +436,24 @@ export const commitUnits = ({
   })
 
 /**
+ * The reference of a quote whose certificate request was accepted. Throws with
+ * the response when it was refused, so a test reports why instead of failing
+ * later on a quote that has no certificate.
+ * @param {object} params
+ * @param {string} params.reference
+ * @param {import('@hapi/hapi').ServerInjectResponse} params.response
+ * @returns {string}
+ */
+const committedReference = ({ reference, response }) => {
+  if (response.statusCode !== statusCodes.ok) {
+    throw new Error(
+      `Committing ${reference} failed with ${response.statusCode}: ${response.payload}`
+    )
+  }
+  return reference
+}
+
+/**
  * Creates a quote and its commitment certificate, throwing with the response
  * when the certificate is refused.
  * @param {{ server: import('@hapi/hapi').Server, email?: string } & CommitmentAnswers} params - email is
@@ -444,12 +463,26 @@ export const commitUnits = ({
 export const createCommittedQuote = async ({ server, email, ...answers }) => {
   const reference = await createQuoteWithEdps(server, email ? { email } : {})
   const response = await commitUnits({ server, reference, ...answers })
-  if (response.statusCode !== statusCodes.ok) {
-    throw new Error(
-      `Committing ${reference} failed with ${response.statusCode}: ${response.payload}`
-    )
-  }
-  return reference
+  return committedReference({ reference, response })
+}
+
+/**
+ * Creates a quote with its levy results and completes request to use for it as
+ * a user no other test has used, throwing with the response when the
+ * certificate is refused.
+ * @param {object} params
+ * @param {import('@hapi/hapi').Server} params.server
+ * @param {Record<string, unknown>} [params.payload] - fields of the certificate request to add or override
+ * @returns {Promise<string>} the committed quote's reference
+ */
+export const completeRequestToUse = async ({ server, payload }) => {
+  const reference = await createQuoteWithEdps(server)
+  const response = await sendCommitmentCertificateRequest({
+    server,
+    reference,
+    payload: uniqueUserCommitmentCertificatePayload(payload)
+  })
+  return committedReference({ reference, response })
 }
 
 /**
@@ -628,6 +661,27 @@ export const getLevyRows = async ({ server, reference }) => {
     [reference]
   )
   return rows
+}
+
+/**
+ * Adds a levy calculation to a quote's history, as only the pricing of a new
+ * quote and the certificate request do, so a test can try to add a second
+ * committed row.
+ * @param {object} params
+ * @param {import('@hapi/hapi').Server} params.server - test server with a real pg pool
+ * @param {string} params.reference
+ * @param {import('../common/constants/journey.js').Journey} params.journey
+ * @param {import('../services/db/quote_levy_history/queries.js').LevyCalculation} params.levy
+ * @returns {Promise<void>}
+ */
+export const addLevyCalculation = async ({
+  server,
+  reference,
+  journey,
+  levy
+}) => {
+  const quoteId = await getQuoteId({ server, reference })
+  await dbSaveLevyCalculation({ db: server.pg, quoteId, journey, levy })
 }
 
 /**

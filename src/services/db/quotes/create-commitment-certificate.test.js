@@ -16,6 +16,7 @@ import {
   otherDefraId,
   otherUserId,
   savedUserId,
+  templateVersionSent,
   testCertificateCreatedAt,
   testCreatedCertificate,
   testQuoteId,
@@ -32,6 +33,7 @@ describe('dbCreateCommitmentCertificate', () => {
   const userLock = "hashtext('request-to-use-user')"
   const edpLock = "hashtext('edp-capacity')"
   const capacityHeldQuery = 'AS capacity_held'
+  const stamp = 'SET commitment_certificate_created_at'
   const stamped = [
     {
       id: testQuoteId,
@@ -61,7 +63,7 @@ describe('dbCreateCommitmentCertificate', () => {
       if (sql.includes(capacityHeldQuery)) {
         return { rows: [{ capacity_held: capacityHeld }] }
       }
-      if (sql.includes('SET commitment_certificate_created_at')) {
+      if (sql.includes(stamp)) {
         return { rows: stampRows }
       }
       if (sql.includes('SET impact_requested_at')) {
@@ -80,7 +82,8 @@ describe('dbCreateCommitmentCertificate', () => {
     })
 
   /**
-   * Creates the commitment certificate with the fixture levy, user and answers.
+   * Creates the commitment certificate with the fixture levy, user, answers
+   * and template version.
    * @param {{ connect: import('vitest').Mock }} db
    * @param {Partial<Parameters<typeof dbCreateCommitmentCertificate>[0]>} [overrides]
    */
@@ -92,17 +95,24 @@ describe('dbCreateCommitmentCertificate', () => {
       edpCapacity: testEdpCapacity,
       user: commitmentUser,
       answers: commitmentRequestToUse,
+      templateVersion: templateVersionSent,
       ...overrides
     })
+
+  /**
+   * The statement that stamps the quote, with its bound values.
+   * @param {import('vitest').Mock} query - the fake client's `query`
+   * @returns {[string, unknown[]]}
+   */
+  const stampStatement = (query) =>
+    query.mock.calls.find(([statement]) => statement.includes(stamp))
 
   it('only stamps a quote that has no commitment certificate time yet', async () => {
     const { client, db } = setup({ stampRows: stamped })
 
     await commit(db)
 
-    const [sql, params] = client.query.mock.calls.find(([statement]) =>
-      statement.includes('SET commitment_certificate_created_at')
-    )
+    const [sql] = stampStatement(client.query)
     const normalised = sql.replace(/\s+/g, ' ')
     expect(normalised).toContain('UPDATE quotes')
     expect(normalised).toContain(
@@ -111,8 +121,31 @@ describe('dbCreateCommitmentCertificate', () => {
     expect(normalised).toContain(
       'AND commitment_certificate_created_at IS NULL'
     )
-    expect(params).toEqual([reference])
   })
+
+  it.each([
+    ['an individual', undefined, null],
+    [
+      'a user signed in under an organisation',
+      commitmentOrganisation,
+      commitmentOrganisation.name
+    ]
+  ])(
+    'records the template version sent and the organisation name of %s in the statement that stamps the quote',
+    async (_case, organisation, organisationName) => {
+      const { client, db } = setup({ stampRows: stamped })
+
+      await commit(db, { organisation })
+
+      const [sql, params] = stampStatement(client.query)
+      const normalised = sql.replace(/\s+/g, ' ')
+      expect(normalised).toContain(
+        'commitment_certificate_template_version = $2'
+      )
+      expect(normalised).toContain('developer_organisation_name = $3')
+      expect(params).toEqual([reference, templateVersionSent, organisationName])
+    }
+  )
 
   it.each([
     [true, true],
@@ -160,7 +193,7 @@ describe('dbCreateCommitmentCertificate', () => {
       'BEGIN',
       expect.stringContaining(userLock),
       expect.stringContaining(edpLock),
-      expect.stringContaining('SET commitment_certificate_created_at'),
+      expect.stringContaining(stamp),
       expect.stringContaining('INSERT INTO quote_levy_history'),
       expect.stringContaining('FROM users WHERE defra_id'),
       expect.stringContaining('FROM users WHERE email'),
@@ -386,7 +419,7 @@ describe('dbCreateCommitmentCertificate', () => {
       'BEGIN',
       expect.stringContaining(userLock),
       expect.stringContaining(edpLock),
-      expect.stringContaining('SET commitment_certificate_created_at'),
+      expect.stringContaining(stamp),
       expect.stringContaining('INSERT INTO quote_levy_history'),
       expect.stringContaining('FROM users WHERE defra_id'),
       expect.stringContaining('FROM users WHERE email'),
