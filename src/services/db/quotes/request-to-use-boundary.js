@@ -13,9 +13,8 @@ const CRS_BRITISH_NATIONAL_GRID = 27700
 
 /**
  * Replaces the quote's boundary with the one the user saved in request to
- * use, in its original CRS. The old boundary's LPA names are cleared, so they
- * are looked up again for the new one before the Natural England operations
- * email.
+ * use, in its original CRS. The new boundary's LPA names are saved by the
+ * statement that stamps the certificate.
  *
  * @param {object} params
  * @param {import('../../../common/helpers/postgres.js').Db} params.db
@@ -29,8 +28,7 @@ export const dbSaveRequestToUseBoundary = async ({ db, quoteId, boundary }) => {
     `UPDATE quotes
         SET boundary_entry_type = $2,
             boundary_geodata = ST_SetSRID(ST_GeomFromGeoJSON($3), $4),
-            boundary_filename = $5,
-            lpas = NULL
+            boundary_filename = $5
       WHERE id = $1`,
     [
       quoteId,

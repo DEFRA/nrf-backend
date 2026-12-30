@@ -1,5 +1,6 @@
 import { audit } from '@defra/cdp-auditing'
 import { mockNotifyClient } from '../../test-utils/mock-notify-client.js'
+import { auditActions } from '../../test-utils/fixtures/auditActions.js'
 import { setupTestServer } from '../../test-utils/setup-test-server.js'
 import {
   anotherEdp,
@@ -259,7 +260,7 @@ describe('Patch quote endpoint', () => {
     expect(vi.mocked(audit)).toHaveBeenCalledWith({
       event: {
         category: 'quote',
-        action: 'update-quote',
+        action: auditActions.updateQuote,
         actor: { type: 'impact-assessor' }
       },
       context: { internal: false, quote: { reference, edps: [auditedEdp] } }
@@ -275,7 +276,7 @@ describe('Patch quote endpoint', () => {
 
     expect(vi.mocked(audit)).toHaveBeenCalledWith(
       expect.objectContaining({
-        event: expect.objectContaining({ action: 'update-quote' }),
+        event: expect.objectContaining({ action: auditActions.updateQuote }),
         context: expect.objectContaining({ internal: true })
       })
     )
