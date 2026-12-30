@@ -66,7 +66,8 @@
        created. Not guarded, because they are written later: lpas, the two
        impact request times, and quote_creator_user_id, which moves when the
        creator's users row is merged into another. Nor are created_at and
-       disable_analytics_audit, which are not part of the certificate.
+       disable_analytics_audit, which are not part of the certificate, or id
+       and the reference generated from it, which nothing rewrites.
        The trigger runs after the update, not before it: a generated column
        has no value yet in a BEFORE trigger, and this way the table's own
        checks are still the first to refuse. It lets the transaction that

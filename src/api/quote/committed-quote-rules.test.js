@@ -92,7 +92,7 @@ describe('What the database refuses once a quote has a commitment certificate', 
       amountExcludingVat: commitmentLevyStoredAmounts.provisionalAmount,
       amountInflationAdjusted:
         commitmentLevyStoredAmounts.inflationAdjustedAmount,
-      units: 10
+      units: commitmentLevy.units
     })
   })
 
