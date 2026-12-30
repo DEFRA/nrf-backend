@@ -830,6 +830,18 @@ describe('getEdpCapacity', () => {
     }
   )
 
+  it('should log the address and status when the EDP cannot be looked up', async () => {
+    const errorSpy = vi.spyOn(createLogger(), 'error')
+    mockEdpLookup({ mswServer, status: statusCodes.internalServerError })
+
+    await expect(getEdpCapacity({ edpId })).rejects.toThrow()
+
+    expect(errorSpy).toHaveBeenCalledWith(
+      expect.any(Error),
+      `EDP lookup failed - url: ${getImpactAssessorUrl()}/edps/${edpId}, statusCode: 500`
+    )
+  })
+
   it('should throw a bad gateway when the impact assessor returns a capacity of 0', async () => {
     mockEdpLookup({ mswServer, capacity: 0 })
 
