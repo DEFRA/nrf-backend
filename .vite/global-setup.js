@@ -13,18 +13,16 @@ function isServiceRunning(service) {
   }
 }
 
+// `run`, not `up`: `up` exits 0 even when the migrations fail
 function runLiquibase() {
-  try {
-    execSync(`${COMPOSE} up liquibase`, { stdio: 'inherit' })
-    return true
-  } catch {
-    return false
-  }
+  execSync(`${COMPOSE} run --rm liquibase`, { stdio: 'inherit' })
 }
 
+// The postgis image installs its extension in public, so dropping the schema
+// removes it too and the migrations need it back
 function resetDatabase() {
   execSync(
-    `${COMPOSE} exec -T postgres psql -U postgres -d nrf_backend -c "DROP SCHEMA public CASCADE; CREATE SCHEMA public;"`,
+    `${COMPOSE} exec -T postgres psql -U postgres -d nrf_backend -c "DROP SCHEMA public CASCADE; CREATE SCHEMA public; CREATE EXTENSION postgis;"`,
     { stdio: 'inherit' }
   )
 }
@@ -34,7 +32,9 @@ export default async function setup() {
     execSync(`${COMPOSE} up -d postgres --wait`, { stdio: 'inherit' })
   }
 
-  if (!runLiquibase()) {
+  try {
+    runLiquibase()
+  } catch {
     resetDatabase()
     runLiquibase()
   }
