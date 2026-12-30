@@ -1,0 +1,145 @@
+<?xml version="1.1" encoding="UTF-8" standalone="no"?>
+<databaseChangeLog
+  xmlns="http://www.liquibase.org/xml/ns/dbchangelog"
+  xmlns:ext="http://www.liquibase.org/xml/ns/dbchangelog-ext"
+  xmlns:pro="http://www.liquibase.org/xml/ns/pro"
+  xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+  xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog-ext
+                      http://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-ext.xsd
+                      http://www.liquibase.org/xml/ns/pro http://www.liquibase.org/xml/ns/pro/liquibase-pro-3.9.xsd
+                      http://www.liquibase.org/xml/ns/dbchangelog http://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-3.9.xsd">
+
+  <!-- Nothing changes the levy a commitment certificate committed to. Its row
+       (journey request_to_use) cannot be updated, or deleted on its own, and no
+       row can be added to a quote that has a certificate, because a quote's
+       latest row is its levy.
+       Two cases are let through. The transaction that creates the certificate
+       stamps the quote before it adds the row, and is recognised by the stamp
+       being its own now(). When a whole quote is deleted, the cascade reaches
+       its rows after the quote itself has gone.
+       A migration or data fix that has to change a committed quote runs
+       SELECT set_config('nrf.allow_committed_changes', 'on', true) first, in
+       the same transaction; the setting ends with it. -->
+  <changeSet id="55" author="fabien.saujot">
+    <sql splitStatements="false">
+      <![CDATA[
+      CREATE FUNCTION refuse_committed_levy_change() RETURNS trigger
+      LANGUAGE plpgsql AS $$
+      DECLARE
+        refused BOOLEAN;
+      BEGIN
+        IF TG_OP = 'INSERT' THEN
+          refused := EXISTS (
+            SELECT 1 FROM quotes
+             WHERE id = NEW.quote_id
+               AND commitment_certificate_created_at <> now()
+          );
+        ELSIF TG_OP = 'DELETE' THEN
+          refused := OLD.journey = 'request_to_use'
+            AND EXISTS (SELECT 1 FROM quotes WHERE id = OLD.quote_id);
+        ELSE
+          refused := OLD.journey = 'request_to_use';
+        END IF;
+
+        IF refused THEN
+          RAISE EXCEPTION 'The levy of a quote that has a commitment certificate cannot be changed'
+            USING ERRCODE = 'restrict_violation', TABLE = TG_TABLE_NAME, CONSTRAINT = TG_NAME;
+        END IF;
+        RETURN NULL;
+      END $$;
+
+      CREATE TRIGGER tr_quote_levy_history_committed
+        AFTER INSERT OR UPDATE OR DELETE ON quote_levy_history
+        FOR EACH ROW
+        WHEN (current_setting('nrf.allow_committed_changes', true) IS DISTINCT FROM 'on')
+        EXECUTE FUNCTION refuse_committed_levy_change();
+      ]]>
+    </sql>
+    <rollback>
+      <sql>
+        DROP TRIGGER tr_quote_levy_history_committed ON quote_levy_history;
+        DROP FUNCTION refuse_committed_levy_change();
+      </sql>
+    </rollback>
+  </changeSet>
+
+  <!-- Nothing changes what a quote held when its commitment certificate was
+       created. Not guarded, because they are written later: lpas, the two
+       impact request times, and quote_creator_user_id, which moves when the
+       creator's users row is merged into another.
+       The trigger runs after the update, not before it: a generated column
+       has no value yet in a BEFORE trigger, and this way the table's own
+       checks are still the first to refuse. It lets the transaction that
+       creates the certificate through, and has the same switch, as above. -->
+  <changeSet id="56" author="fabien.saujot">
+    <sql splitStatements="false">
+      <![CDATA[
+      CREATE FUNCTION refuse_committed_quote_change() RETURNS trigger
+      LANGUAGE plpgsql AS $$
+      BEGIN
+        RAISE EXCEPTION 'The details of a quote that has a commitment certificate cannot be changed'
+          USING ERRCODE = 'restrict_violation', TABLE = TG_TABLE_NAME, CONSTRAINT = TG_NAME;
+      END $$;
+
+      CREATE TRIGGER tr_quotes_committed
+        AFTER UPDATE ON quotes
+        FOR EACH ROW
+        WHEN (
+          OLD.commitment_certificate_created_at <> now()
+          AND current_setting('nrf.allow_committed_changes', true) IS DISTINCT FROM 'on'
+          AND (
+            OLD.commitment_certificate_created_at,
+            OLD.commitment_certificate_template_version,
+            OLD.commitment_certificate_expires_on,
+            OLD.developer_organisation_name,
+            OLD.developer_full_name,
+            OLD.address_line1,
+            OLD.address_line2,
+            OLD.town_or_city,
+            OLD.county,
+            OLD.postcode,
+            OLD.is_amendment,
+            OLD.is_original_nrl,
+            OLD.original_nrl_reference,
+            OLD.planning_type,
+            OLD.residential_building_count,
+            OLD.boundary_entry_type,
+            OLD.boundary_geodata,
+            OLD.boundary_filename,
+            OLD.user_id,
+            OLD.organisation_defra_id
+          ) IS DISTINCT FROM (
+            NEW.commitment_certificate_created_at,
+            NEW.commitment_certificate_template_version,
+            NEW.commitment_certificate_expires_on,
+            NEW.developer_organisation_name,
+            NEW.developer_full_name,
+            NEW.address_line1,
+            NEW.address_line2,
+            NEW.town_or_city,
+            NEW.county,
+            NEW.postcode,
+            NEW.is_amendment,
+            NEW.is_original_nrl,
+            NEW.original_nrl_reference,
+            NEW.planning_type,
+            NEW.residential_building_count,
+            NEW.boundary_entry_type,
+            NEW.boundary_geodata,
+            NEW.boundary_filename,
+            NEW.user_id,
+            NEW.organisation_defra_id
+          )
+        )
+        EXECUTE FUNCTION refuse_committed_quote_change();
+      ]]>
+    </sql>
+    <rollback>
+      <sql>
+        DROP TRIGGER tr_quotes_committed ON quotes;
+        DROP FUNCTION refuse_committed_quote_change();
+      </sql>
+    </rollback>
+  </changeSet>
+
+</databaseChangeLog>

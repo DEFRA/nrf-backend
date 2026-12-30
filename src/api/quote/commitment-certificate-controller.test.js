@@ -1133,6 +1133,20 @@ describe('Commitment certificate endpoint', () => {
       expect(row.geometry.coordinates).toEqual(newBoundaryGeometry.coordinates)
     })
 
+    it('should return the new boundary from the get quote endpoint', async () => {
+      const reference = await createReference()
+
+      await complete({ reference, reassessImpact: { boundary: newBoundary } })
+
+      const { boundary } = await getQuote({ server: getServer(), reference })
+      // newBoundaryGeometry's first corner, in longitude and latitude
+      const [[[longitude, latitude]]] = JSON.parse(
+        boundary.geoJsonWgs84
+      ).coordinates
+      expect(longitude).toBeCloseTo(0.712912, 5)
+      expect(latitude).toBeCloseTo(52.821197, 5)
+    })
+
     it("should replace the old boundary's LPAs with the new boundary's", async () => {
       const reference = await createReference()
       const before = await getQuote({ server: getServer(), reference })

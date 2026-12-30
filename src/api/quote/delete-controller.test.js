@@ -171,14 +171,20 @@ describe('Delete quote endpoint', () => {
     expect(response.statusCode).toBe(400)
   })
 
-  it('deletes a committed quote when committed quotes are not protected', async () => {
+  it('deletes a committed quote and its levy rows when committed quotes are not protected', async () => {
     const server = getServer()
     const reference = await createCommittedQuote({ server })
+    const quoteId = await getQuoteId({ server, reference })
 
     const response = await sendDeleteRequest({ server, reference })
 
     expect(response.statusCode).toBe(204)
     expect((await sendGetRequest({ server, reference })).statusCode).toBe(404)
+    const levies = await server.pg.query(
+      'SELECT 1 FROM quote_levy_history WHERE quote_id = $1',
+      [quoteId]
+    )
+    expect(levies.rowCount).toBe(0)
   })
 
   it('lets only one of two deletes sent together remove a quote', async () => {

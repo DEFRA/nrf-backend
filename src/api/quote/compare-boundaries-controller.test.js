@@ -1,4 +1,5 @@
 import { http, HttpResponse } from 'msw'
+import { changeCommittedQuote } from '../../test-utils/allow-committed-changes.js'
 import { mockNotifyClient } from '../../test-utils/mock-notify-client.js'
 import {
   testReference,
@@ -143,10 +144,11 @@ describe('Compare boundaries endpoint', () => {
 
   it('should report 0 housing units when the original quote has none', async () => {
     const originalReference = await createQuoteReference()
-    await getServer().pg.query(
-      'UPDATE quotes SET residential_building_count = NULL WHERE reference = $1',
-      [originalReference]
-    )
+    await changeCommittedQuote({
+      db: getServer().pg,
+      sql: 'UPDATE quotes SET residential_building_count = NULL WHERE reference = $1',
+      values: [originalReference]
+    })
 
     const response = await compare({
       originalReference,
@@ -201,10 +203,11 @@ describe('Compare boundaries endpoint', () => {
 
   it('should respond boundariesMatch false without calling the impact assessor when the original quote has no readable boundary', async () => {
     const originalReference = await createQuoteReference()
-    await getServer().pg.query(
-      'UPDATE quotes SET boundary_geodata = ST_SetSRID(boundary_geodata, 1) WHERE reference = $1',
-      [originalReference]
-    )
+    await changeCommittedQuote({
+      db: getServer().pg,
+      sql: 'UPDATE quotes SET boundary_geodata = ST_SetSRID(boundary_geodata, 1) WHERE reference = $1',
+      values: [originalReference]
+    })
 
     const response = await compare({
       originalReference,

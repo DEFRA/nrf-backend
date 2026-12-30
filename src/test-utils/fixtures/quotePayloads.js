@@ -129,6 +129,12 @@ export const commitmentLevy = {
   units: 10
 }
 
+// commitmentLevy's amounts as the database returns them
+export const commitmentLevyStoredAmounts = {
+  provisionalAmount: '30000.00',
+  inflationAdjustedAmount: '30000.00'
+}
+
 // The template version a request sends in tests: not the default, so a test
 // proves the version sent is the one kept
 export const templateVersionSent = 2

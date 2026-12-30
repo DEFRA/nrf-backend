@@ -1,5 +1,6 @@
 import {
   commitmentLevy,
+  commitmentLevyStoredAmounts,
   commitmentUser,
   quoteLevy,
   testEdp,
@@ -193,8 +194,8 @@ export const commitmentCertificateEmailQuoteRow = {
  */
 export const commitmentCertificateEmailCommittedQuoteRow = {
   ...commitmentCertificateEmailQuoteRow,
-  levy_provisional_amount: '30000.00',
-  levy_inflation_adjusted: '30000.00',
+  levy_provisional_amount: commitmentLevyStoredAmounts.provisionalAmount,
+  levy_inflation_adjusted: commitmentLevyStoredAmounts.inflationAdjustedAmount,
   levy_units: commitmentLevy.units
 }
 

@@ -36,4 +36,5 @@
   <include file="changelog/db.changelog-3.9.xml" />
   <include file="changelog/db.changelog-4.0.xml" />
   <include file="changelog/db.changelog-4.1.xml" />
+  <include file="changelog/db.changelog-4.2.xml" />
 </databaseChangeLog>
