@@ -83,7 +83,7 @@ export const QUOTE_SELECT_SQL = `SELECT q.id, q.reference, q.user_id, q.planning
     LIMIT 1
  ) e ON true
  LEFT JOIN quote_edp_impacts i ON i.quote_id = q.id AND i.edp_id = e.edp_id
-       AND (q.impact_requested_at IS NULL OR q.impact_assessed_request_at >= q.impact_requested_at)
+       AND q.impact_assessed_request_at = q.impact_requested_at
  LEFT JOIN LATERAL (
    SELECT notify_send_status, notification_id AS email_notification_id, created_at AS email_requested_at, email_type, retry_count
      FROM quote_email_notifications
