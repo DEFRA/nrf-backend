@@ -40,6 +40,12 @@ const CHANGE_COMMITTED_LEVY = `UPDATE quote_levy_history
   WHERE journey = 'request_to_use'
     AND quote_id = (SELECT id FROM quotes WHERE reference = $1)`
 
+// Makes the row that priced the quote its latest, and so its levy
+const MAKE_EARLIER_LEVY_LATEST = `UPDATE quote_levy_history
+    SET created_at = now() + interval '1 day'
+  WHERE journey = 'quote'
+    AND quote_id = (SELECT id FROM quotes WHERE reference = $1)`
+
 const DELETE_COMMITTED_LEVY = `DELETE FROM quote_levy_history
   WHERE journey = 'request_to_use'
     AND quote_id = (SELECT id FROM quotes WHERE reference = $1)`
@@ -87,6 +93,10 @@ describe('What the database refuses once a quote has a commitment certificate', 
   describe('the levy', () => {
     it.each([
       ['a change to the committed row', CHANGE_COMMITTED_LEVY],
+      [
+        'a change that makes an earlier row the latest',
+        MAKE_EARLIER_LEVY_LATEST
+      ],
       ['a delete of the committed row on its own', DELETE_COMMITTED_LEVY]
     ])('refuses %s', async (_change, sql) => {
       const before = await readQuote()
@@ -110,6 +120,23 @@ describe('What the database refuses once a quote has a commitment certificate', 
 
       await expect(
         addLevyCalculation({ server: getServer(), reference, journey, levy })
+      ).rejects.toMatchObject(committedLevyRefusal)
+
+      expect(await readQuote()).toEqual(before)
+    })
+
+    it("refuses to move another quote's levy row to the quote", async () => {
+      const server = getServer()
+      const other = await createQuoteWithEdps(server)
+      const before = await readQuote()
+
+      await expect(
+        server.pg.query(
+          `UPDATE quote_levy_history
+              SET quote_id = (SELECT id FROM quotes WHERE reference = $1)
+            WHERE quote_id = (SELECT id FROM quotes WHERE reference = $2)`,
+          [reference, other]
+        )
       ).rejects.toMatchObject(committedLevyRefusal)
 
       expect(await readQuote()).toEqual(before)
@@ -222,7 +249,7 @@ describe('What the database refuses once a quote has a commitment certificate', 
         await client.query('COMMIT')
 
         await expect(
-          client.query(DELETE_COMMITTED_LEVY, [reference])
+          client.query(CHANGE_COMMITTED_LEVY, [reference])
         ).rejects.toMatchObject(committedLevyRefusal)
       } finally {
         client.release()

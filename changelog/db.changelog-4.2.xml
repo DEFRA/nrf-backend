@@ -10,9 +10,9 @@
                       http://www.liquibase.org/xml/ns/dbchangelog http://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-3.9.xsd">
 
   <!-- Nothing changes the levy a commitment certificate committed to. Its row
-       (journey request_to_use) cannot be updated, or deleted on its own, and no
-       row can be added to a quote that has a certificate, because a quote's
-       latest row is its levy.
+       (journey request_to_use) cannot be deleted on its own. No levy row of a
+       quote that has a certificate can be updated, and none can be added or
+       moved to it, because a quote's latest row is its levy.
        Two cases are let through. The transaction that creates the certificate
        stamps the quote before it adds the row, and is recognised by the stamp
        being its own now(). When a whole quote is deleted, the cascade reaches
@@ -28,17 +28,16 @@
       DECLARE
         refused BOOLEAN;
       BEGIN
-        IF TG_OP = 'INSERT' THEN
-          refused := EXISTS (
-            SELECT 1 FROM quotes
-             WHERE id = NEW.quote_id
-               AND commitment_certificate_created_at <> now()
-          );
-        ELSIF TG_OP = 'DELETE' THEN
+        IF TG_OP = 'DELETE' THEN
           refused := OLD.journey = 'request_to_use'
             AND EXISTS (SELECT 1 FROM quotes WHERE id = OLD.quote_id);
         ELSE
-          refused := OLD.journey = 'request_to_use';
+          -- OLD is null for an insert
+          refused := EXISTS (
+            SELECT 1 FROM quotes
+             WHERE id IN (OLD.quote_id, NEW.quote_id)
+               AND commitment_certificate_created_at <> now()
+          );
         END IF;
 
         IF refused THEN
@@ -66,7 +65,8 @@
   <!-- Nothing changes what a quote held when its commitment certificate was
        created. Not guarded, because they are written later: lpas, the two
        impact request times, and quote_creator_user_id, which moves when the
-       creator's users row is merged into another.
+       creator's users row is merged into another. Nor are created_at and
+       disable_analytics_audit, which are not part of the certificate.
        The trigger runs after the update, not before it: a generated column
        has no value yet in a BEFORE trigger, and this way the table's own
        checks are still the first to refuse. It lets the transaction that
