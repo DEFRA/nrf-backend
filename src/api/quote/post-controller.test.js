@@ -361,6 +361,7 @@ describe('Submit quote endpoint', () => {
     })
 
     expect(response.statusCode).toBe(502)
+    expect(response.result.message).toBe('The levy could not be calculated')
     expect(await countQuotesFor({ server, email })).toBe(0)
     expect(notifySendEmail).not.toHaveBeenCalled()
     expect(publishEvent).not.toHaveBeenCalled()

@@ -59,7 +59,7 @@ export const patchSchema = joi.object({
     // delete its impact
     .min(1)
     .required(),
-  // Echoed from the SNS message, so a callback a later request has overtaken
-  // is ignored
+  // Echoed from the SNS message, so a callback that does not answer the
+  // latest request is ignored
   impactRequestedAt: joi.date().iso().required()
 })

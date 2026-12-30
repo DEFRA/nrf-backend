@@ -806,23 +806,47 @@ describe('getEdpCapacity', () => {
   })
 
   it.each([
-    ['has no such EDP', statusCodes.notFound, statusCodes.notFound],
-    ['fails', statusCodes.internalServerError, statusCodes.badGateway]
+    [
+      'has no such EDP',
+      statusCodes.notFound,
+      statusCodes.notFound,
+      `No EDP with id ${edpId}`
+    ],
+    [
+      'fails',
+      statusCodes.internalServerError,
+      statusCodes.badGateway,
+      'The EDP could not be looked up'
+    ]
   ])(
     'should throw when the impact assessor %s',
-    async (_, status, expectedStatusCode) => {
+    async (_, status, expectedStatusCode, message) => {
       mockEdpLookup({ mswServer, status })
 
       await expect(getEdpCapacity({ edpId })).rejects.toMatchObject({
+        message,
         output: { statusCode: expectedStatusCode }
       })
     }
   )
 
+  it('should log the address and status when the EDP cannot be looked up', async () => {
+    const errorSpy = vi.spyOn(createLogger(), 'error')
+    mockEdpLookup({ mswServer, status: statusCodes.internalServerError })
+
+    await expect(getEdpCapacity({ edpId })).rejects.toThrow()
+
+    expect(errorSpy).toHaveBeenCalledWith(
+      expect.any(Error),
+      `EDP lookup failed - url: ${getImpactAssessorUrl()}/edps/${edpId}, statusCode: 500`
+    )
+  })
+
   it('should throw a bad gateway when the impact assessor returns a capacity of 0', async () => {
     mockEdpLookup({ mswServer, capacity: 0 })
 
     await expect(getEdpCapacity({ edpId })).rejects.toMatchObject({
+      message: 'EDP lookup returned no valid capacity',
       output: { statusCode: statusCodes.badGateway }
     })
   })
@@ -841,6 +865,7 @@ describe('getEdpCapacity', () => {
     mswServer.use(http.get(edpUrl(), notJson))
 
     await expect(getEdpCapacity({ edpId })).rejects.toMatchObject({
+      message: 'Impact assessor returned a body that is not JSON',
       output: { statusCode: statusCodes.badGateway }
     })
   })
@@ -849,6 +874,7 @@ describe('getEdpCapacity', () => {
     mswServer.use(http.get(edpUrl(), () => HttpResponse.error()))
 
     await expect(getEdpCapacity({ edpId })).rejects.toMatchObject({
+      message: 'Impact assessor unreachable',
       output: { statusCode: statusCodes.badGateway }
     })
   })
@@ -902,15 +928,29 @@ describe('recalculateLevy', () => {
       mockLevyEndpoint({ mswServer, status })
 
       await expect(recalculateLevy(levyRequest)).rejects.toMatchObject({
+        message: 'The levy could not be calculated',
         output: { statusCode: statusCodes.badGateway }
       })
     }
   )
 
+  it('should log the EDP, address and status when the levy cannot be priced', async () => {
+    const errorSpy = vi.spyOn(createLogger(), 'error')
+    mockLevyEndpoint({ mswServer, status: statusCodes.notFound })
+
+    await expect(recalculateLevy(levyRequest)).rejects.toThrow()
+
+    expect(errorSpy).toHaveBeenCalledWith(
+      expect.any(Error),
+      `Levy calculation failed for EDP ${quoteLevy.edpId} - url: ${levyUrl()}, statusCode: 404`
+    )
+  })
+
   it('should throw a bad gateway when the levy has no EDP', async () => {
     mockLevyEndpoint({ mswServer, levy: { ...quoteLevy, edpId: undefined } })
 
     await expect(recalculateLevy(levyRequest)).rejects.toMatchObject({
+      message: 'Levy endpoint returned an invalid levy',
       output: { statusCode: statusCodes.badGateway }
     })
   })
@@ -919,6 +959,7 @@ describe('recalculateLevy', () => {
     mswServer.use(http.post(levyUrl(), () => HttpResponse.error()))
 
     await expect(recalculateLevy(levyRequest)).rejects.toMatchObject({
+      message: 'Impact assessor unreachable',
       output: { statusCode: statusCodes.badGateway }
     })
   })
@@ -927,6 +968,7 @@ describe('recalculateLevy', () => {
     mswServer.use(http.post(levyUrl(), notJson))
 
     await expect(recalculateLevy(levyRequest)).rejects.toMatchObject({
+      message: 'Impact assessor returned a body that is not JSON',
       output: { statusCode: statusCodes.badGateway }
     })
   })

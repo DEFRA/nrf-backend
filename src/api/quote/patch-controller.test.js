@@ -143,31 +143,6 @@ describe('Patch quote endpoint', () => {
     expect(times.impact_assessed_request_at).toEqual(times.impact_requested_at)
   })
 
-  it('should save the impact for a quote with no request time, as one created before the time was kept', async () => {
-    const reference = await createQuoteReference()
-    await getServer().pg.query(
-      'UPDATE quotes SET impact_requested_at = NULL WHERE reference = $1',
-      [reference]
-    )
-
-    const response = await patch({ reference, payload: validImpactCallback })
-
-    expect(response.statusCode).toBe(200)
-    expect(await getImpactRows({ server: getServer(), reference })).toEqual([
-      expect.objectContaining({ edp_id: validEdp.edpId })
-    ])
-    expect(
-      await getImpactRequestTimes({ server: getServer(), reference })
-    ).toEqual(
-      expect.objectContaining({
-        impact_requested_at: null,
-        impact_assessed_request_at: new Date(
-          validImpactCallback.impactRequestedAt
-        )
-      })
-    )
-  })
-
   it('should return 400 and change nothing for a callback with no echoed time', async () => {
     const reference = await createQuoteReference()
 
@@ -179,32 +154,39 @@ describe('Patch quote endpoint', () => {
     ).toHaveLength(0)
   })
 
-  it('should change nothing and still return 200 for a callback a later request has overtaken', async () => {
-    const reference = await createQuoteReference()
-    await sendImpactAssessment({ server: getServer(), reference })
-    const before = await getImpactRequestTimes({
-      server: getServer(),
-      reference
-    })
-    const earlier = new Date(
-      before.impact_requested_at.getTime() - ONE_MINUTE_MS
-    )
+  it.each([
+    ['earlier', -ONE_MINUTE_MS],
+    ['later', ONE_MINUTE_MS],
+    ['one millisecond later', 1]
+  ])(
+    'should change nothing and still return 200 for a callback whose request time is %s than the latest request',
+    async (_case, offsetMs) => {
+      const reference = await createQuoteReference()
+      await sendImpactAssessment({ server: getServer(), reference })
+      const before = await getImpactRequestTimes({
+        server: getServer(),
+        reference
+      })
+      const otherTime = new Date(
+        before.impact_requested_at.getTime() + offsetMs
+      )
 
-    const response = await patch({
-      reference,
-      payload: {
-        edps: [{ ...validEdp, impact: changedImpact }],
-        impactRequestedAt: earlier.toISOString()
-      }
-    })
+      const response = await patch({
+        reference,
+        payload: {
+          edps: [{ ...validEdp, impact: changedImpact }],
+          impactRequestedAt: otherTime.toISOString()
+        }
+      })
 
-    expect(response.statusCode).toBe(200)
-    const [row] = await getImpactRows({ server: getServer(), reference })
-    expect(row.impact).toEqual(validEdp.impact)
-    expect(
-      await getImpactRequestTimes({ server: getServer(), reference })
-    ).toEqual(before)
-  })
+      expect(response.statusCode).toBe(200)
+      const [row] = await getImpactRows({ server: getServer(), reference })
+      expect(row.impact).toEqual(validEdp.impact)
+      expect(
+        await getImpactRequestTimes({ server: getServer(), reference })
+      ).toEqual(before)
+    }
+  )
 
   it('should return 400 and keep the saved levy for a callback that still sends the levy and the EDP start date', async () => {
     const reference = await createQuoteReference()
