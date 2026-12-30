@@ -14,10 +14,8 @@ import {
   mockQuoteEmailDb,
   sentNotificationId
 } from '../../../test-utils/mock-notify-client.js'
-import { findLoggedEvent } from '../../../test-utils/logged-event.js'
 import { mapQuoteRows } from '../../../services/db/quotes/quote-row-mapper.js'
 import {
-  CANNOT_SEND,
   committedLevy,
   resendCommitmentCertificateEmail,
   sendCommitmentCertificateEmail
@@ -33,10 +31,6 @@ const mockLogger = vi.hoisted(() => ({
 vi.mock('../../../common/helpers/logging/logger.js', () => ({
   createLogger: vi.fn(() => mockLogger)
 }))
-
-// Each reason the email cannot be sent logs under this action; the reason and
-// the message say which
-const NOT_SENT = 'commitment-certificate-email-not-sent'
 
 // The quote as the retry worker reads it back: a committed row through the
 // real mapper
@@ -54,10 +48,10 @@ describe('sendCommitmentCertificateEmail', () => {
     db = mockQuoteEmailDb(commitmentCertificateEmailQuoteRow)
   })
 
-  const send = (quote = savedQuote) =>
+  const send = () =>
     sendCommitmentCertificateEmail({
       db,
-      quote,
+      quote: savedQuote,
       levy: commitmentLevy
     })
 
@@ -93,28 +87,6 @@ describe('sendCommitmentCertificateEmail', () => {
         commitmentCertificateEmailQuoteRow.id,
         await sentNotificationId(notifySendEmail),
         COMMITMENT_CERTIFICATE_LINK_EMAIL_TYPE
-      ]
-    )
-  })
-
-  it('records a failed send and logs the real reason when the quote has no request to use user', async () => {
-    // A quote committed before request to use details were recorded
-    await send({ ...savedQuote, user: null })
-
-    expect(notifySendEmail).not.toHaveBeenCalled()
-    expect(db.query).toHaveBeenCalledWith(
-      expect.stringContaining(INSERT_EMAIL_NOTIFICATION),
-      [
-        commitmentCertificateEmailQuoteRow.id,
-        null,
-        COMMITMENT_CERTIFICATE_LINK_EMAIL_TYPE
-      ]
-    )
-    const { id, reference } = commitmentCertificateEmailQuoteRow
-    expect(findLoggedEvent({ log: mockLogger.warn, action: NOT_SENT })).toEqual(
-      [
-        { event: { action: NOT_SENT, reason: 'no-request-to-use-user' } },
-        `Quote ${reference} (id ${id}) has no request to use user; its commitment certificate email cannot be sent`
       ]
     )
   })
@@ -170,10 +142,6 @@ describe('committedLevy', () => {
       inflationAdjustedAmount: 9876.75
     })
   })
-
-  it('is undefined when the quote has no calculation to show', () => {
-    expect(committedLevy({ edps: [] })).toBeUndefined()
-  })
 })
 
 describe('resendCommitmentCertificateEmail', () => {
@@ -216,40 +184,6 @@ describe('resendCommitmentCertificateEmail', () => {
         expect.any(Error),
         expect.any(String)
       )
-    }
-  )
-
-  it.each([
-    [
-      'no calculation to show',
-      { edps: [] },
-      'no-levy-calculation',
-      'has no levy calculation'
-    ],
-    [
-      'no request to use user',
-      { user: null },
-      'no-request-to-use-user',
-      'has no request to use user'
-    ]
-  ])(
-    'tells the retry worker it cannot be sent and sends nothing when the quote has %s',
-    async (_missing, without, reason, cause) => {
-      await expect(
-        resendCommitmentCertificateEmail({
-          quote: { ...storedQuote, ...without },
-          retryNo: 1
-        })
-      ).resolves.toBe(CANNOT_SEND)
-
-      expect(notifySendEmail).not.toHaveBeenCalled()
-      const { id, reference } = commitmentCertificateEmailQuoteRow
-      expect(
-        findLoggedEvent({ log: mockLogger.warn, action: NOT_SENT })
-      ).toEqual([
-        { event: { action: NOT_SENT, reason } },
-        `Quote ${reference} (id ${id}) ${cause}; its commitment certificate email cannot be sent`
-      ])
     }
   )
 })

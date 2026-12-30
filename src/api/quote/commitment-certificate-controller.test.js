@@ -22,6 +22,7 @@ import {
   commitmentOriginalNrlAmendment,
   commitmentUser,
   quoteLevyStoredAmounts,
+  renamedCommitmentOrganisation,
   testEdp,
   unknownReference,
   validEdpsPayload,
@@ -724,8 +725,7 @@ describe('Commitment certificate endpoint', () => {
           user,
           organisation: {
             ...organisation,
-            name: 'Renamed Ltd',
-            relationshipType: 'agent'
+            ...renamedCommitmentOrganisation
           }
         })
       })
@@ -735,10 +735,7 @@ describe('Commitment certificate endpoint', () => {
         server: getServer(),
         organisationId: organisation.defraId
       })
-      expect(quote.organisation).toMatchObject({
-        name: 'Renamed Ltd',
-        relationshipType: 'agent'
-      })
+      expect(quote.organisation).toMatchObject(renamedCommitmentOrganisation)
       expect(links).toHaveLength(1)
     })
 

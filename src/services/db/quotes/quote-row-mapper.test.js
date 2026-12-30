@@ -3,7 +3,9 @@ import { buildNotifyStatusUrl } from '../../../common/helpers/notify-status-url.
 import { boundaryFilename } from '../../../test-utils/fixtures/boundaryGeojson.js'
 import {
   commitmentOrganisation,
-  commitmentUser
+  commitmentUser,
+  renamedCommitmentOrganisation,
+  templateVersionSent
 } from '../../../test-utils/fixtures/quotePayloads.js'
 import { QUOTE_LPA_NAMES } from '../../../test-utils/fixtures/lpas.js'
 
@@ -48,6 +50,27 @@ describe('mapQuoteRows', () => {
     ])
 
     expect(result.commitmentCertificateCreatedAt).toBe(createdAt)
+  })
+
+  it("maps the values saved with the commitment certificate, not the organisation's current name", () => {
+    const result = mapQuoteRows([
+      {
+        ...baseRow,
+        edp_id: null,
+        commitment_certificate_created_at: new Date('2026-05-01T10:30:00.000Z'),
+        commitment_certificate_template_version: templateVersionSent,
+        commitment_certificate_expires_on: '2026-11-01',
+        developer_organisation_name: commitmentOrganisation.name,
+        organisation_defra_id: commitmentOrganisation.defraId,
+        organisation_name: renamedCommitmentOrganisation.name
+      }
+    ])
+
+    expect(result.commitmentCertificate).toEqual({
+      templateVersion: templateVersionSent,
+      expiresOn: '2026-11-01',
+      organisationName: commitmentOrganisation.name
+    })
   })
 
   it('maps the request to use user and organisation once completed', () => {
@@ -169,6 +192,7 @@ describe('mapQuoteRows', () => {
       amendment: null,
       createdAt: '2026-03-23T00:00:00.000Z',
       commitmentCertificateCreatedAt: null,
+      commitmentCertificate: null,
       planningType: undefined,
       housingUnits: 10,
       lpaNames: QUOTE_LPA_NAMES,

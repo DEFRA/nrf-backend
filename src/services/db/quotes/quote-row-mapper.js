@@ -20,6 +20,7 @@ const quoteEmailTypeLiterals = QUOTE_EMAIL_TYPES.map(
 // impact of the old boundary or units.
 export const QUOTE_SELECT_SQL = `SELECT q.id, q.reference, q.user_id, q.planning_type, q.boundary_entry_type, q.boundary_filename, q.residential_building_count, q.disable_analytics_audit, q.created_at, q.commitment_certificate_created_at, q.lpas,
         q.developer_full_name, q.address_line1, q.address_line2, q.town_or_city, q.county, q.postcode,
+        q.commitment_certificate_template_version, q.commitment_certificate_expires_on::text AS commitment_certificate_expires_on, q.developer_organisation_name,
         q.is_amendment, q.is_original_nrl, q.original_nrl_reference,
         q.quote_creator_user_id, q.organisation_defra_id,
         ru.defra_id AS user_defra_id, ru.email AS user_email, ru.first_name AS user_first_name, ru.last_name AS user_last_name,
@@ -46,7 +47,7 @@ export const QUOTE_SELECT_SQL = `SELECT q.id, q.reference, q.user_id, q.planning
         )
         FROM quote_email_notifications qen
         WHERE qen.quote_id = q.id) AS email_notifications,
-        e.edp_id, COALESCE(i.edp_name, e.edp_name) AS edp_name, i.impact, i.catchments, e.levy_provisional_amount, e.levy_inflation_adjusted, e.levy_model_version,
+        e.edp_id, e.edp_name, i.impact, i.catchments, e.levy_provisional_amount, e.levy_inflation_adjusted, e.levy_model_version,
         e.levy_calculated_at, e.levy_base_charge_per_unit, e.levy_units, e.levy_original_base_amount, e.levy_original_base_charge_per_unit, e.journey, e.created_at AS levy_created_at,
         (SELECT COALESCE(
           json_agg(
@@ -127,11 +128,19 @@ export const QUOTE_SELECT_SQL = `SELECT q.id, q.reference, q.user_id, q.planning
  * assessment.
  * @typedef {object} MappedEdp
  * @property {number} edpId
- * @property {string} edpName - the name the current impact assessment gives the EDP, or the levy's until there is one
+ * @property {string} edpName - the name saved with the quote's current levy
  * @property {import('../quote_edp_impacts/queries.js').EdpImpact|null} impact - null until the impact assessment arrives, and while a reassessment is pending
  * @property {import('../quote_edp_impacts/queries.js').EdpCatchment[]|null} catchments
  * @property {MappedEdpLevyGbp} levyGbp - the quote's current (latest) calculation
  * @property {MappedPreviousLevyCalculation[]} previousLevyCalculations - the quote's earlier calculations, for any EDP, newest first
+ */
+
+/**
+ * The values saved with a quote's commitment certificate.
+ * @typedef {object} MappedCommitmentCertificate
+ * @property {number} templateVersion - the number of the certificate's wording the frontend rendered
+ * @property {string} expiresOn - YYYY-MM-DD
+ * @property {string|null} organisationName - the organisation's name when the certificate was created; null for an individual
  */
 
 /**
@@ -207,6 +216,9 @@ export const QUOTE_SELECT_SQL = `SELECT q.id, q.reference, q.user_id, q.planning
  * @property {boolean | null} disable_analytics_audit
  * @property {Date} created_at
  * @property {Date | null} commitment_certificate_created_at
+ * @property {number | null} commitment_certificate_template_version
+ * @property {string | null} commitment_certificate_expires_on - YYYY-MM-DD
+ * @property {string | null} developer_organisation_name
  * @property {string | null} developer_full_name
  * @property {string | null} address_line1
  * @property {string | null} address_line2
@@ -256,6 +268,7 @@ export const QUOTE_SELECT_SQL = `SELECT q.id, q.reference, q.user_id, q.planning
  * @property {string|null} quoteCreatorUserId - the user for the email entered in the quote journey
  * @property {Date} createdAt
  * @property {Date|null} commitmentCertificateCreatedAt
+ * @property {MappedCommitmentCertificate|null} commitmentCertificate - null until the certificate is created
  * @property {string|null} planningType
  * @property {number|null} housingUnits - maps quotes.residential_building_count
  * @property {string[]} lpaNames - the LPAs the boundary overlaps, distinct and sorted; empty when not recorded
@@ -374,6 +387,19 @@ const sumEdpLevies = (edps) => ({
 })
 
 /**
+ * @param {QuoteRow} row
+ * @returns {MappedCommitmentCertificate|null} null while the quote has no certificate
+ */
+const mapCommitmentCertificate = (row) =>
+  row.commitment_certificate_created_at
+    ? {
+        templateVersion: row.commitment_certificate_template_version,
+        expiresOn: row.commitment_certificate_expires_on,
+        organisationName: row.developer_organisation_name
+      }
+    : null
+
+/**
  * @param {QuoteRow[]} rows - raw DB rows for a single quote (multiple rows due to EDP join)
  * @returns {MappedQuote|null}
  */
@@ -414,6 +440,7 @@ export const mapQuoteRows = (rows) => {
     createdAt: row.created_at,
     commitmentCertificateCreatedAt:
       row.commitment_certificate_created_at ?? null,
+    commitmentCertificate: mapCommitmentCertificate(row),
     planningType: row.planning_type,
     housingUnits: row.residential_building_count,
     lpaNames: row.lpas ?? [],

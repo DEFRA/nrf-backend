@@ -57,6 +57,10 @@ const refuseCertificate = async ({ db, reference }) => {
  *       ID, that user is merged into theirs: its quotes move to the Defra ID
  *       user and it is deleted.
  *
+ *       The template version, the organisation's name and the expiry date are
+ *       saved with the certificate. GET /quotes/{reference} returns them as the
+ *       quote's commitmentCertificate.
+ *
  *       The certificate holds the levy's units in its EDP, so the EDP's
  *       capacity is checked before anything is kept: an amendment of a
  *       committed original needs room only for the units it adds. An amendment
@@ -231,6 +235,10 @@ const refuseCertificate = async ({ db, reference }) => {
  *                   planningType:
  *                     type: string
  *                     enum: [full-planning-permission, outline-planning-permission, hybrid-planning-permission, other]
+ *               templateVersion:
+ *                 type: integer
+ *                 minimum: 1
+ *                 description: The number of the certificate's wording the frontend rendered. Optional, 1 when not sent
  *               reassessImpact:
  *                 type: object
  *                 description: Sent when the user changed the boundary or the housing units, so the impact is assessed again
@@ -291,7 +299,8 @@ export const commitmentCertificateController = {
       address,
       amendment,
       quote: quoteAnswers,
-      reassessImpact
+      reassessImpact,
+      templateVersion
     } = request.payload
 
     const edpCapacity = await getEdpCapacity({ edpId: levy.edpId })
@@ -304,7 +313,8 @@ export const commitmentCertificateController = {
         user,
         organisation,
         answers: { developerFullName, address, amendment, quote: quoteAnswers },
-        reassessImpact
+        reassessImpact,
+        templateVersion
       })
 
     if (outcome !== COMMITMENT_CERTIFICATE_CREATED) {

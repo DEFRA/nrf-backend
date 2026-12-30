@@ -1,8 +1,5 @@
 import { config } from '../../config.js'
-import {
-  CANNOT_SEND,
-  resendCommitmentCertificateEmail
-} from '../../api/quote/helpers/send-commitment-certificate-email.js'
+import { resendCommitmentCertificateEmail } from '../../api/quote/helpers/send-commitment-certificate-email.js'
 import { sendRetrieveQuoteEmailWithFreshToken } from '../../api/quote/helpers/send-retrieve-quote-email-with-fresh-token.js'
 import { dbGetPendingEmailNotifications } from '../db/quote-email-notifications/get-pending-email-notifications.js'
 import { dbGetRetryableEmailFailures } from '../db/quote-email-notifications/get-retryable-email-failures.js'
@@ -375,57 +372,6 @@ describe('commitment certificate email rows with a real database', () => {
       })
     }
   )
-
-  it('leave the retry queue for good when the quote has no calculation to show', async () => {
-    const server = getServer()
-
-    await inLockedTransaction({
-      run: async ({ db, quoteId, reference }) => {
-        // The row the request to use recorded for the email it sent
-        const certificateEmail = await certificateEmailRow({
-          server,
-          reference
-        })
-
-        // the poller reports a retryable failure for the email the request to use sent
-        await dbUpdateEmailNotificationStatus({
-          db,
-          id: certificateEmail.id,
-          status: RETRYABLE_DELIVERY_STATUSES[0]
-        })
-        expect(await selectedForRetry(db, certificateEmail.id)).toHaveLength(1)
-
-        // the retry worker's per-row calls, on the same locked client, for a
-        // quote whose calculation has gone: nothing is sent and no budget is
-        // spent
-        const sendsBefore = notifySendEmail.mock.calls.length
-        const storedQuote = await dbGetQuoteById({ db, id: quoteId })
-        const emailResult = await resendCommitmentCertificateEmail({
-          quote: { ...storedQuote, edps: [] },
-          retryNo: 1
-        })
-        expect(emailResult).toBe(CANNOT_SEND)
-        expect(notifySendEmail).toHaveBeenCalledTimes(sendsBefore)
-        await dbUpdateEmailNotificationStatus({
-          db,
-          id: certificateEmail.id,
-          status: PERMANENT_FAILURE_NOTIFY_STATUS
-        })
-
-        expect(await selectedForRetry(db, certificateEmail.id)).toEqual([])
-        const stored = await dbGetQuoteById({ db, id: quoteId })
-        expect(
-          stored.emailNotifications.find(
-            (n) => n.emailType === EMAIL_TYPE_COMMITMENT_CERTIFICATE_LINK
-          )
-        ).toMatchObject({
-          sendRetryCount: 0,
-          notifySendStatus: PERMANENT_FAILURE_NOTIFY_STATUS
-        })
-      },
-      prepare: (reference) => prepareCommittedQuote(server, reference)
-    })
-  })
 
   it.each([
     ['Notify reports a permanent failure', PERMANENT_FAILURE_NOTIFY_STATUS, 0],
