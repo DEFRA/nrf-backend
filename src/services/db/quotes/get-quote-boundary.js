@@ -4,13 +4,13 @@
  *
  * @param {object} params
  * @param {import('../../../common/helpers/postgres.js').Db} params.db
- * @param {number} params.quoteId
+ * @param {string} params.reference
  * @returns {Promise<import('../../impact-assessor/impact-assessor.js').GeoJson | null>} null when the quote does not exist
  */
-export const dbGetQuoteBoundary = async ({ db, quoteId }) => {
+export const dbGetQuoteBoundary = async ({ db, reference }) => {
   const { rows } = await db.query(
-    'SELECT ST_AsGeoJSON(boundary_geodata, 9, 2) AS boundary FROM quotes WHERE id = $1',
-    [quoteId]
+    'SELECT ST_AsGeoJSON(boundary_geodata, 9, 2) AS boundary FROM quotes WHERE reference = $1',
+    [reference]
   )
   return rows[0] ? JSON.parse(rows[0].boundary) : null
 }

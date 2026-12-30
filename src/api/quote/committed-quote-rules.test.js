@@ -1,3 +1,4 @@
+import { dbSaveQuoteLpas } from '../../services/db/quotes/save-quote-lpas.js'
 import {
   JOURNEY_QUOTE,
   JOURNEY_REQUEST_TO_USE
@@ -6,6 +7,7 @@ import {
   allowCommittedChanges,
   changeCommittedQuote
 } from '../../test-utils/allow-committed-changes.js'
+import { QUOTE_LPA_NAMES } from '../../test-utils/fixtures/lpas.js'
 import {
   anotherEdp,
   changedImpact,
@@ -13,13 +15,17 @@ import {
   commitmentLevyStoredAmounts,
   validEdpsPayload
 } from '../../test-utils/fixtures/quotePayloads.js'
-import { setupImpactAssessorMswServer } from '../../test-utils/impact-assessor-handlers.js'
+import {
+  boundaryLpasHandler,
+  setupImpactAssessorMswServer
+} from '../../test-utils/impact-assessor-handlers.js'
 import { mockNotifyClient } from '../../test-utils/mock-notify-client.js'
 import {
   addLevyCalculation,
   completeRequestToUse,
   createQuoteWithEdps,
   getQuote,
+  getQuoteId,
   sendCommitmentCertificateRequest,
   sendImpactAssessment,
   uniqueCommitmentOrganisation,
@@ -33,7 +39,7 @@ vi.mock('@defra/cdp-auditing')
 vi.mock('../../services/send-email/notify-client.js')
 vi.mock('../../services/sns/publish-event.js')
 
-setupImpactAssessorMswServer()
+const mswServer = setupImpactAssessorMswServer()
 
 const CHANGE_COMMITTED_LEVY = `UPDATE quote_levy_history
     SET levy_provisional_amount = 999
@@ -192,6 +198,23 @@ describe('What the database refuses once a quote has a commitment certificate', 
       })
 
       expect((await readQuote()).edps[0].impact).toEqual(changedImpact)
+    })
+
+    it('saves the LPAs a retry finds when the lookup for the certificate found none', async () => {
+      const server = getServer()
+      mswServer.use(boundaryLpasHandler([]))
+      const committed = await completeRequestToUse({ server })
+      const before = await getQuote({ server, reference: committed })
+
+      await dbSaveQuoteLpas({
+        db: server.pg,
+        quoteId: await getQuoteId({ server, reference: committed }),
+        lpaNames: QUOTE_LPA_NAMES
+      })
+
+      const after = await getQuote({ server, reference: committed })
+      expect(before.lpaNames).toEqual([])
+      expect(after.lpaNames).toEqual(QUOTE_LPA_NAMES)
     })
 
     it("moves a committed quote to its creator's Defra ID user when their users are merged", async () => {
