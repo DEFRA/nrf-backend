@@ -258,7 +258,9 @@
        request_to_use is the levy calculation the commitment certificate
        committed to, and only the request that creates the certificate writes
        it. A unique constraint cannot state the rule, because a quote's
-       quote-journey rows share the same columns, so it is a partial index. -->
+       quote-journey rows share the same columns, so it is a partial index.
+       The migration stops here if a quote already has two such rows for one
+       EDP, so check for them before running it on a deployed database. -->
   <changeSet id="54" author="fabien.saujot">
     <sql>
       <![CDATA[
