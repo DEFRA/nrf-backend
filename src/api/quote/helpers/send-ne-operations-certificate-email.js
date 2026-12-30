@@ -60,8 +60,8 @@ const sendOperationsEmail = async ({ quote, emailReference }) => {
 
 /**
  * Sends the email again after Notify failed to deliver it, rebuilt from the
- * quote as it is stored. A quote with no LPAs has them looked up again, as on
- * the first send: names found then may not have been saved. Never throws.
+ * quote as it is stored. A quote with no LPAs, because their lookup failed when
+ * the certificate was created, has them looked up again. Never throws.
  *
  * @param {object} params
  * @param {import('../../../common/helpers/postgres.js').Db} params.db

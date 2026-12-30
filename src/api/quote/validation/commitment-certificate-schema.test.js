@@ -1,5 +1,8 @@
 import { commitmentCertificateSchema } from './commitment-certificate-schema.js'
-import { boundaryGeojson } from '../../../test-utils/fixtures/boundaryGeojson.js'
+import {
+  boundaryGeojson,
+  drawnRequestToUseBoundary
+} from '../../../test-utils/fixtures/boundaryGeojson.js'
 import { HOSTILE_FILENAMES } from '../../../test-utils/fixtures/invalid-inputs.js'
 import { anotherEdp } from '../../../test-utils/fixtures/quotePayloads.js'
 import { buildCommitmentCertificatePayload } from '../../../test-utils/quote-request-helpers.js'
@@ -15,7 +18,7 @@ const validateGeometry = (geometryOverrides) =>
     buildCommitmentCertificatePayload({
       reassessImpact: {
         boundary: {
-          boundaryEntryType: 'draw',
+          ...drawnRequestToUseBoundary,
           boundaryGeojson: {
             ...boundaryGeojson,
             boundaryGeometryOriginal: {
@@ -93,7 +96,7 @@ describe('commitmentCertificateSchema', () => {
       buildCommitmentCertificatePayload({
         reassessImpact: {
           boundary: {
-            boundaryEntryType: 'draw',
+            ...drawnRequestToUseBoundary,
             boundaryGeojson: { ...boundaryGeojson, intersectingEdps }
           }
         }

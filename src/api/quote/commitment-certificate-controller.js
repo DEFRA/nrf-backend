@@ -9,6 +9,7 @@ import { dbGetQuote } from '../../services/db/quotes/get-quote.js'
 import { sendCertificateCreatedEmails } from './helpers/send-certificate-created-emails.js'
 import { auditCommitmentCertificate } from './helpers/audit-commitment-certificate.js'
 import { publishReassessment } from './helpers/publish-reassessment.js'
+import { findCertificateLpaNames } from './helpers/find-quote-lpa-names.js'
 import { commitmentCertificateSchema } from './validation/commitment-certificate-schema.js'
 import { statusCodes } from '../../common/constants/status-codes.js'
 import { referenceParamSchema } from './validation/reference-param-schema.js'
@@ -69,6 +70,13 @@ const refuseCertificate = async ({ db, reference }) => {
  *       checked one at a time. When there is not enough, the response is 422,
  *       nothing is saved or sent and the remaining capacity is unchanged.
  *
+ *       The LPAs are looked up each time, before anything is saved, from the
+ *       new boundary if one is sent, otherwise from the quote's saved boundary,
+ *       because LPA boundaries may have changed since the quote was created.
+ *       The names found replace the quote's in the same transaction. When the
+ *       lookup fails or finds none, the certificate is still created and the
+ *       quote's names are cleared.
+ *
  *       Once everything is saved, the request to use confirmation email is
  *       sent to the email address of the Defra ID account that completed
  *       request to use, with a link to the quote's commitment certificate, and
@@ -85,10 +93,11 @@ const refuseCertificate = async ({ db, reference }) => {
  *       Once the emails have been sent or have failed, a
  *       create-commitment-certificate audit event is sent, confirming request
  *       to use is complete, with the user and organisation, the quote's
- *       request to use answers, the accepted levy and the stored certificate
- *       time. It is flagged internal when the quote was created with analytics
- *       and audit turned off. A failure to send it is logged and does not fail
- *       the request. No event is sent for a request that saves nothing.
+ *       request to use answers and LPAs, the accepted levy and the stored
+ *       certificate time. It is flagged internal when the quote was created
+ *       with analytics and audit turned off. A failure to send it is logged and
+ *       does not fail the request. No event is sent for a request that saves
+ *       nothing.
  *
  *       When reassessImpact is sent (the user changed the boundary or the
  *       housing units), its boundary, if any, replaces the quote's boundary in
@@ -260,7 +269,7 @@ const refuseCertificate = async ({ db, reference }) => {
  *                         description: Required for an upload, forbidden for a drawn boundary
  *     responses:
  *       200:
- *         description: Commitment certificate creation recorded; the request to use confirmation email and the email to the Natural England operations team are then sent, and a failure to send either is logged rather than failing the request. A quote saved without its local planning authorities has them looked up again from its boundary before the operations email, and saved if found
+ *         description: Commitment certificate creation recorded; the request to use confirmation email and the email to the Natural England operations team are then sent, and a failure to send either is logged rather than failing the request. The email to the operations team lists the local planning authorities looked up for the certificate, or says an error occurred fetching them
  *       400:
  *         description: Reference format or body is invalid
  *       404:
@@ -303,7 +312,17 @@ export const commitmentCertificateController = {
       templateVersion
     } = request.payload
 
-    const edpCapacity = await getEdpCapacity({ edpId: levy.edpId })
+    // Outside the transaction, which must not wait on another service, so both
+    // also run for a request the transaction then refuses
+    const [edpCapacity, lpaNames] = await Promise.all([
+      getEdpCapacity({ edpId: levy.edpId }),
+      findCertificateLpaNames({
+        db: request.pg,
+        reference,
+        newBoundary: reassessImpact?.boundary
+      })
+    ])
+
     const { outcome, certificate, impactRequestedAt } =
       await dbCreateCommitmentCertificate({
         db: request.pg,
@@ -314,6 +333,7 @@ export const commitmentCertificateController = {
         organisation,
         answers: { developerFullName, address, amendment, quote: quoteAnswers },
         reassessImpact,
+        lpaNames,
         templateVersion
       })
 
@@ -325,7 +345,8 @@ export const commitmentCertificateController = {
     auditCommitmentCertificate({
       reference,
       payload: request.payload,
-      certificate
+      certificate,
+      lpaNames
     })
     if (impactRequestedAt) {
       await publishReassessment({
