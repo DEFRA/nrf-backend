@@ -22,6 +22,12 @@ export default defineConfig({
       include: ['src/**'],
       exclude: [...configDefaults.exclude, 'coverage']
     },
+    server: {
+      deps: {
+        // Lets vi.mock reach the library's own imports
+        inline: ['@defra/nrf-library']
+      }
+    },
     setupFiles: ['.vite/setup-files.js'],
     globalSetup: ['.vite/global-setup.js']
   }

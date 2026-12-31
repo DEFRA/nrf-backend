@@ -202,16 +202,32 @@ export const getQuoteId = async ({ server, reference }) => {
 
 /**
  * Inserts an access token row directly for a quote and returns the raw token.
- * Pass expiresAt to create an expired token.
+ * Pass expiresAt to create an expired token, or createdAt to create one issued
+ * in the past, which expires 24 hours after that unless expiresAt is given.
+ * @param {object} params
+ * @param {import('@hapi/hapi').Server} params.server - test server
+ * @param {string} params.reference
+ * @param {Date|string} [params.createdAt] - defaults to now()
+ * @param {Date|string} [params.expiresAt]
+ * @param {Date|string} [params.redeemedAt] - not redeemed when not given
+ * @returns {Promise<string>} the raw token
  */
-export const issueAccessToken = async ({ server, reference, expiresAt }) => {
+export const issueAccessToken = async ({
+  server,
+  reference,
+  createdAt,
+  expiresAt,
+  redeemedAt
+}) => {
   const quoteId = await getQuoteId({ server, reference })
   const { raw, hash } = generateToken()
 
   await server.pg.query(
-    `INSERT INTO quote_access_tokens (token_hash, quote_id, expires_at)
-     VALUES ($1, $2, COALESCE($3, now() + interval '24 hours'))`,
-    [hash, quoteId, expiresAt ?? null]
+    `INSERT INTO quote_access_tokens
+       (token_hash, quote_id, created_at, expires_at, redeemed_at)
+     VALUES ($1, $2, COALESCE($3, now()),
+       COALESCE($4, COALESCE($3, now()) + interval '24 hours'), $5)`,
+    [hash, quoteId, createdAt ?? null, expiresAt ?? null, redeemedAt ?? null]
   )
 
   return raw
@@ -219,6 +235,25 @@ export const issueAccessToken = async ({ server, reference, expiresAt }) => {
 
 export const minutesAgo = (minutes) =>
   new Date(Date.now() - minutes * MS_PER_MINUTE)
+
+export const hoursAgo = (hours) => minutesAgo(hours * 60)
+
+/**
+ * Asks for a new magic link for a quote created with the shared quote payload,
+ * which replaces any link it already has.
+ * @param {{ server: import('@hapi/hapi').Server, reference: string }} params
+ * @returns {Promise<void>}
+ */
+export const requestNewLink = async ({ server, reference }) => {
+  const response = await sendEmailQuoteLinkRequest({
+    server,
+    reference,
+    email: validQuotePayload.email
+  })
+  if (!JSON.parse(response.payload).matched) {
+    throw new Error(`No new link for ${reference}: ${response.payload}`)
+  }
+}
 
 /**
  * Inserts a quote_email_notifications row directly with an explicit status,
@@ -257,6 +292,15 @@ export const insertEmailNotification = async ({
   return rows[0].id
 }
 
+/**
+ * Creates a quote with an access token, inserted as issueAccessToken does.
+ * @param {object} params
+ * @param {import('@hapi/hapi').Server} params.server - test server
+ * @param {Date|string} [params.createdAt]
+ * @param {Date|string} [params.expiresAt]
+ * @param {Date|string} [params.redeemedAt]
+ * @returns {Promise<{ reference: string, token: string }>}
+ */
 export const createQuoteWithToken = async ({ server, ...overrides }) => {
   const postResponse = await createQuote(server)
   const { reference } = JSON.parse(postResponse.payload)
