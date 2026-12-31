@@ -340,6 +340,10 @@ export async function getBoundaryLpaNames(boundary) {
   }
 }
 
+// Hapi sends a 502's message to the caller, so the errors thrown below leave the
+// impact assessor's address to the logs.
+const UNREACHABLE_MESSAGE = 'Impact assessor unreachable'
+
 const edpResponseSchema = Joi.object({
   capacity: positiveIntegerSchema.required()
 }).unknown()
@@ -357,7 +361,7 @@ async function fetchEdp(url) {
     })
   } catch (error) {
     logger.error(error, `Error calling impact assessor - url: ${url}`)
-    throw Boom.badGateway(`Impact assessor unreachable - url: ${url}`)
+    throw Boom.badGateway(UNREACHABLE_MESSAGE)
   }
 }
 
@@ -374,10 +378,11 @@ export async function getEdpCapacity({ edpId }) {
     throw Boom.notFound(`No EDP with id ${edpId}`)
   }
   if (!response.ok) {
-    const lookupError = Boom.badGateway(
+    const lookupError = Boom.badGateway('The EDP could not be looked up')
+    logger.error(
+      lookupError,
       `EDP lookup failed - url: ${url}, statusCode: ${response.status}`
     )
-    logger.error(lookupError, lookupError.message)
     throw lookupError
   }
   const { error, value } = edpResponseSchema.validate(
@@ -385,7 +390,7 @@ export async function getEdpCapacity({ edpId }) {
   )
   if (error) {
     logger.error(error, `EDP lookup returned no valid capacity - url: ${url}`)
-    throw Boom.badGateway(`EDP lookup returned no valid capacity - url: ${url}`)
+    throw Boom.badGateway('EDP lookup returned no valid capacity')
   }
   return value.capacity
 }
@@ -403,10 +408,11 @@ export async function recalculateLevy({ edpId, units, requestDate }) {
     body: { edpId, units, requestDate: requestDate.toISOString() }
   })
   if (!response.ok) {
-    const levyError = Boom.badGateway(
+    const levyError = Boom.badGateway('The levy could not be calculated')
+    logger.error(
+      levyError,
       `Levy calculation failed for EDP ${edpId} - url: ${url}, statusCode: ${response.status}`
     )
-    logger.error(levyError, levyError.message)
     throw levyError
   }
   const { error, value } = levyCalculationSchema.validate(
@@ -414,9 +420,7 @@ export async function recalculateLevy({ edpId, units, requestDate }) {
   )
   if (error) {
     logger.error(error, `Levy endpoint returned an invalid levy - url: ${url}`)
-    throw Boom.badGateway(
-      `Levy endpoint returned an invalid levy - url: ${url}`
-    )
+    throw Boom.badGateway('Levy endpoint returned an invalid levy')
   }
   return value
 }
@@ -436,7 +440,7 @@ async function postLevyRequest({ url, body }) {
     })
   } catch (error) {
     logger.error(error, `Error calling impact assessor - url: ${url}`)
-    throw Boom.badGateway(`Impact assessor unreachable - url: ${url}`)
+    throw Boom.badGateway(UNREACHABLE_MESSAGE)
   }
 }
 
@@ -453,9 +457,7 @@ async function readJsonBody({ response, url }) {
       error,
       `Impact assessor returned a body that is not JSON - url: ${url}`
     )
-    throw Boom.badGateway(
-      `Impact assessor returned a body that is not JSON - url: ${url}`
-    )
+    throw Boom.badGateway('Impact assessor returned a body that is not JSON')
   }
 }
 

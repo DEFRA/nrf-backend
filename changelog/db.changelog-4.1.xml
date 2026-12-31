@@ -164,8 +164,8 @@
 
   <!-- When the latest impact assessment was requested, and which request the
        current assessment answers. A quote's assessment is pending while the two
-       differ; a callback older than impact_requested_at is ignored. Both stay
-       NULL for a quote whose assessment predates them. -->
+       differ; a callback whose request time is not exactly impact_requested_at
+       is ignored. Both stay NULL for a quote whose assessment predates them. -->
   <changeSet id="50" author="jon.wyatt">
     <addColumn tableName="quotes">
       <column name="impact_requested_at" type="TIMESTAMP WITH TIME ZONE"/>

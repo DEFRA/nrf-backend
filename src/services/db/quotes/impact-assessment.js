@@ -23,8 +23,8 @@ export const dbRecordImpactRequest = async ({ db, quoteId }) => {
 }
 
 /**
- * Applies an impact assessment callback to the quote, unless a later request
- * has overtaken it: a callback whose echoed request time is earlier than the
+ * Applies an impact assessment callback to the quote if it answers the quote's
+ * latest request: a callback whose echoed request time is not exactly the
  * quote's impact_requested_at changes nothing. Otherwise the quote's impact
  * assessment is replaced and impact_assessed_request_at records the request
  * it answers. The caller holds the quote's lock.
@@ -34,7 +34,7 @@ export const dbRecordImpactRequest = async ({ db, quoteId }) => {
  * @param {number} params.quoteId
  * @param {import('../quote_edp_impacts/queries.js').EdpImpactAssessment[]} params.edps
  * @param {Date} params.impactRequestedAt the request time the impact assessor echoed
- * @returns {Promise<boolean>} false when the callback was stale and ignored
+ * @returns {Promise<boolean>} false when the callback did not answer the latest request and was ignored
  */
 export const dbApplyImpactAssessment = async ({
   db,
@@ -43,12 +43,12 @@ export const dbApplyImpactAssessment = async ({
   impactRequestedAt
 }) => {
   const { rows } = await db.query(
-    `SELECT $2::timestamptz < impact_requested_at AS stale
+    `SELECT impact_requested_at = $2 AS answers_latest_request
        FROM quotes
       WHERE id = $1`,
     [quoteId, impactRequestedAt]
   )
-  if (rows[0]?.stale) {
+  if (!rows[0]?.answers_latest_request) {
     return false
   }
 

@@ -29,18 +29,20 @@ describe('dbRecordImpactRequest', () => {
 
 describe('dbApplyImpactAssessment', () => {
   /**
-   * @param {boolean | null} stale what the staleness check returns
+   * @param {boolean} answersLatestRequest what the request time check returns
    * @returns {{ query: import('vitest').Mock }}
    */
-  const dbReturningStale = (stale) => ({
+  const dbReturningAnswersLatestRequest = (answersLatestRequest) => ({
     query: vi
       .fn()
-      .mockResolvedValueOnce({ rows: [{ stale }] })
+      .mockResolvedValueOnce({
+        rows: [{ answers_latest_request: answersLatestRequest }]
+      })
       .mockResolvedValue({ rowCount: 1 })
   })
 
-  it('should change nothing when a later request has overtaken the callback', async () => {
-    const db = dbReturningStale(true)
+  it('should change nothing when the callback does not answer the latest request', async () => {
+    const db = dbReturningAnswersLatestRequest(false)
 
     const applied = await dbApplyImpactAssessment({
       db,
@@ -54,7 +56,7 @@ describe('dbApplyImpactAssessment', () => {
   })
 
   it('should replace the impact and record the request it answers', async () => {
-    const db = dbReturningStale(false)
+    const db = dbReturningAnswersLatestRequest(true)
 
     const applied = await dbApplyImpactAssessment({
       db,
@@ -67,19 +69,5 @@ describe('dbApplyImpactAssessment', () => {
     const [sql, params] = db.query.mock.calls.at(-1)
     expect(sql).toContain('impact_assessed_request_at')
     expect(params).toEqual([testQuoteId, requestedAt])
-  })
-
-  it('should apply the callback for a quote with no request time recorded, as one created before the time was kept', async () => {
-    const db = dbReturningStale(null)
-
-    const applied = await dbApplyImpactAssessment({
-      db,
-      quoteId: testQuoteId,
-      edps: validEdpsPayload.edps,
-      impactRequestedAt: requestedAt
-    })
-
-    expect(applied).toBe(true)
-    expect(db.query.mock.calls.at(-1)[1]).toEqual([testQuoteId, requestedAt])
   })
 })
