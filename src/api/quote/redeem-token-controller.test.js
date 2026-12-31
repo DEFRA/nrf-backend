@@ -1,14 +1,23 @@
 import { setupTestServer } from '../../test-utils/setup-test-server.js'
 import {
   createQuoteWithToken,
+  hoursAgo,
   redeemToken,
+  requestNewLink,
   sendRedeemTokenRequest
 } from '../../test-utils/quote-request-helpers.js'
 import { unknownReference } from '../../test-utils/fixtures/quotePayloads.js'
 import { setupImpactAssessorMswServer } from '../../test-utils/impact-assessor-handlers.js'
+import { mockPutMetric } from '../../test-utils/mock-aws-embedded-metrics.js'
+import { enableMetrics } from '../../test-utils/enable-metrics.js'
 
 vi.mock('../../services/send-email/notify-client.js')
 vi.mock('../../services/sns/publish-event.js')
+vi.mock(import('aws-embedded-metrics'), async (importOriginal) =>
+  (
+    await import('../../test-utils/mock-aws-embedded-metrics.js')
+  ).mockAwsEmbeddedMetrics(importOriginal)
+)
 
 setupImpactAssessorMswServer()
 
@@ -96,6 +105,79 @@ describe('Redeem quote token endpoint', () => {
         token: 'any-token'
       })
     ).toEqual({ accessStatus: 'not_found' })
+  })
+
+  describe('counting clicks on links', () => {
+    enableMetrics()
+
+    const usedAt = (hours) => ({
+      createdAt: hoursAgo(hours),
+      redeemedAt: hoursAgo(hours)
+    })
+    const expired = 'expiredLinkClicked'
+    const used = 'alreadyUsedLinkClicked'
+    const stale = 'staleLinkClicked'
+
+    it.each([
+      ['a live link', {}, false, 'valid', []],
+      [
+        'an unused link sent 25 hours ago',
+        { createdAt: hoursAgo(25) },
+        false,
+        'expired',
+        [expired]
+      ],
+      ['a link used 23 hours ago', usedAt(23), false, 'expired', [used]],
+      [
+        'a link used 25 hours ago',
+        usedAt(25),
+        false,
+        'expired',
+        [expired, used]
+      ],
+      ['a replaced link', {}, true, 'expired', [stale]],
+      [
+        'a replaced link sent 25 hours ago',
+        { createdAt: hoursAgo(25) },
+        true,
+        'expired',
+        [expired, stale]
+      ],
+      ['a used, replaced link', usedAt(1), true, 'expired', [used, stale]]
+    ])(
+      'should answer and count a click on %s',
+      async (_name, token, replaced, accessStatus, metricNames) => {
+        const link = await createQuoteWithToken({
+          server: getServer(),
+          ...token
+        })
+        if (replaced) {
+          await requestNewLink({
+            server: getServer(),
+            reference: link.reference
+          })
+        }
+
+        expect(await redeemToken({ server: getServer(), ...link })).toEqual({
+          accessStatus
+        })
+        expect(mockPutMetric.mock.calls).toEqual(
+          metricNames.map((name) => [name, 1, 'Count', 60])
+        )
+      }
+    )
+
+    it('should count nothing for a token that was never issued', async () => {
+      const { reference } = await createQuoteWithToken({ server: getServer() })
+
+      await redeemToken({
+        server: getServer(),
+        reference,
+        token: 'a-token-that-was-never-issued'
+      })
+
+      expect(mockPutMetric).not.toHaveBeenCalled()
+    })
   })
 
   it.each([

@@ -22,6 +22,11 @@ export default defineConfig({
       include: ['src/**'],
       exclude: [...configDefaults.exclude, 'coverage']
     },
+    server: {
+      deps: {
+        inline: ['@defra/nrf-library']
+      }
+    },
     setupFiles: ['.vite/setup-files.js'],
     globalSetup: ['.vite/global-setup.js']
   }

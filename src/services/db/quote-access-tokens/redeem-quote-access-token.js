@@ -1,17 +1,55 @@
 /**
- * Atomically redeems a quote access token. A token is single-use: redeeming it
- * stamps redeemed_at, so a second attempt (or one after the 24 hour life) fails.
- * The redeemed_at IS NULL guard, rather than a clock comparison, keeps two
- * concurrent redemptions from both succeeding.
+ * Why a quote access token could not be redeemed. More than one can be true.
  *
- * When redemption fails, a follow-up query tells an expired or already used
- * token (row exists for this quote) from an unknown or mismatched one (no row).
+ * @typedef {object} SpentToken
+ * @property {boolean} expired issued at least 24 hours ago
+ * @property {boolean} used already redeemed
+ * @property {boolean} replaced a newer token has been issued for the quote
+ */
+
+/**
+ * The age is taken from created_at because issuing a newer token overwrites
+ * expires_at.
  *
  * @param {object} params
  * @param {{ query: Function }} params.db
  * @param {string} params.tokenHash
  * @param {number} params.quoteId
- * @returns {Promise<{ redeemed: boolean, expired: boolean }>}
+ * @returns {Promise<SpentToken | null>} null when the quote has no token with this hash
+ */
+const findSpentToken = async ({ db, tokenHash, quoteId }) => {
+  const { rows } = await db.query(
+    `SELECT t.created_at <= now() - interval '24 hours' AS expired,
+            t.redeemed_at IS NOT NULL AS used,
+            EXISTS (
+              SELECT 1
+              FROM quote_access_tokens n
+              WHERE n.quote_id = t.quote_id
+                AND n.created_at > t.created_at
+            ) AS replaced
+     FROM quote_access_tokens t
+     WHERE t.token_hash = $1
+       AND t.quote_id   = $2`,
+    [tokenHash, quoteId]
+  )
+
+  return rows[0] ?? null
+}
+
+/**
+ * Atomically redeems a quote access token. A token is single-use: redeeming it
+ * stamps redeemed_at, so a second attempt (or one after the 24 hour life) fails.
+ * The redeemed_at IS NULL guard, rather than a clock comparison, keeps two
+ * concurrent redemptions from both succeeding.
+ *
+ * When redemption fails, a follow-up query tells why a token this quote holds
+ * is spent, from an unknown or mismatched one (no row).
+ *
+ * @param {object} params
+ * @param {{ query: Function }} params.db
+ * @param {string} params.tokenHash
+ * @param {number} params.quoteId
+ * @returns {Promise<{ redeemed: boolean, spent: SpentToken | null }>} spent is null when redeemed or when the token is unknown
  */
 export const dbRedeemQuoteAccessToken = async ({ db, tokenHash, quoteId }) => {
   const { rows } = await db.query(
@@ -26,16 +64,11 @@ export const dbRedeemQuoteAccessToken = async ({ db, tokenHash, quoteId }) => {
   )
 
   if (rows.length) {
-    return { redeemed: true, expired: false }
+    return { redeemed: true, spent: null }
   }
 
-  const { rows: existing } = await db.query(
-    `SELECT 1
-     FROM quote_access_tokens
-     WHERE token_hash = $1
-       AND quote_id   = $2`,
-    [tokenHash, quoteId]
-  )
-
-  return { redeemed: false, expired: existing.length > 0 }
+  return {
+    redeemed: false,
+    spent: await findSpentToken({ db, tokenHash, quoteId })
+  }
 }

@@ -2,6 +2,7 @@ import { dbGetQuote } from '../../services/db/quotes/get-quote.js'
 import { dbRedeemQuoteAccessToken } from '../../services/db/quote-access-tokens/redeem-quote-access-token.js'
 import { hashToken } from '../../common/helpers/token/hash-token.js'
 import { statusCodes } from '../../common/constants/status-codes.js'
+import { metricsCounter } from '../../common/helpers/metrics.js'
 import { QUOTE_ACCESS_STATUS } from '@defra/nrf-library'
 import { referenceParamSchema } from './validation/reference-param-schema.js'
 import { tokenPayloadSchema } from './validation/token-payload-schema.js'
@@ -13,6 +14,25 @@ import { tokenPayloadSchema } from './validation/token-payload-schema.js'
  */
 const respondWithStatus = ({ h, accessStatus }) =>
   h.response({ accessStatus }).code(statusCodes.ok)
+
+/**
+ * Counts a click on a link that can no longer be redeemed, once for each
+ * reason, so one click can add to more than one count. The metrics carry no
+ * detail of the quote or its owner.
+ *
+ * @param {import('../../services/db/quote-access-tokens/redeem-quote-access-token.js').SpentToken} spent
+ */
+const countSpentLinkClick = async ({ expired, used, replaced }) => {
+  if (expired) {
+    await metricsCounter('expiredLinkClicked')
+  }
+  if (used) {
+    await metricsCounter('alreadyUsedLinkClicked')
+  }
+  if (replaced) {
+    await metricsCounter('staleLinkClicked')
+  }
+}
 
 /**
  * @openapi
@@ -81,7 +101,7 @@ export const redeemTokenController = {
       })
     }
 
-    const { redeemed, expired } = await dbRedeemQuoteAccessToken({
+    const { redeemed, spent } = await dbRedeemQuoteAccessToken({
       db: request.pg,
       tokenHash: hashToken(request.payload.token),
       quoteId: quote.id
@@ -91,11 +111,11 @@ export const redeemTokenController = {
       return respondWithStatus({ h, accessStatus: QUOTE_ACCESS_STATUS.valid })
     }
 
-    return respondWithStatus({
-      h,
-      accessStatus: expired
-        ? QUOTE_ACCESS_STATUS.expired
-        : QUOTE_ACCESS_STATUS.invalid
-    })
+    if (!spent) {
+      return respondWithStatus({ h, accessStatus: QUOTE_ACCESS_STATUS.invalid })
+    }
+
+    await countSpentLinkClick(spent)
+    return respondWithStatus({ h, accessStatus: QUOTE_ACCESS_STATUS.expired })
   }
 }

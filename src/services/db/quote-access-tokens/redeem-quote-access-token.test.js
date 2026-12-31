@@ -27,26 +27,27 @@ describe('dbRedeemQuoteAccessToken', () => {
 
     const result = await dbRedeemQuoteAccessToken({ db, tokenHash, quoteId })
 
-    expect(result).toEqual({ redeemed: true, expired: false })
+    expect(result).toEqual({ redeemed: true, spent: null })
     expect(db.query).toHaveBeenCalledTimes(1)
   })
 
-  it('returns expired when redemption fails but a row exists for the quote', async () => {
+  it('returns why the token is spent when redemption fails but a row exists for the quote', async () => {
+    const spent = { expired: true, used: false, replaced: true }
     const db = {
       query: vi
         .fn()
         .mockResolvedValueOnce({ rows: [] })
-        .mockResolvedValueOnce({ rows: [{}] })
+        .mockResolvedValueOnce({ rows: [spent] })
     }
 
     const result = await dbRedeemQuoteAccessToken({ db, tokenHash, quoteId })
 
-    expect(result).toEqual({ redeemed: false, expired: true })
+    expect(result).toEqual({ redeemed: false, spent })
     expect(db.query.mock.calls[1][0]).toContain('FROM quote_access_tokens')
     expect(db.query.mock.calls[1][1]).toEqual([tokenHash, quoteId])
   })
 
-  it('returns not expired when no matching row exists', async () => {
+  it('returns no spent token when no matching row exists', async () => {
     const db = {
       query: vi
         .fn()
@@ -56,6 +57,6 @@ describe('dbRedeemQuoteAccessToken', () => {
 
     const result = await dbRedeemQuoteAccessToken({ db, tokenHash, quoteId })
 
-    expect(result).toEqual({ redeemed: false, expired: false })
+    expect(result).toEqual({ redeemed: false, spent: null })
   })
 })
