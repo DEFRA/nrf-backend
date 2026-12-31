@@ -6,6 +6,7 @@ import {
 } from '../../test-utils/mock-aws-embedded-metrics.js'
 import { enableMetrics } from '../../test-utils/enable-metrics.js'
 import { mockLogger } from '../../test-utils/mock-logger.js'
+import { countUnitAndResolution } from '../../test-utils/fixtures/metrics.js'
 
 vi.mock(import('aws-embedded-metrics'), async (importOriginal) =>
   (
@@ -37,7 +38,11 @@ describe('metricsCounter', () => {
     it('should send a count of one', async () => {
       await metricsCounter(metricName)
 
-      expect(mockPutMetric).toHaveBeenCalledWith(metricName, 1, 'Count', 60)
+      expect(mockPutMetric).toHaveBeenCalledWith(
+        metricName,
+        1,
+        ...countUnitAndResolution
+      )
       expect(mockFlush).toHaveBeenCalledOnce()
     })
 

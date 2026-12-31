@@ -10,6 +10,7 @@ import { unknownReference } from '../../test-utils/fixtures/quotePayloads.js'
 import { setupImpactAssessorMswServer } from '../../test-utils/impact-assessor-handlers.js'
 import { mockPutMetric } from '../../test-utils/mock-aws-embedded-metrics.js'
 import { enableMetrics } from '../../test-utils/enable-metrics.js'
+import { countUnitAndResolution } from '../../test-utils/fixtures/metrics.js'
 
 vi.mock('../../services/send-email/notify-client.js')
 vi.mock('../../services/sns/publish-event.js')
@@ -179,7 +180,7 @@ describe('Redeem quote token endpoint', () => {
           accessStatus
         })
         expect(mockPutMetric.mock.calls).toEqual(
-          metricNames.map((name) => [name, 1, 'Count', 60])
+          metricNames.map((name) => [name, 1, ...countUnitAndResolution])
         )
       }
     )
