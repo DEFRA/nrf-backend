@@ -5,7 +5,7 @@ const logger = createLogger()
 
 /**
  * @param {object} params
- * @param {{ query: Function }} params.db
+ * @param {import('../../../common/helpers/postgres.js').Db} params.db
  * @param {number} params.quoteId
  * @param {{ notificationId?: string } | null} params.emailResult - a send Notify accepted, one it refused, or one that could not be attempted; only an accepted send carries an id
  * @param {import('../../../common/constants/email-type.js').EmailType} params.emailType

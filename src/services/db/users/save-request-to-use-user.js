@@ -26,7 +26,7 @@ const USER_COLUMNS = 'id, defra_id, email, first_name, last_name'
 
 /**
  * @param {object} params
- * @param {{ query: Function }} params.db
+ * @param {import('../../../common/helpers/postgres.js').Db} params.db
  * @param {string} params.defraId
  * @returns {Promise<UserRow | undefined>} the locked users row
  */
@@ -40,7 +40,7 @@ const findByDefraId = async ({ db, defraId }) => {
 
 /**
  * @param {object} params
- * @param {{ query: Function }} params.db
+ * @param {import('../../../common/helpers/postgres.js').Db} params.db
  * @param {string} params.email
  * @returns {Promise<UserRow | undefined>} the locked users row
  */
@@ -66,7 +66,7 @@ const isUnchanged = ({ existing, user }) =>
 
 /**
  * @param {object} params
- * @param {{ query: Function }} params.db
+ * @param {import('../../../common/helpers/postgres.js').Db} params.db
  * @param {UserRow} params.existing - the users row to update
  * @param {RequestToUseUser} params.user
  * @returns {Promise<string>} the user's id
@@ -98,7 +98,7 @@ const updateUser = async ({ db, existing, user }) => {
  * unique violation would.
  *
  * @param {object} params
- * @param {{ query: Function }} params.db
+ * @param {import('../../../common/helpers/postgres.js').Db} params.db
  * @param {RequestToUseUser} params.user
  * @returns {Promise<string | undefined>} the new user's id, or undefined when a concurrent request got there first
  */
@@ -134,7 +134,7 @@ const failOnConflict = (message) => {
  * has never completed request to use, so no quote has it as its user_id.
  *
  * @param {object} params
- * @param {{ query: Function }} params.db
+ * @param {import('../../../common/helpers/postgres.js').Db} params.db
  * @param {string} params.fromId - the quote journey user to remove
  * @param {string} params.intoId - the Defra ID user that replaces it
  * @returns {Promise<void>}
@@ -153,7 +153,7 @@ const mergeUser = async ({ db, fromId, intoId }) => {
  * so the email can move; when another Defra ID holds it, nothing is saved.
  *
  * @param {object} params
- * @param {{ query: Function }} params.db
+ * @param {import('../../../common/helpers/postgres.js').Db} params.db
  * @param {UserRow} params.existing - the users row found by Defra ID
  * @param {RequestToUseUser} params.user
  * @returns {Promise<string>} the user's id
@@ -173,7 +173,7 @@ const saveKnownUser = async ({ db, existing, user }) => {
 
 /**
  * @param {object} params
- * @param {{ query: Function }} params.db
+ * @param {import('../../../common/helpers/postgres.js').Db} params.db
  * @param {RequestToUseUser} params.user
  * @returns {Promise<string | undefined>} the user's id, or undefined when a concurrent request inserted the user first
  */
@@ -204,7 +204,7 @@ const findOrCreateUser = async ({ db, user }) => {
  * quotes that waits for this user's row would deadlock.
  *
  * @param {object} params
- * @param {{ query: Function }} params.db a client inside the caller's transaction
+ * @param {import('../../../common/helpers/postgres.js').Db} params.db a client inside the caller's transaction
  * @param {string} params.defraId
  * @returns {Promise<void>}
  */
@@ -225,7 +225,7 @@ export const dbLockRequestToUseUser = async ({ db, defraId }) => {
  * runs once more and finds that row.
  *
  * @param {object} params
- * @param {{ query: Function }} params.db a client inside the caller's transaction
+ * @param {import('../../../common/helpers/postgres.js').Db} params.db a client inside the caller's transaction
  * @param {RequestToUseUser} params.user
  * @returns {Promise<string>} the user's id
  */

@@ -17,7 +17,7 @@ import { sendRetrieveQuoteEmail } from './send-retrieve-quote-email.js'
  * any earlier live one, exactly like a user-initiated re-request.
  *
  * @param {object} params
- * @param {{ query: Function }} params.db
+ * @param {import('../../../common/helpers/postgres.js').Db} params.db
  * @param {{ id: number, reference: string, email: { address: string } }} params.quote
  * @returns {Promise<{ notificationId: string, sentDateTime: string } | null>} null when Notify rejected the send
  */

@@ -20,7 +20,7 @@ const terminalLiterals = TERMINAL_STATUSES.map((status) => `'${status}'`).join(
  * does bounded work.
  *
  * @param {object} params
- * @param {{ query: Function }} params.db
+ * @param {import('../../../common/helpers/postgres.js').Db} params.db
  * @param {number} params.limit - maximum rows to return
  * @param {number} params.maxAgeDays - ignore notifications older than this
  * @returns {Promise<Array<{ id: number, notification_id: string }>>}

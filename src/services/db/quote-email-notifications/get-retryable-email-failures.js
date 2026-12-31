@@ -30,7 +30,7 @@ const retryableLiterals = RETRYABLE_DELIVERY_STATUSES.map(
  * a retrieve link), and a retrieve link only by a newer retrieve link.
  *
  * @param {object} params
- * @param {{ query: Function }} params.db
+ * @param {import('../../../common/helpers/postgres.js').Db} params.db
  * @param {number} params.limit - maximum rows to return
  * @param {number} params.maxRetryAttempts - retry attempts allowed per row
  * @param {number} params.maxAgeDays - ignore failures older than this

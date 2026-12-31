@@ -6,7 +6,7 @@
  * pass a null notificationId and only bump the counter.
  *
  * @param {object} params
- * @param {{ query: Function }} params.db
+ * @param {import('../../../common/helpers/postgres.js').Db} params.db
  * @param {number} params.id - quote_email_notifications.id of the row to update
  * @param {string|null} params.notificationId - new Notify id, or null if Notify rejected the retry
  */

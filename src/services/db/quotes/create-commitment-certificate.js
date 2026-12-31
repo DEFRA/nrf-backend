@@ -45,7 +45,7 @@ export const COMMITMENT_CERTIFICATE_UNAVAILABLE = 'unavailable'
  * to use was completed under, and records them on the quote.
  *
  * @param {object} params
- * @param {{ query: Function }} params.db a client inside the caller's transaction
+ * @param {import('../../../common/helpers/postgres.js').Db} params.db a client inside the caller's transaction
  * @param {number} params.quoteId
  * @param {RequestToUseUser} params.user
  * @param {RequestToUseOrganisation} [params.organisation] absent for an individual

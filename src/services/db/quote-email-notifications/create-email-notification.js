@@ -9,7 +9,7 @@ import { EMAIL_TYPE_QUOTE_RESULTS } from '../../../common/constants/email-type.j
  * this safe to re-issue for the same notification id.
  *
  * @param {object} params
- * @param {{ query: Function }} params.db
+ * @param {import('../../../common/helpers/postgres.js').Db} params.db
  * @param {number} params.quoteId
  * @param {string} params.notificationId - GOV.UK Notify notification UUID
  * @param {import('../../../common/constants/email-type.js').EmailType} [params.emailType=EMAIL_TYPE_QUOTE_RESULTS]

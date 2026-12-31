@@ -3,7 +3,7 @@
  * completed it for.
  *
  * @param {object} params
- * @param {{ query: Function }} params.db
+ * @param {import('../../../common/helpers/postgres.js').Db} params.db
  * @param {number} params.quoteId
  * @param {string} params.userId the user who completed request to use
  * @param {string} [params.organisationDefraId] absent for an individual

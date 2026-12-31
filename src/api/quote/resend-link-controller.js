@@ -11,7 +11,7 @@ const logger = createLogger()
 
 /**
  * @param {object} params
- * @param {{ query: Function }} params.db
+ * @param {import('../../common/helpers/postgres.js').Db} params.db
  * @param {string} params.reference
  * @param {string} params.token - the raw token from an earlier magic link
  * @returns {Promise<import('../../services/db/quotes/quote-row-mapper.js').MappedQuote | null>} the quote when the token is spent and belongs to it

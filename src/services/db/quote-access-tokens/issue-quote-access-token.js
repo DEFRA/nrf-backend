@@ -2,7 +2,7 @@ import { createLogger } from '../../../common/helpers/logging/logger.js'
 
 /**
  * @param {object} params
- * @param {{query: Function}} params.db
+ * @param {import('../../../common/helpers/postgres.js').Db} params.db
  * @param {number} params.quoteId
  * @param {string} params.tokenHash
  */

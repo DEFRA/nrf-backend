@@ -7,7 +7,7 @@ import { recordEmailNotification } from './record-email-notification.js'
  * for the quote, expiring any live one) and records the notification.
  *
  * @param {object} params
- * @param {{ query: Function }} params.db
+ * @param {import('../../../common/helpers/postgres.js').Db} params.db
  * @param {{ id: number, reference: string, email: { address: string } }} params.quote
  * @returns {Promise<boolean>} whether Notify accepted the email
  */

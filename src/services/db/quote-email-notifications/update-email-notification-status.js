@@ -4,7 +4,7 @@
  * only written when Notify supplies them (COALESCE preserves any earlier value).
  *
  * @param {object} params
- * @param {{ query: Function }} params.db
+ * @param {import('../../../common/helpers/postgres.js').Db} params.db
  * @param {number} params.id - quote_email_notifications.id
  * @param {string} params.status - Notify delivery status
  * @param {string|null} [params.sentAt]
