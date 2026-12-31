@@ -17,6 +17,8 @@
        stamps the quote before it adds the row, and is recognised by the stamp
        being its own now(). When a whole quote is deleted, the cascade reaches
        its rows after the quote itself has gone.
+       A quote with no certificate needs no check of its own: its stamp is
+       null, and comparing null with now() is never true.
        A migration or data fix that has to change a committed quote runs
        SELECT set_config('nrf.allow_committed_changes', 'on', true) first, in
        the same transaction; the setting ends with it. -->
