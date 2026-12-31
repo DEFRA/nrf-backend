@@ -112,10 +112,18 @@ const whatHappened = ({ status }) =>
     : `not received: ${status}`
 
 /**
+ * What happened to a file in a pull.
+ * @typedef {object} FileReport
+ * @property {PulledFile} pulled
+ * @property {Error} [error]
+ * @property {Error} [sftpError]
+ */
+
+/**
  * Logs what happened to a file. An SFTP error that isn't about the file
  * itself (see isFileLevelError: no SFTP status code, or a timeout) means the
  * connection is lost, so the rest of the pull should stop.
- * @param {{ pulled: PulledFile, error?: Error, sftpError?: Error }} params
+ * @param {FileReport} params
  * @returns {PullOutcome}
  */
 const report = ({ pulled, error, sftpError }) => {
@@ -168,7 +176,15 @@ const removeIfUnchanged = async ({ session, file, pulled }) => {
 }
 
 /**
- * @param {{ filename: string, timeoutMs: number, store: () => Promise<void> }} params
+ * Storing a file, with a time limit.
+ * @typedef {object} TimedStore
+ * @property {string} filename
+ * @property {number} timeoutMs
+ * @property {() => Promise<void>} store
+ */
+
+/**
+ * @param {TimedStore} params
  */
 const withStoreTimeout = ({ filename, timeoutMs, store }) =>
   withTimeout({
@@ -179,7 +195,15 @@ const withStoreTimeout = ({ filename, timeoutMs, store }) =>
   })
 
 /**
- * @param {PullContext & { file: SftpFile, pulled: PulledFile, encrypted: Buffer }} params
+ * A downloaded file, before it is verified.
+ * @typedef {object} ReceivedFile
+ * @property {SftpFile} file
+ * @property {PulledFile} pulled
+ * @property {Buffer} encrypted
+ */
+
+/**
+ * @param {PullContext & ReceivedFile} params
  * @returns {Promise<PullOutcome>}
  */
 const verifyStoreAndRemove = async (params) => {
@@ -293,9 +317,18 @@ const newFilesFirst = ({ listed, failing }) => {
  */
 
 /**
+ * A tried file, and the tallies to add it to.
+ * @typedef {object} FileOutcome
+ * @property {PullTally} tally
+ * @property {Set<string>} failing
+ * @property {SftpFile} file
+ * @property {PulledFile} pulled
+ */
+
+/**
  * Adds a tried file to the tally, and to failing unless it needs no more
  * attention, so a later pull tries it after the others.
- * @param {{ tally: PullTally, failing: Set<string>, file: SftpFile, pulled: PulledFile }} params
+ * @param {FileOutcome} params
  */
 const recordOutcome = ({ tally, failing, file, pulled }) => {
   const key = listingKey(file)
@@ -323,9 +356,17 @@ const warnIfOnlyRetried = ({ files, retried }) => {
 }
 
 /**
+ * The files in the pull folder, narrowed to those this pull tries.
+ * @typedef {object} PullPlan
+ * @property {SftpFile[]} inFolder
+ * @property {SftpFile[]} listed
+ * @property {SftpFile[]} files
+ */
+
+/**
  * Says what the pull folder held and how many of its files this pull tries,
  * so a pull that receives nothing shows why.
- * @param {{ inFolder: SftpFile[], listed: SftpFile[], files: SftpFile[] }} params
+ * @param {PullPlan} params
  */
 const logPullPlan = ({ inFolder, listed, files }) => {
   const uploadsInProgress = inFolder.length - listed.length
@@ -408,8 +449,16 @@ const encryptForSscl = ({ data, keys }) =>
   })
 
 /**
+ * A file ready to push, and the limits it must meet.
+ * @typedef {object} EncryptedFile
+ * @property {string} filename
+ * @property {Buffer} encrypted
+ * @property {SsclLimits} limits
+ */
+
+/**
  * The limit is on the file as sent, so this can only run once it is encrypted.
- * @param {{ filename: string, encrypted: Buffer, limits: SsclLimits }} params
+ * @param {EncryptedFile} params
  */
 const assertWithinPushLimit = ({ filename, encrypted, limits }) => {
   if (encrypted.length > limits.maxFileBytes) {
@@ -427,8 +476,24 @@ const assertWithinPushLimit = ({ filename, encrypted, limits }) => {
  */
 
 /**
+ * What a client exchanges files over and with.
+ * @typedef {object} SsclClientParams
+ * @property {SsclTransport} transport
+ * @property {SsclPgpKeys} keys
+ * @property {SsclLimits} limits
+ */
+
+/**
+ * How to handle each file pulled, and when to stop.
+ * @typedef {object} PullOptions
+ * @property {OnPulledFile} onFile
+ * @property {number} [stopAfterMs]
+ * @property {number} [storeTimeoutMs]
+ */
+
+/**
  * Exchanges PGP encrypted and signed files with SSCL over a transport.
- * @param {{ transport: SsclTransport, keys: SsclPgpKeys, limits: SsclLimits }} params
+ * @param {SsclClientParams} params
  */
 export function createSsclClient({ transport, keys, limits }) {
   let pulling = false
@@ -476,7 +541,7 @@ export function createSsclClient({ transport, keys, limits }) {
      * - ssclErrorCodes.pullInProgress when a pull is already running on this
      *   instance.
      * - the transport's error when it cannot connect or list the pull folder.
-     * @param {{ onFile: OnPulledFile, stopAfterMs?: number, storeTimeoutMs?: number }} params
+     * @param {PullOptions} params
      * @returns {Promise<PullResult>}
      */
     async pullFiles({

@@ -143,6 +143,14 @@ describe('retrieve quote link retry lifecycle with a real database', () => {
   })
 })
 
+/**
+ * A quote inside the transaction that holds the fixture lock.
+ * @typedef {object} StagedQuote
+ * @property {import('../../common/helpers/postgres.js').Db} db
+ * @property {number} quoteId
+ * @property {string} reference
+ */
+
 describe('commitment certificate email rows with a real database', () => {
   // Both selections are oldest first with a limit, and the shared database
   // holds rows from other suites, so ask for all of them before looking for ours
@@ -161,7 +169,7 @@ describe('commitment certificate email rows with a real database', () => {
    * the suites that sweep retryable failures.
    *
    * @param {object} params
-   * @param {(args: { db: import('../../common/helpers/postgres.js').Db, quoteId: number, reference: string }) => Promise<void>} params.run - the staging and the assertions
+   * @param {(args: StagedQuote) => Promise<void>} params.run - the staging and the assertions
    * @param {(reference: string) => Promise<void>} [params.prepare] - runs on the created quote, before the transaction opens
    */
   const inLockedTransaction = async ({ run, prepare }) => {

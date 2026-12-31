@@ -10,7 +10,7 @@
  * updated_at only moves when the name does.
  *
  * @param {object} params
- * @param {{ query: Function }} params.db
+ * @param {import('../../../common/helpers/postgres.js').Db} params.db
  * @param {RequestToUseOrganisation} params.organisation
  * @returns {Promise<void>}
  */
@@ -30,7 +30,7 @@ export const dbSaveOrganisation = async ({ db, organisation }) => {
  * existing link.
  *
  * @param {object} params
- * @param {{ query: Function }} params.db
+ * @param {import('../../../common/helpers/postgres.js').Db} params.db
  * @param {string} params.userId
  * @param {RequestToUseOrganisation} params.organisation
  * @returns {Promise<void>}

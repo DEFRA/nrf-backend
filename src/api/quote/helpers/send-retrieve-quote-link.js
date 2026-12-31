@@ -7,8 +7,8 @@ import { recordEmailNotification } from './record-email-notification.js'
  * for the quote, expiring any live one) and records the notification.
  *
  * @param {object} params
- * @param {{ query: Function }} params.db
- * @param {{ id: number, reference: string, email: { address: string } }} params.quote
+ * @param {import('../../../common/helpers/postgres.js').Db} params.db
+ * @param {import('./send-retrieve-quote-email-with-fresh-token.js').QuoteToRetrieve} params.quote
  * @returns {Promise<boolean>} whether Notify accepted the email
  */
 export const sendRetrieveQuoteLink = async ({ db, quote }) => {

@@ -157,11 +157,21 @@ function toFeatureCollection(input) {
 }
 
 /**
+ * A failed boundary check, with what the page can still show.
+ * @typedef {object} BoundaryCheckFailure
+ * @property {string} error
+ * @property {number} statusCode
+ * @property {GeoJson} [boundaryGeometryOriginal]
+ * @property {GeoJson} [boundaryGeometryWgs84]
+ * @property {unknown} [boundaryMetadata]
+ */
+
+/**
  * Turns a failed boundary check reply into the error result, keeping any
  * geometry and metadata the impact assessor sent so the page can show them.
  * @param {Response} response - The impact assessor's non-2xx reply
  * @param {string} url - The URL that was called, for the log
- * @returns {Promise<{ error: string, statusCode: number, boundaryGeometryOriginal?: GeoJson, boundaryGeometryWgs84?: GeoJson, boundaryMetadata?: unknown }>} The error result
+ * @returns {Promise<BoundaryCheckFailure>} The error result
  */
 async function boundaryCheckFailure(response, url) {
   const errorBody = await response.json().catch(() => ({}))
@@ -256,9 +266,17 @@ async function postBoundaryCheck(
 }
 
 /**
+ * Whether two boundaries match, or why they could not be compared.
+ * @typedef {object} BoundaryComparison
+ * @property {boolean} [boundariesMatch]
+ * @property {string} [error]
+ * @property {number} [statusCode]
+ */
+
+/**
  * Ask the impact assessor whether two boundaries are the same.
  * @param {{ boundaryOriginal: GeoJson, boundaryNew: GeoJson }} params - GeoJSON boundaries
- * @returns {Promise<{ boundariesMatch?: boolean, error?: string, statusCode?: number }>}
+ * @returns {Promise<BoundaryComparison>}
  */
 export async function compareBoundaries({ boundaryOriginal, boundaryNew }) {
   const url = `${getImpactAssessorUrl()}${COMPARE_BOUNDARIES_PATH}`
@@ -396,8 +414,16 @@ export async function getEdpCapacity({ edpId }) {
 }
 
 /**
+ * What a levy is priced from.
+ * @typedef {object} LevyToPrice
+ * @property {number} edpId
+ * @property {number} units
+ * @property {Date} requestDate
+ */
+
+/**
  * Prices the levy for an EDP through the impact assessor's levy endpoint.
- * @param {{ edpId: number, units: number, requestDate: Date }} params
+ * @param {LevyToPrice} params
  * @returns {Promise<import('../db/quote_levy_history/queries.js').LevyCalculation>}
  * @throws {import('@hapi/boom').Boom} 502 when the impact assessor cannot be reached, does not answer in time, cannot price the levy or returns an invalid levy
  */

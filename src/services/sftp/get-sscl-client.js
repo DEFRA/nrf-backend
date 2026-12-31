@@ -92,10 +92,19 @@ const readMoveitSettings = () => ({
 })
 
 /**
+ * A config value to parse, named in any error.
+ * @template T
+ * @typedef {object} ConfigValueToParse
+ * @property {string} key
+ * @property {string} what
+ * @property {() => T | Promise<T>} parse
+ */
+
+/**
  * Runs a parse of one config value, throwing an error that names the config
  * key but never the value or the parser's message, which could quote it.
  * @template T
- * @param {{ key: string, what: string, parse: () => T | Promise<T> }} params
+ * @param {ConfigValueToParse<T>} params
  * @returns {Promise<T>}
  */
 const parseConfigValue = async ({ key, what, parse }) => {
@@ -123,11 +132,20 @@ const readSshPrivateKey = (privateKey) => {
 }
 
 /**
+ * A PGP key from config, and what it must be able to do.
+ * @typedef {object} PgpKeyFromConfig
+ * @property {string} key
+ * @property {string} armoredKey
+ * @property {boolean} isPrivate
+ * @property {'sign' | 'encrypt'} use
+ */
+
+/**
  * The fingerprint of a PGP key from config, refusing a public key where a
  * private key belongs, a private key where a public key belongs, and a key
  * that cannot do its job now because it is expired, revoked or not meant for
  * that use.
- * @param {{ key: string, armoredKey: string, isPrivate: boolean, use: 'sign' | 'encrypt' }} params
+ * @param {PgpKeyFromConfig} params
  */
 const readPgpKeyFingerprint = async ({ key, armoredKey, isPrivate, use }) => {
   const details = await parseConfigValue({

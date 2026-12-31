@@ -4,10 +4,18 @@ import { validateZipSafety } from './zip-safety.js'
 import { buildZip } from '../../test-utils/build-zip.js'
 
 /**
+ * An entry in a zip's central directory.
+ * @typedef {object} FakeZipEntry
+ * @property {string} fileName
+ * @property {number} uncompressedSize
+ * @property {number} compressedSize
+ */
+
+/**
  * Build a stub yauzl ZipFile for tests that need to simulate a malicious or
  * malformed central directory that the real yazl writer would refuse to
  * produce.
- * @param {Array<{ fileName: string, uncompressedSize: number, compressedSize: number }>} entries
+ * @param {Array<FakeZipEntry>} entries
  * @param {{ openReadStream?: Function }} [overrides]
  */
 function makeFakeZipfile(entries, overrides = {}) {

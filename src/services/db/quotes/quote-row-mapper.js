@@ -301,7 +301,7 @@ const mapEmail = (row) => ({
 })
 
 /**
- * @param {{ user_id: string|null, user_defra_id: string|null, user_email: string|null, user_first_name: string|null, user_last_name: string|null }} row - raw DB row
+ * @param {Pick<QuoteRow, 'user_id' | 'user_defra_id' | 'user_email' | 'user_first_name' | 'user_last_name'>} row - raw DB row
  * @returns {MappedRequestToUseUser|null}
  */
 const mapUser = (row) =>
@@ -316,7 +316,7 @@ const mapUser = (row) =>
     : null
 
 /**
- * @param {{ organisation_defra_id: string|null, organisation_name: string|null, relationship_type: 'employee'|'agent'|null }} row - raw DB row
+ * @param {Pick<QuoteRow, 'organisation_defra_id' | 'organisation_name' | 'relationship_type'>} row - raw DB row
  * @returns {MappedOrganisation|null}
  */
 const mapOrganisation = (row) =>
@@ -329,7 +329,7 @@ const mapOrganisation = (row) =>
     : null
 
 /**
- * @param {{ address_line1: string|null, address_line2: string|null, town_or_city: string|null, county: string|null, postcode: string|null }} row - raw DB row
+ * @param {Pick<QuoteRow, 'address_line1' | 'address_line2' | 'town_or_city' | 'county' | 'postcode'>} row - raw DB row
  * @returns {RequestToUseAddress|null}
  */
 const mapAddress = (row) =>
@@ -344,7 +344,7 @@ const mapAddress = (row) =>
     : null
 
 /**
- * @param {{ is_amendment: boolean|null, is_original_nrl: boolean|null, original_nrl_reference: string|null }} row - raw DB row
+ * @param {Pick<QuoteRow, 'is_amendment' | 'is_original_nrl' | 'original_nrl_reference'>} row - raw DB row
  * @returns {RequestToUseAmendment|null}
  */
 const mapAmendment = (row) =>
@@ -357,7 +357,12 @@ const mapAmendment = (row) =>
       }
 
 /**
- * @param {{ emailType: string, notifySendStatus: string|null, sendRetryCount: number|null, sendRequestAt: Date|null, notificationId?: string|null }} n - an email notification record
+ * An email notification as the quote query returns it.
+ * @typedef {Omit<MappedEmailNotification, 'notificationId' | 'notifyStatusUrl'> & { notificationId?: string|null }} EmailNotificationRecord
+ */
+
+/**
+ * @param {EmailNotificationRecord} n - an email notification record
  * @returns {MappedEmailNotification}
  */
 const mapEmailNotification = (n) => ({

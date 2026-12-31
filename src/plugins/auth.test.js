@@ -1,6 +1,6 @@
 import Hapi from '@hapi/hapi'
 
-import { config } from '../config.js'
+import { setConfig } from '../test-utils/set-config.js'
 import { auth } from './auth.js'
 
 // BACKEND_API_KEY is set to this value in vitest.config.js
@@ -33,7 +33,6 @@ describe('auth plugin', () => {
 
   afterEach(async () => {
     await server.stop()
-    vi.restoreAllMocks()
   })
 
   it('allows a request with a valid x-api-key', async () => {
@@ -79,7 +78,7 @@ describe('auth plugin', () => {
   })
 
   it('returns 500 when no api key is configured', async () => {
-    vi.spyOn(config, 'get').mockReturnValue('')
+    setConfig({ apiKey: '' })
 
     const res = await server.inject({
       method: 'GET',

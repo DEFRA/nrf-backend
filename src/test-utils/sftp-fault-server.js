@@ -53,8 +53,26 @@ const folderAttrs = () => ({
 })
 
 /**
+ * One session, over the server's files and faults.
+ * @typedef {object} FaultSessionParams
+ * @property {any} sftp
+ * @property {Map<string, FaultServerFile>} files
+ * @property {Set<string>} folders
+ * @property {() => SftpFaultHook} fault
+ * @property {() => void} closeConnection
+ */
+
+/**
+ * An SFTP operation a fault can replace.
+ * @typedef {object} FaultableOperation
+ * @property {SftpOperation} operation
+ * @property {(reqid: number, ...args: any[]) => void} handler
+ * @property {(...args: any[]) => string} pathOf
+ */
+
+/**
  * The SFTP request handlers for one session, over the server's files.
- * @param {{ sftp: any, files: Map<string, FaultServerFile>, folders: Set<string>, fault: () => SftpFaultHook, closeConnection: () => void }} params
+ * @param {FaultSessionParams} params
  */
 const serveSftp = ({ sftp, files, folders, fault, closeConnection }) => {
   const handles = new Map()
@@ -78,7 +96,7 @@ const serveSftp = ({ sftp, files, folders, fault, closeConnection }) => {
 
   /**
    * Runs a handler unless the fault hook says otherwise.
-   * @param {{ operation: SftpOperation, handler: (reqid: number, ...args: any[]) => void, pathOf: (...args: any[]) => string }} params
+   * @param {FaultableOperation} params
    */
   const on = ({ operation, handler, pathOf }) => {
     sftp.on(operation.toUpperCase(), function handleRequest(reqid, ...args) {
@@ -264,6 +282,15 @@ const serveSftp = ({ sftp, files, folders, fault, closeConnection }) => {
 }
 
 /**
+ * A file to put on the server.
+ * @typedef {object} FileToPut
+ * @property {string} folder
+ * @property {string} filename
+ * @property {Buffer} data
+ * @property {number} [modifyTime]
+ */
+
+/**
  * Starts an in-process SFTP server on a random local port, for tests that
  * need faults a real server won't produce on demand: a chosen status code for
  * one request, a request that is never answered, or a dropped connection.
@@ -350,7 +377,7 @@ export async function startSftpFaultServer({
       timeoutMs
     }),
     /**
-     * @param {{ folder: string, filename: string, data: Buffer, modifyTime?: number }} file
+     * @param {FileToPut} file
      */
     putFile: ({ folder, filename, data, modifyTime = Date.now() }) =>
       files.set(path.posix.join(folder, filename), { data, modifyTime }),

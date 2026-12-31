@@ -4,6 +4,14 @@ import { buildRetrieveQuoteUrl } from './build-retrieve-quote-url.js'
 import { sendRetrieveQuoteEmail } from './send-retrieve-quote-email.js'
 
 /**
+ * The quote a retrieve your quote email links to.
+ * @typedef {object} QuoteToRetrieve
+ * @property {number} id
+ * @property {string} reference
+ * @property {{ address: string }} email
+ */
+
+/**
  * Issues a fresh single-use token for the quote (expiring any live one) and
  * sends the retrieve your quote email containing the resulting magic link.
  *
@@ -17,8 +25,8 @@ import { sendRetrieveQuoteEmail } from './send-retrieve-quote-email.js'
  * any earlier live one, exactly like a user-initiated re-request.
  *
  * @param {object} params
- * @param {{ query: Function }} params.db
- * @param {{ id: number, reference: string, email: { address: string } }} params.quote
+ * @param {import('../../../common/helpers/postgres.js').Db} params.db
+ * @param {QuoteToRetrieve} params.quote
  * @returns {Promise<{ notificationId: string, sentDateTime: string } | null>} null when Notify rejected the send
  */
 export const sendRetrieveQuoteEmailWithFreshToken = async ({ db, quote }) => {

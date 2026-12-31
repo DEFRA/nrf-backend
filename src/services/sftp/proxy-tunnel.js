@@ -9,9 +9,17 @@ const statusLinePattern = /^HTTP\/1\.[01] (\d{3})/
 const maxProxyResponseHeaderBytes = 16 * 1024
 
 /**
+ * The proxy's answer to CONNECT.
+ * @typedef {object} ConnectResponse
+ * @property {number} statusCode
+ * @property {string} statusLine
+ * @property {Buffer} head
+ */
+
+/**
  * Reads the proxy's answer to CONNECT from the bytes received so far.
  * @param {Buffer} received
- * @returns {{ statusCode: number, statusLine: string, head: Buffer } | undefined}
+ * @returns {ConnectResponse | undefined}
  *   undefined until the whole header block has arrived; statusCode is NaN when
  *   the status line is not HTTP; head is any server bytes after the headers
  */
@@ -63,13 +71,22 @@ const proxyAddress = (proxyUrl) => {
 const ignoreError = () => {}
 
 /**
+ * Where to open a tunnel to, and through which proxy.
+ * @typedef {object} TunnelParams
+ * @property {string} proxyUrl
+ * @property {string} host
+ * @property {number} port
+ * @property {number} timeoutMs
+ */
+
+/**
  * Opens a raw TCP tunnel to host:port through an HTTP CONNECT proxy (the CDP
  * squid proxy), for protocols such as SFTP that can't use an HTTP agent.
  *
  * Writes the CONNECT request on a plain socket rather than with node:http:
  * setupProxy starts global-agent, which takes over every http.request and
  * would send this one to the proxy as an ordinary proxied request.
- * @param {{ proxyUrl: string, host: string, port: number, timeoutMs: number }} params
+ * @param {TunnelParams} params
  * @returns {Promise<net.Socket>}
  */
 export async function openProxyTunnel({ proxyUrl, host, port, timeoutMs }) {

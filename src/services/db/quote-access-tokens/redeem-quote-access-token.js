@@ -8,7 +8,7 @@
  * token (row exists for this quote) from an unknown or mismatched one (no row).
  *
  * @param {object} params
- * @param {{ query: Function }} params.db
+ * @param {import('../../../common/helpers/postgres.js').Db} params.db
  * @param {string} params.tokenHash
  * @param {number} params.quoteId
  * @returns {Promise<{ redeemed: boolean, expired: boolean }>}

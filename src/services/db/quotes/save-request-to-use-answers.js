@@ -11,7 +11,7 @@
  * type and housing units, which the user may have changed.
  *
  * @param {object} params
- * @param {{ query: Function }} params.db
+ * @param {import('../../../common/helpers/postgres.js').Db} params.db
  * @param {number} params.quoteId
  * @param {RequestToUseAnswers} params.answers
  * @param {number} params.housingUnits the units of the levy the user accepted,

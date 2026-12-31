@@ -45,7 +45,7 @@ export const COMMITMENT_CERTIFICATE_UNAVAILABLE = 'unavailable'
  * to use was completed under, and records them on the quote.
  *
  * @param {object} params
- * @param {{ query: Function }} params.db a client inside the caller's transaction
+ * @param {import('../../../common/helpers/postgres.js').Db} params.db a client inside the caller's transaction
  * @param {number} params.quoteId
  * @param {RequestToUseUser} params.user
  * @param {RequestToUseOrganisation} [params.organisation] absent for an individual
@@ -189,6 +189,14 @@ const claimCertificate = async ({
 }
 
 /**
+ * Whether the certificate was created, and what was.
+ * @typedef {object} CreateCertificateResult
+ * @property {'created' | 'unavailable'} outcome
+ * @property {CreatedCommitmentCertificate} [certificate]
+ * @property {Date} [impactRequestedAt]
+ */
+
+/**
  * Atomically records that the commitment certificate has been created, with
  * the template version and the organisation's name, the levy calculation the
  * user committed to as a new row in the quote's levy history, the request to
@@ -215,7 +223,7 @@ const claimCertificate = async ({
  * @param {ReassessImpact} [params.reassessImpact] present when the impact must be assessed again
  * @param {string[] | null} params.lpaNames the LPAs the quote's boundary overlaps now, new boundary included; null when not known
  * @param {number} params.templateVersion the number of the certificate's wording the frontend rendered
- * @returns {Promise<{ outcome: 'created' | 'unavailable', certificate?: CreatedCommitmentCertificate, impactRequestedAt?: Date }>} `unavailable`, with no certificate, when the quote is unknown or already has a certificate; impactRequestedAt when a re-assessment was requested
+ * @returns {Promise<CreateCertificateResult>} `unavailable`, with no certificate, when the quote is unknown or already has a certificate; impactRequestedAt when a re-assessment was requested
  * @throws {import('@hapi/boom').Boom} 422 with the outcome not_enough_capacity when the EDP has no room for the units
  */
 export const dbCreateCommitmentCertificate = ({

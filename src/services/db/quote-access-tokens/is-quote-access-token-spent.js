@@ -4,7 +4,7 @@
  * is not spent: the holder should redeem it, not ask for another.
  *
  * @param {object} params
- * @param {{ query: Function }} params.db
+ * @param {import('../../../common/helpers/postgres.js').Db} params.db
  * @param {string} params.tokenHash
  * @param {number} params.quoteId
  * @returns {Promise<boolean>}

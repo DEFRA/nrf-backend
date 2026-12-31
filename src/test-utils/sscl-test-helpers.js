@@ -88,9 +88,17 @@ export const loadUsableMoveitTestConfig = ({ keys }) =>
   loadMoveitTestConfig({ pgp: pgpConfigFor(keys) })
 
 /**
+ * The fault server to point the config at.
+ * @typedef {object} FaultServerConfigParams
+ * @property {Pick<SftpFaultServer, 'settings'>} server
+ * @property {PgpTestKeys} keys
+ * @property {number} [timeoutMs]
+ */
+
+/**
  * Loads config for MOVEit with every key real and usable, pointing at an
  * in-process SFTP fault server.
- * @param {{ server: Pick<SftpFaultServer, 'settings'>, keys: PgpTestKeys, timeoutMs?: number }} params
+ * @param {FaultServerConfigParams} params
  * @returns {{ host: string, port: number }} where the server listens
  */
 export const loadFaultServerMoveitTestConfig = ({
@@ -196,9 +204,18 @@ export const runBeforeEachDownload = ({ transport, beforeDownload }) =>
 export const uniqueTestFilename = (prefix) => `${prefix}_${randomUUID()}.pgp`
 
 /**
+ * The operation a fault server refuses, and the status it answers with.
+ * @typedef {object} RefusedOperation
+ * @property {Pick<SftpFaultServer, 'setFault'>} server
+ * @property {SftpOperation} operation
+ * @property {string} filename
+ * @property {number} status
+ */
+
+/**
  * Makes a fault server answer one operation on one file with an SFTP status
  * code, and every other request as normal.
- * @param {{ server: Pick<SftpFaultServer, 'setFault'>, operation: SftpOperation, filename: string, status: number }} params
+ * @param {RefusedOperation} params
  */
 export const refuseOn = ({ server, operation, filename, status }) =>
   server.setFault((request) =>
