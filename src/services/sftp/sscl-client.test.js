@@ -35,6 +35,7 @@ vi.mock('../../common/helpers/logging/logger.js', () => ({
 }))
 
 const { STATUS_CODE } = ssh2.utils.sftp
+const pullFileAction = 'sscl-pull-file'
 
 describe('SSCL client', () => {
   let sscl
@@ -212,7 +213,7 @@ describe('SSCL client', () => {
     expect(mockLogger.warn).toHaveBeenCalledWith(
       {
         sscl: expect.objectContaining({ filename: replyFilename }),
-        event: { action: 'sscl-pull-file', reason: 'changed' }
+        event: { action: pullFileAction, reason: 'changed' }
       },
       expect.stringMatching(
         new RegExp(
@@ -220,6 +221,32 @@ describe('SSCL client', () => {
         )
       )
     )
+  })
+
+  it('leaves a file the SFTP server kept after accepting its delete', async () => {
+    overridePullSession({
+      transport: sscl.transport,
+      overrides: { remove: async () => {} }
+    })
+    const { stored, onFile } = collectPulledFiles()
+
+    const { files } = await client.pullFiles({ onFile })
+
+    expect(files).toEqual([expect.objectContaining({ status: 'not-deleted' })])
+    expect(stored).toHaveLength(1)
+    expect(await pullFolderNames(sscl.transport)).toEqual([replyFilename])
+    expect(mockLogger.warn).toHaveBeenCalledWith(
+      {
+        sscl: expect.objectContaining({ filename: replyFilename }),
+        event: { action: pullFileAction, reason: 'not-deleted' }
+      },
+      expect.stringMatching(
+        new RegExp(
+          `^SSCL file ${replyFilename} \\(\\d+ bytes\\) stored but left in the pull folder: not-deleted, the SFTP server accepted the delete but kept the file$`
+        )
+      )
+    )
+    expect(mockLogger.error).not.toHaveBeenCalled()
   })
 
   it('counts a file as received when another pull already removed it', async () => {
@@ -417,6 +444,33 @@ describe('SSCL client', () => {
 
     expect(pulledStatuses(result)).toEqual([[first, 'not-deleted']])
     expect(result.notProcessed).toBe(1)
+  })
+
+  it('stops pulling, leaving the file counted as not deleted, when checking it has gone loses the connection', async () => {
+    const {
+      names: [first, second]
+    } = await sscl.dropSecondReply()
+    const { withPullSession } = sscl.transport
+    const removed = new Set()
+    overridePullSession({
+      transport: sscl.transport,
+      overrides: {
+        remove: async (filename) => {
+          await withPullSession((session) => session.remove(filename))
+          removed.add(filename)
+        },
+        stat: (filename) =>
+          removed.has(filename)
+            ? Promise.reject(new Error('ECONNRESET'))
+            : withPullSession((session) => session.stat(filename))
+      }
+    })
+
+    const result = await client.pullFiles(collectPulledFiles())
+
+    expect(pulledStatuses(result)).toEqual([[first, 'not-deleted']])
+    expect(result.notProcessed).toBe(1)
+    expect(await pullFolderNames(sscl.transport)).toEqual([second])
   })
 
   describe('what the pull folder held', () => {
@@ -739,7 +793,7 @@ describe('SSCL client', () => {
           sha256: expect.any(String),
           decryptedSize: expect.any(Number)
         },
-        event: { action: 'sscl-pull-file', reason: 'received' }
+        event: { action: pullFileAction, reason: 'received' }
       },
       expect.stringMatching(
         new RegExp(`^SSCL file ${replyFilename} \\(\\d+ bytes\\) received$`)
