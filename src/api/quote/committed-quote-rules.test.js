@@ -213,12 +213,12 @@ describe('What the database refuses once a quote has a commitment certificate', 
           WHERE table_schema = 'public' AND table_name = 'quotes'`
       )
 
-      expect(new Set(rows.map((row) => row.column_name))).toEqual(
-        new Set([
+      expect(rows.map((row) => row.column_name).sort()).toEqual(
+        [
           ...GUARDED_COLUMNS.map(([column]) => column),
           GUARDED_GENERATED_COLUMN,
           ...UNGUARDED_COLUMNS
-        ])
+        ].sort()
       )
     })
   })
