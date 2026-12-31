@@ -1,5 +1,3 @@
-import { StorageResolution, Unit } from 'aws-embedded-metrics'
-
 import { metricsCounter } from './metrics.js'
 import { config } from '../../config.js'
 import {
@@ -39,12 +37,7 @@ describe('metricsCounter', () => {
     it('should send a count of one', async () => {
       await metricsCounter(metricName)
 
-      expect(mockPutMetric).toHaveBeenCalledWith(
-        metricName,
-        1,
-        Unit.Count,
-        StorageResolution.Standard
-      )
+      expect(mockPutMetric).toHaveBeenCalledWith(metricName, 1, 'Count', 60)
       expect(mockFlush).toHaveBeenCalledOnce()
     })
 

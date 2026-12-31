@@ -9,10 +9,10 @@
 
 /**
  * The age is taken from created_at because issuing a newer token overwrites
- * expires_at.
+ * expires_at. Its 24 hours must match the expires_at column default.
  *
  * @param {object} params
- * @param {{ query: Function }} params.db
+ * @param {import('../../../common/helpers/postgres.js').Db} params.db
  * @param {string} params.tokenHash
  * @param {number} params.quoteId
  * @returns {Promise<SpentToken | null>} null when the quote has no token with this hash
@@ -42,11 +42,11 @@ const findSpentToken = async ({ db, tokenHash, quoteId }) => {
  * The redeemed_at IS NULL guard, rather than a clock comparison, keeps two
  * concurrent redemptions from both succeeding.
  *
- * When redemption fails, a follow-up query tells why a token this quote holds
- * is spent, from an unknown or mismatched one (no row).
+ * When redemption fails, a follow-up query finds why a token this quote holds
+ * is spent. No row means the token is unknown or belongs to another quote.
  *
  * @param {object} params
- * @param {{ query: Function }} params.db
+ * @param {import('../../../common/helpers/postgres.js').Db} params.db
  * @param {string} params.tokenHash
  * @param {number} params.quoteId
  * @returns {Promise<{ redeemed: boolean, spent: SpentToken | null }>} spent is null when redeemed or when the token is unknown

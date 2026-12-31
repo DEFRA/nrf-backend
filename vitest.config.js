@@ -24,6 +24,7 @@ export default defineConfig({
     },
     server: {
       deps: {
+        // Lets vi.mock reach the library's own imports
         inline: ['@defra/nrf-library']
       }
     },

@@ -21,6 +21,11 @@ vi.mock(import('aws-embedded-metrics'), async (importOriginal) =>
 
 setupImpactAssessorMswServer()
 
+const validStatus = 'valid'
+const expiredStatus = 'expired'
+const invalidStatus = 'invalid'
+const unissuedToken = 'a-token-that-was-never-issued'
+
 describe('Redeem quote token endpoint', () => {
   const getServer = setupTestServer()
 
@@ -31,7 +36,7 @@ describe('Redeem quote token endpoint', () => {
 
     expect(
       await redeemToken({ server: getServer(), reference, token })
-    ).toEqual({ accessStatus: 'valid' })
+    ).toEqual({ accessStatus: validStatus })
   })
 
   it('should only allow the token to be used once', async () => {
@@ -42,8 +47,8 @@ describe('Redeem quote token endpoint', () => {
     const first = await redeemToken({ server: getServer(), reference, token })
     const second = await redeemToken({ server: getServer(), reference, token })
 
-    expect(first.accessStatus).toBe('valid')
-    expect(second.accessStatus).toBe('expired')
+    expect(first.accessStatus).toBe(validStatus)
+    expect(second.accessStatus).toBe(expiredStatus)
   })
 
   it('should accept the token only once when redeemed concurrently', async () => {
@@ -57,7 +62,7 @@ describe('Redeem quote token endpoint', () => {
       )
     )
 
-    const accepted = results.filter((r) => r.accessStatus === 'valid')
+    const accepted = results.filter((r) => r.accessStatus === validStatus)
     expect(accepted).toHaveLength(1)
   })
 
@@ -69,7 +74,7 @@ describe('Redeem quote token endpoint', () => {
 
     expect(
       await redeemToken({ server: getServer(), reference, token })
-    ).toEqual({ accessStatus: 'expired' })
+    ).toEqual({ accessStatus: expiredStatus })
   })
 
   it('should report a token that was never issued as invalid', async () => {
@@ -79,9 +84,9 @@ describe('Redeem quote token endpoint', () => {
       await redeemToken({
         server: getServer(),
         reference,
-        token: 'a-token-that-was-never-issued'
+        token: unissuedToken
       })
-    ).toEqual({ accessStatus: 'invalid' })
+    ).toEqual({ accessStatus: invalidStatus })
   })
 
   it('should report a token for a different quote as invalid', async () => {
@@ -94,7 +99,7 @@ describe('Redeem quote token endpoint', () => {
         reference: second.reference,
         token: first.token
       })
-    ).toEqual({ accessStatus: 'invalid' })
+    ).toEqual({ accessStatus: invalidStatus })
   })
 
   it('should report not_found for an unknown reference', async () => {
@@ -114,38 +119,50 @@ describe('Redeem quote token endpoint', () => {
       createdAt: hoursAgo(hours),
       redeemedAt: hoursAgo(hours)
     })
-    const expired = 'expiredLinkClicked'
-    const used = 'alreadyUsedLinkClicked'
-    const stale = 'staleLinkClicked'
+    const expiredClick = 'expiredLinkClicked'
+    const usedClick = 'alreadyUsedLinkClicked'
+    const staleClick = 'staleLinkClicked'
 
     it.each([
-      ['a live link', {}, false, 'valid', []],
+      ['a live link', {}, false, validStatus, []],
       [
         'an unused link sent 25 hours ago',
         { createdAt: hoursAgo(25) },
         false,
-        'expired',
-        [expired]
+        expiredStatus,
+        [expiredClick]
       ],
-      ['a link used 23 hours ago', usedAt(23), false, 'expired', [used]],
+      [
+        'a link used 23 hours ago',
+        usedAt(23),
+        false,
+        expiredStatus,
+        [usedClick]
+      ],
       [
         'a link used 25 hours ago',
         usedAt(25),
         false,
-        'expired',
-        [expired, used]
+        expiredStatus,
+        [expiredClick, usedClick]
       ],
-      ['a replaced link', {}, true, 'expired', [stale]],
+      ['a replaced link', {}, true, expiredStatus, [staleClick]],
       [
         'a replaced link sent 25 hours ago',
         { createdAt: hoursAgo(25) },
         true,
-        'expired',
-        [expired, stale]
+        expiredStatus,
+        [expiredClick, staleClick]
       ],
-      ['a used, replaced link', usedAt(1), true, 'expired', [used, stale]]
+      [
+        'a used, replaced link',
+        usedAt(1),
+        true,
+        expiredStatus,
+        [usedClick, staleClick]
+      ]
     ])(
-      'should answer and count a click on %s',
+      'should record the right status and counts for %s',
       async (_name, token, replaced, accessStatus, metricNames) => {
         const link = await createQuoteWithToken({
           server: getServer(),
@@ -170,12 +187,13 @@ describe('Redeem quote token endpoint', () => {
     it('should count nothing for a token that was never issued', async () => {
       const { reference } = await createQuoteWithToken({ server: getServer() })
 
-      await redeemToken({
-        server: getServer(),
-        reference,
-        token: 'a-token-that-was-never-issued'
-      })
-
+      expect(
+        await redeemToken({
+          server: getServer(),
+          reference,
+          token: unissuedToken
+        })
+      ).toEqual({ accessStatus: invalidStatus })
       expect(mockPutMetric).not.toHaveBeenCalled()
     })
   })

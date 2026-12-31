@@ -292,6 +292,15 @@ export const insertEmailNotification = async ({
   return rows[0].id
 }
 
+/**
+ * Creates a quote with an access token, inserted as issueAccessToken does.
+ * @param {object} params
+ * @param {import('@hapi/hapi').Server} params.server - test server
+ * @param {Date|string} [params.createdAt]
+ * @param {Date|string} [params.expiresAt]
+ * @param {Date|string} [params.redeemedAt]
+ * @returns {Promise<{ reference: string, token: string }>}
+ */
 export const createQuoteWithToken = async ({ server, ...overrides }) => {
   const postResponse = await createQuote(server)
   const { reference } = JSON.parse(postResponse.payload)
