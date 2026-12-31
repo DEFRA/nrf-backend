@@ -47,7 +47,15 @@ export function checkPushedFilename({ filename, archivedNames }) {
 }
 
 /**
- * @param {SsclFile & { keys: FakeSsclKeys, maxFileBytes: number, archivedNames: Set<string> }} params
+ * What a pushed file is checked against.
+ * @typedef {object} InboxRules
+ * @property {FakeSsclKeys} keys
+ * @property {number} maxFileBytes
+ * @property {Set<string>} archivedNames
+ */
+
+/**
+ * @param {SsclFile & InboxRules} params
  * @returns {Promise<FakeSsclReceipt>}
  */
 export async function receivePushedFile({
@@ -106,7 +114,17 @@ const encryptUnsigned = async ({ text, nrfPublicKey }) => {
 }
 
 /**
- * @param {{ about: string, time: Date, keys: FakeSsclKeys, maxFileBytes: number, fault?: string }} params
+ * What a reply is about, and any fault to give it.
+ * @typedef {object} ReplyParams
+ * @property {string} about
+ * @property {Date} time
+ * @property {FakeSsclKeys} keys
+ * @property {number} maxFileBytes
+ * @property {string} [fault]
+ */
+
+/**
+ * @param {ReplyParams} params
  * @returns {Promise<SsclFile>}
  */
 export async function buildReply({ about, time, keys, maxFileBytes, fault }) {

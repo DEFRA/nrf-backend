@@ -25,10 +25,18 @@ function getS3Client() {
 }
 
 /**
+ * A file downloaded from S3.
+ * @typedef {object} DownloadedFile
+ * @property {Buffer} body
+ * @property {string} contentType
+ * @property {string} filename
+ */
+
+/**
  * Download a file from S3
  * @param {string} bucket - S3 bucket name
  * @param {string} key - S3 object key
- * @returns {Promise<{body: Buffer, contentType: string, filename: string}>}
+ * @returns {Promise<DownloadedFile>}
  */
 export async function downloadFromS3(bucket, key) {
   logger.info(

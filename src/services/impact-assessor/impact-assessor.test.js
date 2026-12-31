@@ -3,6 +3,7 @@ import { onTestFinished } from 'vitest'
 
 import { config } from '../../config.js'
 import { statusCodes } from '../../common/constants/status-codes.js'
+import { setConfig } from '../../test-utils/set-config.js'
 import { setupMswServer } from '../../test-utils/setup-msw-server.js'
 import { boundaryGeometryWgs84 } from '../../test-utils/fixtures/boundaryGeojson.js'
 import {
@@ -70,15 +71,13 @@ describe('getImpactAssessorUrl', () => {
   })
 
   it('should return explicit URL from config when set', () => {
-    vi.spyOn(config, 'get').mockReturnValue(
-      'https://custom-assessor.example.com'
-    )
+    setConfig({ 'impactAssessor.url': 'https://custom-assessor.example.com' })
 
     expect(getImpactAssessorUrl()).toBe('https://custom-assessor.example.com')
   })
 
   it('should derive URL from ENVIRONMENT when config is not set', () => {
-    vi.spyOn(config, 'get').mockReturnValue(null)
+    setConfig({ 'impactAssessor.url': null })
     process.env.ENVIRONMENT = 'dev'
 
     expect(getImpactAssessorUrl()).toBe(
@@ -87,9 +86,7 @@ describe('getImpactAssessorUrl', () => {
   })
 
   it('should return localhost fallback when no config or environment', () => {
-    vi.spyOn(config, 'get').mockImplementation((key) =>
-      key === 'tracing.header' ? 'x-cdp-request-id' : null
-    )
+    setConfig({ 'impactAssessor.url': null })
     delete process.env.ENVIRONMENT
 
     expect(getImpactAssessorUrl()).toBe('http://localhost:8085')
@@ -98,9 +95,7 @@ describe('getImpactAssessorUrl', () => {
 
 describe('checkBoundary', () => {
   beforeEach(() => {
-    vi.spyOn(config, 'get').mockImplementation((key) =>
-      key === 'tracing.header' ? 'x-cdp-request-id' : null
-    )
+    setConfig({ 'impactAssessor.url': null })
     delete process.env.ENVIRONMENT
   })
 
@@ -370,15 +365,7 @@ describe('checkBoundary', () => {
   })
 
   it('should send the x-api-key header when impactAssessorApiKey is configured', async () => {
-    vi.spyOn(config, 'get').mockImplementation((key) => {
-      if (key === 'tracing.header') {
-        return 'x-cdp-request-id'
-      }
-      if (key === 'impactAssessorApiKey') {
-        return testApiKey
-      }
-      return null
-    })
+    setConfig({ impactAssessorApiKey: testApiKey })
 
     let capturedRequest
     mockCheckBoundary(({ request }) => {
@@ -415,9 +402,7 @@ describe('checkBoundaryGeometry', () => {
   }
 
   beforeEach(() => {
-    vi.spyOn(config, 'get').mockImplementation((key) =>
-      key === 'tracing.header' ? 'x-cdp-request-id' : null
-    )
+    setConfig({ 'impactAssessor.url': null })
     delete process.env.ENVIRONMENT
   })
 
@@ -652,9 +637,7 @@ describe('compareBoundaries', () => {
   const boundaryNew = { type: 'Polygon', coordinates: [[[0, 0]]] }
 
   beforeEach(() => {
-    vi.spyOn(config, 'get').mockImplementation((key) =>
-      key === 'tracing.header' ? 'x-cdp-request-id' : null
-    )
+    setConfig({ 'impactAssessor.url': null })
     delete process.env.ENVIRONMENT
   })
 

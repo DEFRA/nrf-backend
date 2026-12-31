@@ -17,10 +17,21 @@ import Joi from 'joi'
  */
 
 /**
+ * How to reach Postgres, and whether to sign in with IAM or a local password.
+ * @typedef {object} PostgresAuthOptions
+ * @property {string} host
+ * @property {number} port
+ * @property {string} user
+ * @property {string} region
+ * @property {boolean} useIAM
+ * @property {string|null} localPassword
+ */
+
+/**
  * Creates a function that takes a set of options and returns a function that provides a Postgres password.
  * If useIAM is set to true then it will attempt to get a token from the AWS RDS API.
  * If it's not set then it returns the value set in localPassword, allowing for local development.
- * @param {{ host: string, port: number, user: string, region: string, useIAM: boolean, localPassword: string|null }} options
+ * @param {PostgresAuthOptions} options
  */
 async function createPasswordProvider(options) {
   if (options.useIAM) {
@@ -42,6 +53,19 @@ async function createPasswordProvider(options) {
 
 const TWELVE_MINUTES_IN_SECONDS = 720
 
+/**
+ * The plugin options for the pool.
+ * @typedef {object} PostgresPluginOptions
+ * @property {string} host
+ * @property {number} port
+ * @property {string} user
+ * @property {string} database
+ * @property {string} region
+ * @property {boolean} useIAM
+ * @property {string|null} localPassword
+ * @property {boolean|null} ssl
+ */
+
 export const postgres = {
   plugin: {
     name: 'postgres',
@@ -49,7 +73,7 @@ export const postgres = {
     /**
      *
      * @param { import('@hapi/hapi').Server } server
-     * @param {{ host: string, port: number, user: string, database: string, region: string, useIAM: boolean, localPassword: string|null, ssl: boolean|null }} options
+     * @param {PostgresPluginOptions} options
      */
     register: async function (server, options) {
       const { value, error } = optionsSchema.validate(options)

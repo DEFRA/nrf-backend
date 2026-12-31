@@ -12,6 +12,15 @@ const sshPort = 22
 const connectRequest = (target) =>
   `CONNECT ${target} HTTP/1.1\r\nHost: ${target}\r\n\r\n`
 
+/**
+ * The tunnel to ask for, and when to stop listening.
+ * @typedef {object} TunnelRequest
+ * @property {string} host
+ * @property {number} [port]
+ * @property {string} [thenSend]
+ * @property {(received: string) => boolean} [until]
+ */
+
 describe('startConnectProxy', () => {
   let proxy
   let echo
@@ -30,7 +39,7 @@ describe('startConnectProxy', () => {
 
   /**
    * Asks the proxy for a tunnel and collects what it sends back.
-   * @param {{ host: string, port?: number, thenSend?: string, until?: (received: string) => boolean }} params
+   * @param {TunnelRequest} params
    */
   const askForTunnel = ({ host, port = sshPort, thenSend = '', until }) =>
     exchangeOverTcp({

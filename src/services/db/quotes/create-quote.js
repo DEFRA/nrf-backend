@@ -16,6 +16,16 @@ import { toLpasColumn } from './lpas-column.js'
  */
 
 /**
+ * The new quote, and the user found or created for its email.
+ * @typedef {object} CreatedQuote
+ * @property {number} id
+ * @property {string} reference
+ * @property {string} userId
+ * @property {boolean} userCreated
+ * @property {string[]} lpaNames
+ */
+
+/**
  * Creates the quote for the email entered in the quote journey, finding or
  * creating that email's user. The user is recorded as the quote's creator;
  * quotes.user_id is left null until request to use is completed.
@@ -23,7 +33,7 @@ import { toLpasColumn } from './lpas-column.js'
  * @param {object} params
  * @param {import('../../../common/helpers/postgres.js').Db} params.db
  * @param {NewQuote} params.quoteData
- * @returns {Promise<{ id: number, reference: string, userId: string, userCreated: boolean, lpaNames: string[] }>}
+ * @returns {Promise<CreatedQuote>}
  *   id – quote row PK; reference – human-readable quote ref;
  *   userId – the creator's user row PK; userCreated – true if this call inserted a new user row;
  *   lpaNames – as saved, empty when not known

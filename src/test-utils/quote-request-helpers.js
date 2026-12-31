@@ -507,11 +507,19 @@ export const sendGetAllRequest = ({ server }) =>
   server.inject({ method: 'GET', url: routePath })
 
 /**
+ * Each quote's deleteEligible.
+ * @typedef {object} DeleteEligibility
+ * @property {boolean} committed
+ * @property {boolean} internal
+ * @property {boolean} uncommitted
+ */
+
+/**
  * What the quotes list says about deleting a committed quote, a committed
  * quote with an approved internal email, and a quote without a certificate.
  * @param {object} params
  * @param {import('@hapi/hapi').Server} params.server
- * @returns {Promise<{ committed: boolean, internal: boolean, uncommitted: boolean }>} each quote's deleteEligible
+ * @returns {Promise<DeleteEligibility>} each quote's deleteEligible
  */
 export const getDeleteEligibility = async ({ server }) => {
   const committedReference = await createCommittedQuote({ server })
@@ -627,12 +635,22 @@ export const getImpactRows = async ({ server, reference }) => {
 }
 
 /**
+ * What a quote row holds about its impact assessment and boundary.
+ * @typedef {object} StoredImpactRequest
+ * @property {Date | null} impact_requested_at
+ * @property {Date | null} impact_assessed_request_at
+ * @property {string} boundary_entry_type
+ * @property {string | null} boundary_filename
+ * @property {import('../services/impact-assessor/impact-assessor.js').GeoJson} geometry
+ */
+
+/**
  * The quote's impact assessment request times, and the boundary they are for
  * as it is stored, in British National Grid.
  * @param {object} params
  * @param {import('@hapi/hapi').Server} params.server
  * @param {string} params.reference
- * @returns {Promise<{ impact_requested_at: Date | null, impact_assessed_request_at: Date | null, boundary_entry_type: string, boundary_filename: string | null, geometry: import('../services/impact-assessor/impact-assessor.js').GeoJson }>}
+ * @returns {Promise<StoredImpactRequest>}
  */
 export const getImpactRequestTimes = async ({ server, reference }) => {
   const { rows } = await server.pg.query(

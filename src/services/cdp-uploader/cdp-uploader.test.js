@@ -1,45 +1,58 @@
-import Wreck from '@hapi/wreck'
+import { HttpResponse } from 'msw'
 
-import { config } from '../../config.js'
-
-vi.mock('@hapi/wreck', () => ({
-  default: {
-    post: vi.fn(),
-    get: vi.fn()
-  }
-}))
+import { captureRequests } from '../../test-utils/msw-capture.js'
+import { setConfig } from '../../test-utils/set-config.js'
+import { setupMswServer } from '../../test-utils/setup-msw-server.js'
 
 vi.mock('@defra/hapi-tracing', async (importOriginal) => {
   const actual = await importOriginal()
   return {
     ...actual,
-    withTraceId: vi.fn((_, headers = {}) => ({
+    withTraceId: (headerName, headers = {}) => ({
       ...headers,
-      'x-cdp-request-id': 'trace-test-id'
-    }))
+      [headerName]: 'trace-test-id'
+    })
   }
 })
 
 const { getCdpUploaderUrl, initiateUpload, getUploadStatus, getUploadDetails } =
   await import('./cdp-uploader.js')
 
+const mswServer = setupMswServer()
+
+const uploaderUrl = 'https://custom-uploader.example.com'
+const traceHeader = 'x-cdp-request-id'
+const uploadId = 'abc-123'
+const uploadPath = `/upload/${uploadId}`
+const unreachable = () => HttpResponse.error()
+
+const stubStatus = (respond) =>
+  captureRequests({
+    mswServer,
+    method: 'get',
+    url: `${uploaderUrl}/status/${uploadId}`,
+    respond
+  })
+
 describe('getCdpUploaderUrl', () => {
   const originalEnv = process.env.ENVIRONMENT
 
   afterEach(() => {
-    process.env.ENVIRONMENT = originalEnv
+    if (originalEnv === undefined) {
+      delete process.env.ENVIRONMENT
+    } else {
+      process.env.ENVIRONMENT = originalEnv
+    }
   })
 
   it('should return explicit URL from config when set', () => {
-    vi.spyOn(config, 'get').mockReturnValue(
-      'https://custom-uploader.example.com'
-    )
+    setConfig({ 'cdpUploader.url': uploaderUrl })
 
-    expect(getCdpUploaderUrl()).toBe('https://custom-uploader.example.com')
+    expect(getCdpUploaderUrl()).toBe(uploaderUrl)
   })
 
   it('should derive URL from ENVIRONMENT when config is not set', () => {
-    vi.spyOn(config, 'get').mockReturnValue(null)
+    setConfig({ 'cdpUploader.url': null })
     process.env.ENVIRONMENT = 'dev'
 
     expect(getCdpUploaderUrl()).toBe(
@@ -48,7 +61,7 @@ describe('getCdpUploaderUrl', () => {
   })
 
   it('should return localhost fallback when no config or environment', () => {
-    vi.spyOn(config, 'get').mockReturnValue(null)
+    setConfig({ 'cdpUploader.url': null })
     delete process.env.ENVIRONMENT
 
     expect(getCdpUploaderUrl()).toBe('http://localhost:7337')
@@ -56,153 +69,96 @@ describe('getCdpUploaderUrl', () => {
 })
 
 describe('initiateUpload', () => {
+  const upload = {
+    redirect: 'http://localhost:3000/done',
+    s3Bucket: 'my-bucket'
+  }
+  const stubInitiate = (
+    respond = () => HttpResponse.json({ uploadId, uploadUrl: uploadPath })
+  ) =>
+    captureRequests({
+      mswServer,
+      method: 'post',
+      url: `${uploaderUrl}/initiate`,
+      respond
+    })
+
   beforeEach(() => {
-    vi.spyOn(config, 'get').mockReturnValue(null)
-    delete process.env.ENVIRONMENT
+    setConfig({ 'cdpUploader.url': uploaderUrl })
   })
 
-  it('should return uploadId and extract path from full uploadUrl', async () => {
-    vi.mocked(Wreck.post).mockResolvedValue({
-      payload: {
-        uploadId: 'abc-123',
-        uploadUrl: 'http://localhost:7337/upload/abc-123'
-      }
-    })
-
-    const result = await initiateUpload({
-      redirect: 'http://localhost:3000/done',
-      s3Bucket: 'my-bucket',
-      s3Path: 'uploads'
-    })
-
-    expect(result).toEqual({
-      uploadId: 'abc-123',
-      uploadUrl: '/upload/abc-123'
-    })
-
-    expect(Wreck.post).toHaveBeenCalledWith(
-      'http://localhost:7337/initiate',
-      expect.objectContaining({
-        payload: JSON.stringify({
-          redirect: 'http://localhost:3000/done',
-          s3Bucket: 'my-bucket',
-          metadata: undefined,
-          s3Path: 'uploads'
-        }),
-        headers: {
-          'Content-Type': 'application/json',
-          'x-cdp-request-id': 'trace-test-id'
-        },
-        json: true
-      })
+  it('should send the upload with the trace ID, and return uploadId and the path from a full uploadUrl', async () => {
+    const requests = stubInitiate(() =>
+      HttpResponse.json({ uploadId, uploadUrl: `${uploaderUrl}${uploadPath}` })
     )
+
+    const result = await initiateUpload({ ...upload, s3Path: 'uploads' })
+
+    expect(result).toEqual({ uploadId, uploadUrl: uploadPath })
+    expect(requests).toHaveLength(1)
+    expect(requests[0].body).toEqual({ ...upload, s3Path: 'uploads' })
+    expect(requests[0].headers.get('content-type')).toBe('application/json')
+    expect(requests[0].headers.get(traceHeader)).toBe('trace-test-id')
   })
 
   it('should omit s3Path from the payload when it is empty', async () => {
-    vi.mocked(Wreck.post).mockResolvedValue({
-      payload: {
-        uploadId: 'abc-123',
-        uploadUrl: '/upload/abc-123'
-      }
-    })
+    const requests = stubInitiate()
 
-    await initiateUpload({
-      redirect: 'http://localhost:3000/done',
-      s3Bucket: 'my-bucket',
-      s3Path: ''
-    })
+    await initiateUpload({ ...upload, s3Path: '' })
 
-    const [, options] = vi.mocked(Wreck.post).mock.calls[0]
-    expect(JSON.parse(options.payload)).not.toHaveProperty('s3Path')
+    expect(requests[0].body).toEqual(upload)
   })
 
   it('should include maxFileSize in the payload when provided', async () => {
-    vi.mocked(Wreck.post).mockResolvedValue({
-      payload: {
-        uploadId: 'abc-123',
-        uploadUrl: '/upload/abc-123'
-      }
-    })
+    const maxFileSize = 2 * 1024 * 1024
+    const requests = stubInitiate()
 
-    await initiateUpload({
-      redirect: 'http://localhost:3000/done',
-      s3Bucket: 'my-bucket',
-      maxFileSize: 2 * 1024 * 1024
-    })
+    await initiateUpload({ ...upload, maxFileSize })
 
-    const sentPayload = JSON.parse(
-      vi.mocked(Wreck.post).mock.calls[0][1].payload
-    )
-    expect(sentPayload.maxFileSize).toBe(2 * 1024 * 1024)
+    expect(requests[0].body.maxFileSize).toBe(maxFileSize)
   })
 
   it('should return uploadUrl as-is when it is a relative path', async () => {
-    vi.mocked(Wreck.post).mockResolvedValue({
-      payload: {
-        uploadId: 'abc-123',
-        uploadUrl: '/upload/abc-123'
-      }
-    })
+    stubInitiate()
 
-    const result = await initiateUpload({
-      redirect: 'http://localhost:3000/done',
-      s3Bucket: 'my-bucket'
-    })
+    const result = await initiateUpload(upload)
 
-    expect(result.uploadUrl).toBe('/upload/abc-123')
+    expect(result.uploadUrl).toBe(uploadPath)
   })
 
-  it('should return error when Wreck.post throws', async () => {
-    vi.mocked(Wreck.post).mockRejectedValue(new Error('Connection refused'))
+  it('should return error when the uploader cannot be reached', async () => {
+    stubInitiate(unreachable)
 
-    const result = await initiateUpload({
-      redirect: 'http://localhost:3000/done',
-      s3Bucket: 'my-bucket'
+    expect(await initiateUpload(upload)).toEqual({
+      error: 'Unable to initiate upload'
     })
-
-    expect(result).toEqual({ error: 'Unable to initiate upload' })
   })
 })
 
 describe('getUploadStatus', () => {
   beforeEach(() => {
-    vi.spyOn(config, 'get').mockReturnValue(null)
-    delete process.env.ENVIRONMENT
+    setConfig({ 'cdpUploader.url': uploaderUrl })
   })
 
-  it('should return uploadStatus from the response', async () => {
-    vi.mocked(Wreck.get).mockResolvedValue({
-      payload: { uploadStatus: 'ready' }
-    })
-
-    const result = await getUploadStatus('abc-123')
-
-    expect(result).toEqual({ uploadStatus: 'ready' })
-    expect(Wreck.get).toHaveBeenCalledWith(
-      'http://localhost:7337/status/abc-123',
-      {
-        json: true,
-        headers: { 'x-cdp-request-id': 'trace-test-id' }
-      }
+  it('should send the trace ID and return uploadStatus from the response', async () => {
+    const requests = stubStatus(() =>
+      HttpResponse.json({ uploadStatus: 'ready' })
     )
+
+    expect(await getUploadStatus(uploadId)).toEqual({ uploadStatus: 'ready' })
+    expect(requests[0].headers.get(traceHeader)).toBe('trace-test-id')
   })
 
   it('should return unknown when uploadStatus is missing', async () => {
-    vi.mocked(Wreck.get).mockResolvedValue({
-      payload: {}
-    })
+    stubStatus(() => HttpResponse.json({}))
 
-    const result = await getUploadStatus('abc-123')
-
-    expect(result).toEqual({ uploadStatus: 'unknown' })
+    expect(await getUploadStatus(uploadId)).toEqual({ uploadStatus: 'unknown' })
   })
 
-  it('should return error status when Wreck.get throws', async () => {
-    vi.mocked(Wreck.get).mockRejectedValue(new Error('Connection refused'))
+  it('should return error status when the uploader cannot be reached', async () => {
+    stubStatus(unreachable)
 
-    const result = await getUploadStatus('abc-123')
-
-    expect(result).toEqual({
+    expect(await getUploadStatus(uploadId)).toEqual({
       uploadStatus: 'error',
       error: 'Unable to check upload status'
     })
@@ -211,12 +167,11 @@ describe('getUploadStatus', () => {
 
 describe('getUploadDetails', () => {
   beforeEach(() => {
-    vi.spyOn(config, 'get').mockReturnValue(null)
-    delete process.env.ENVIRONMENT
+    setConfig({ 'cdpUploader.url': uploaderUrl })
   })
 
-  it('should return the full payload from the uploader', async () => {
-    const mockPayload = {
+  it('should send the trace ID and return the full payload from the uploader', async () => {
+    const details = {
       uploadStatus: 'ready',
       form: {
         file: {
@@ -227,46 +182,29 @@ describe('getUploadDetails', () => {
         }
       }
     }
+    const requests = stubStatus(() => HttpResponse.json(details))
 
-    vi.mocked(Wreck.get).mockResolvedValue({ payload: mockPayload })
-
-    const result = await getUploadDetails('abc-123')
-
-    expect(result).toEqual(mockPayload)
-    expect(Wreck.get).toHaveBeenCalledWith(
-      'http://localhost:7337/status/abc-123',
-      {
-        json: true,
-        headers: {
-          'x-cdp-request-id': 'trace-test-id'
-        }
-      }
-    )
+    expect(await getUploadDetails(uploadId)).toEqual(details)
+    expect(requests[0].headers.get(traceHeader)).toBe('trace-test-id')
   })
 
-  it('should return error with status code when Wreck.get throws', async () => {
-    const error = new Error('Not Found')
-    error.output = { statusCode: 404 }
-    vi.mocked(Wreck.get).mockRejectedValue(error)
+  it.each([
+    [
+      'the uploader answers with an error',
+      () => HttpResponse.json({}, { status: 404 }),
+      404
+    ],
+    ['the uploader cannot be reached', unreachable, 502]
+  ])(
+    'should return error with the status code when %s',
+    async (_, respond, statusCode) => {
+      stubStatus(respond)
 
-    const result = await getUploadDetails('abc-123')
-
-    expect(result).toEqual({
-      uploadStatus: 'error',
-      error: 'upload_status_check_failed',
-      statusCode: 404
-    })
-  })
-
-  it('should return undefined status code when error has no output', async () => {
-    vi.mocked(Wreck.get).mockRejectedValue(new Error('Connection refused'))
-
-    const result = await getUploadDetails('abc-123')
-
-    expect(result).toEqual({
-      uploadStatus: 'error',
-      error: 'upload_status_check_failed',
-      statusCode: undefined
-    })
-  })
+      expect(await getUploadDetails(uploadId)).toEqual({
+        uploadStatus: 'error',
+        error: 'upload_status_check_failed',
+        statusCode
+      })
+    }
+  )
 })

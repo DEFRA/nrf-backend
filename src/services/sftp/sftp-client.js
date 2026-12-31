@@ -112,9 +112,19 @@ export const transferTimeoutMs = ({ timeoutMs, bytes }) =>
   timeoutMs + Math.ceil((bytes / minBytesPerSecond) * msPerSecond)
 
 /**
+ * An SFTP operation with a time limit.
+ * @template T
+ * @typedef {object} TimedOperation
+ * @property {string} name
+ * @property {number} timeoutMs
+ * @property {() => Promise<T>} operation
+ * @property {() => void} [onTimeout]
+ */
+
+/**
  * Runs an SFTP operation within a time limit, failing with a timeout error.
  * @template T
- * @param {{ name: string, timeoutMs: number, operation: () => Promise<T>, onTimeout?: () => void }} params
+ * @param {TimedOperation<T>} params
  * @returns {Promise<T>}
  */
 const timedOperation = ({ name, timeoutMs, operation, onTimeout }) =>
@@ -127,7 +137,15 @@ const timedOperation = ({ name, timeoutMs, operation, onTimeout }) =>
   })
 
 /**
- * @param {{ host: string, port: number, timeoutMs: number }} params
+ * Where to connect without a proxy.
+ * @typedef {object} DirectConnectionParams
+ * @property {string} host
+ * @property {number} port
+ * @property {number} timeoutMs
+ */
+
+/**
+ * @param {DirectConnectionParams} params
  * @returns {Promise<net.Socket>}
  */
 const connectDirect = ({ host, port, timeoutMs }) =>
@@ -175,7 +193,15 @@ const openSocket = async ({ proxyUrl, host, port, timeoutMs }) => {
 }
 
 /**
- * @param {{ settings: SftpConnectionSettings, hostVerifier: (key: Buffer) => boolean, socket: net.Socket }} params
+ * What an SSH connection is made from.
+ * @typedef {object} ConnectOptionsParams
+ * @property {SftpConnectionSettings} settings
+ * @property {(key: Buffer) => boolean} hostVerifier
+ * @property {net.Socket} socket
+ */
+
+/**
+ * @param {ConnectOptionsParams} params
  */
 const connectOptions = ({ settings, hostVerifier, socket }) => ({
   host: settings.host,
@@ -245,10 +271,19 @@ const targetNowExists = async ({ client, isOpen, target }) => {
 }
 
 /**
+ * A file to upload, and the partial name to upload it under.
+ * @typedef {object} UploadParams
+ * @property {Connection} connection
+ * @property {SftpFileRef & { data: Buffer }} file
+ * @property {string} partialName
+ * @property {UploadState} state
+ */
+
+/**
  * Uploads under a partial name unique to this upload, then renames it. The
  * server refuses a rename onto an existing file, so of two uploads of the
  * same name at once only one gets the name; the other gets fileExists.
- * @param {{ connection: Connection, file: SftpFileRef & { data: Buffer }, partialName: string, state: UploadState }} params
+ * @param {UploadParams} params
  */
 const uploadWithoutOverwriting = async ({
   connection,
@@ -353,7 +388,24 @@ const listFiles = async ({ client, folder }) => {
 const where = ({ username, host, port }) => `${host}:${port} as ${username}`
 
 /**
- * @param {{ connection: Connection, timeoutMs: number, leftovers: SftpFileRef[] }} params
+ * What a session needs from its connection.
+ * @typedef {object} SessionParams
+ * @property {Connection} connection
+ * @property {number} timeoutMs
+ * @property {SftpFileRef[]} leftovers
+ */
+
+/**
+ * One operation in a session.
+ * @template T
+ * @typedef {object} SessionOperation
+ * @property {string} name
+ * @property {() => Promise<T>} operation
+ * @property {number} [bytes]
+ */
+
+/**
+ * @param {SessionParams} params
  *   leftovers collects partial uploads that could not be removed in this session
  * @returns {SftpSession}
  */
@@ -361,7 +413,7 @@ const createSession = ({ connection, timeoutMs, leftovers }) => {
   const { client, socket, isOpen } = connection
   /**
    * @template T
-   * @param {{ name: string, operation: () => Promise<T>, bytes?: number }} params
+   * @param {SessionOperation<T>} params
    * @returns {Promise<T>}
    */
   const timed = async ({ name, operation, bytes }) => {
@@ -488,8 +540,17 @@ const quietEvents = {
 }
 
 /**
+ * Work to run in a session of its own.
  * @template T
- * @param {{ settings: SftpConnectionSettings, work: (session: SftpSession) => Promise<T>, onSocket?: (socket: net.Socket) => void }} params
+ * @typedef {object} SessionRun
+ * @property {SftpConnectionSettings} settings
+ * @property {(session: SftpSession) => Promise<T>} work
+ * @property {(socket: net.Socket) => void} [onSocket]
+ */
+
+/**
+ * @template T
+ * @param {SessionRun<T>} params
  * @returns {Promise<T>}
  */
 async function runSession({ settings, work, onSocket = () => {} }) {

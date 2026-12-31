@@ -24,12 +24,20 @@ export const originalCoversUnits = ({ housingUnits, originalUnits }) =>
   originalUnits !== null && housingUnits <= originalUnits
 
 /**
+ * The units asked for, and the capacity the EDP has and holds.
+ * @typedef {object} CapacityInputs
+ * @property {number} housingUnits
+ * @property {number} capacityHeld
+ * @property {number} edpCapacity
+ */
+
+/**
  * Whether the EDP has capacity left for a request to use. An amendment of a
  * committed original only needs capacity for the units it adds to those already
  * committed for the development, and needs none when the original certificate
  * already covers all its units.
  *
- * @param {{ housingUnits: number, capacityHeld: number, edpCapacity: number } & import('../../db/quotes/get-amended-development-units.js').AmendedDevelopmentUnits} params committedUnits can be more than originalUnits after an earlier amendment
+ * @param {CapacityInputs & import('../../db/quotes/get-amended-development-units.js').AmendedDevelopmentUnits} params committedUnits can be more than originalUnits after an earlier amendment
  * @returns {CapacityOutcome}
  */
 export const assessCapacity = ({

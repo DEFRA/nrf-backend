@@ -13,10 +13,19 @@ export const trackSocket = ({ socket, sockets }) => {
 }
 
 /**
+ * The text to send, and when to stop listening.
+ * @typedef {object} SendTextParams
+ * @property {number} port
+ * @property {string} text
+ * @property {(received: string) => boolean} [until]
+ * @property {number} [waitMs]
+ */
+
+/**
  * Sends text over TCP and collects what comes back. Stops when the socket
  * closes, when until() says enough has happened, or when waitMs passes, and
  * says which.
- * @param {{ port: number, text: string, until?: (received: string) => boolean, waitMs?: number }} params
+ * @param {SendTextParams} params
  *   until is given what has come back so far; waitMs is a backstop, so pass
  *   until whenever the connection is expected to stay open
  * @returns {Promise<{ received: string, stoppedBy: 'close' | 'until' | 'timeout' }>}

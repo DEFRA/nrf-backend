@@ -25,14 +25,18 @@ const logger = createLogger()
  */
 
 /**
+ * What the inbox takes files from and checks them with.
+ * @typedef {object} FakeSsclInboxParams
+ * @property {ReturnType<typeof import('./fake-sscl-folders.js').createFakeSsclFolders>} folders
+ * @property {string} pushFolder
+ * @property {import('./fake-sscl.js').FakeSsclKeys} keys
+ * @property {number} maxFileBytes
+ * @property {() => Date} now
+ */
+
+/**
  * Takes files out of the push folder, checking each with the fake SSCL rules.
- * @param {{
- *   folders: ReturnType<typeof import('./fake-sscl-folders.js').createFakeSsclFolders>,
- *   pushFolder: string,
- *   keys: import('./fake-sscl.js').FakeSsclKeys,
- *   maxFileBytes: number,
- *   now: () => Date
- * }} params
+ * @param {FakeSsclInboxParams} params
  */
 export function createFakeSsclInbox({
   folders,

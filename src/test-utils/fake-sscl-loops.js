@@ -13,14 +13,18 @@ const describeReceivedFile = ({ filename, size, accepted, problems }) =>
   (accepted ? 'accepted' : `rejected, ${problems.join('; ')}`)
 
 /**
+ * The service to run, and how often.
+ * @typedef {object} FakeSsclLoopsParams
+ * @property {Pick<import('./fake-sscl-service.js').FakeSsclService, 'sendStartupReply' | 'processPushFolder'>} service
+ * @property {number} [pollMs]
+ * @property {number} [startupRetryMs]
+ */
+
+/**
  * Sends the startup reply, trying again until it gets through, and takes
  * pushed files at each interval. Neither waits for the other, so a slow
  * startup reply doesn't hold up taking files.
- * @param {{
- *   service: Pick<import('./fake-sscl-service.js').FakeSsclService, 'sendStartupReply' | 'processPushFolder'>,
- *   pollMs?: number,
- *   startupRetryMs?: number
- * }} params
+ * @param {FakeSsclLoopsParams} params
  */
 export function startFakeSsclLoops({
   service,

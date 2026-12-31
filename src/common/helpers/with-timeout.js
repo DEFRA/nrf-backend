@@ -1,10 +1,20 @@
 /**
+ * Work with a time limit.
+ * @template T
+ * @typedef {object} TimedWork
+ * @property {number} timeoutMs
+ * @property {() => Promise<T>} work
+ * @property {() => Error} makeError
+ * @property {() => void} [onTimeout]
+ */
+
+/**
  * Waits for work, but rejects with makeError() once timeoutMs has passed, then
  * calls onTimeout (for example to close a connection). The work itself is not
  * stopped and may still finish later. If onTimeout throws, what it threw
  * becomes the cause of the timeout error.
  * @template T
- * @param {{ timeoutMs: number, work: () => Promise<T>, makeError: () => Error, onTimeout?: () => void }} params
+ * @param {TimedWork<T>} params
  * @returns {Promise<T>}
  */
 export async function withTimeout({

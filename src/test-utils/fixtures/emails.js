@@ -41,7 +41,16 @@ export const housingUnitsInThousands = 1200
 export const housingUnitsInThousandsText = '1,200'
 
 /**
- * @param {{ edpName: string, baseAmount: number | string, amountInflationAdjusted: number | string, amountExcludingVat?: number }} params
+ * An EDP and the levy amounts an email shows for it.
+ * @typedef {object} EmailEdpLevy
+ * @property {string} edpName
+ * @property {number | string} baseAmount
+ * @property {number | string} amountInflationAdjusted
+ * @property {number} [amountExcludingVat]
+ */
+
+/**
+ * @param {EmailEdpLevy} params
  */
 export const edpWithLevy = ({ edpName, ...levyGbp }) => ({
   edpName,

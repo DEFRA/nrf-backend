@@ -133,6 +133,14 @@ export async function generateLocalSsclKeys() {
 }
 
 /**
+ * A key to write to a file.
+ * @typedef {object} KeyFile
+ * @property {string} name
+ * @property {string} content
+ * @property {string} [writeAs]
+ */
+
+/**
  * Writes the keys from generateLocalSsclKeys into a folder, unless an earlier
  * run of this version already did. Public keys are readable by all, the rest by the owner only.
  * @param {{ dir: string }} params
@@ -156,7 +164,7 @@ export async function writeLocalSsclKeys({ dir }) {
   // over so containers running as the developer can read them.
   const { uid, gid } = await stat(dir)
   const handOver = process.getuid?.() === 0 && uid !== 0
-  /** @param {{ name: string, content: string, writeAs?: string }} params */
+  /** @param {KeyFile} params */
   const write = async ({ name, content, writeAs = name }) => {
     const file = path.join(dir, writeAs)
     const mode = name.endsWith('.pub') ? publicFileMode : privateFileMode

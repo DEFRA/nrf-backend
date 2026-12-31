@@ -30,11 +30,20 @@ const canFindKey = (findKey) =>
   )
 
 /**
+ * What a PGP key is, and what it can do now.
+ * @typedef {object} PgpKeyDetails
+ * @property {string} fingerprint
+ * @property {boolean} isPrivate
+ * @property {boolean} canSign
+ * @property {boolean} canEncrypt
+ */
+
+/**
  * The fingerprint of an ASCII-armoured public or private key, whether it is a
  * private key, and whether it can sign or encrypt now (not expired or
  * revoked, and meant for that use).
  * @param {string} armoredKey
- * @returns {Promise<{ fingerprint: string, isPrivate: boolean, canSign: boolean, canEncrypt: boolean }>}
+ * @returns {Promise<PgpKeyDetails>}
  */
 export async function pgpKeyDetails(armoredKey) {
   const key = await openpgp.readKey({ armoredKey })
@@ -47,11 +56,20 @@ export async function pgpKeyDetails(armoredKey) {
 }
 
 /**
+ * The data, with the keys to encrypt and sign it.
+ * @typedef {object} EncryptAndSignParams
+ * @property {Buffer} data
+ * @property {string} encryptionKey
+ * @property {string} signingKey
+ * @property {string} passphrase
+ */
+
+/**
  * Encrypts data to the recipient's public key and signs it with our private
  * key, returning a binary OpenPGP message. Throws if either key cannot be read
  * or the passphrase does not open our private key. Nothing is caught here: the
  * caller decides what a failure means.
- * @param {{ data: Buffer, encryptionKey: string, signingKey: string, passphrase: string }} params
+ * @param {EncryptAndSignParams} params
  *   keys are ASCII-armoured
  * @returns {Promise<Buffer>}
  */
@@ -95,12 +113,22 @@ const ssclMessageHashRejects = new Set([
 ])
 
 /**
+ * The message, with the keys to decrypt and verify it.
+ * @typedef {object} DecryptAndVerifyParams
+ * @property {Buffer} data
+ * @property {string} decryptionKey
+ * @property {string} passphrase
+ * @property {string} verificationKey
+ * @property {number} maxDecompressedBytes
+ */
+
+/**
  * Decrypts an OpenPGP message, binary or ASCII-armoured, with our private key
  * and verifies it was signed by the expected key. Throws if decryption fails,
  * the message has no valid signature from that key, or it decompresses to more
  * than maxDecompressedBytes, whether the compression is inside or outside the
  * encryption (decompression happens before the signature check).
- * @param {{ data: Buffer, decryptionKey: string, passphrase: string, verificationKey: string, maxDecompressedBytes: number }} params
+ * @param {DecryptAndVerifyParams} params
  *   keys are ASCII-armoured
  * @returns {Promise<Buffer>} the decrypted data
  */

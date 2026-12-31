@@ -2,9 +2,18 @@
 export const testEdpCapacity = 15780
 
 /**
+ * An EDP in an impact assessor response.
+ * @typedef {object} EdpResponse
+ * @property {number} id
+ * @property {string} name
+ * @property {string} startDate
+ * @property {number} [capacity]
+ */
+
+/**
  * An EDP as the impact assessor's GET /edps/{edp_id} returns it.
  * @param {{ edpId: string | number, capacity?: number }} params left out, the capacity tests an answer without one
- * @returns {{ id: number, name: string, startDate: string, capacity?: number }}
+ * @returns {EdpResponse}
  */
 export const edpResponse = ({ edpId, capacity }) => ({
   id: Number(edpId),

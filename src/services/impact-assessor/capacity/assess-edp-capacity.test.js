@@ -15,6 +15,14 @@ import {
 
 vi.mock('../../sns/publish-event.js')
 
+/**
+ * The request to assess, and the units its EDP has left.
+ * @typedef {object} AssessedRequest
+ * @property {number} housingUnits
+ * @property {number} remaining
+ * @property {boolean} [isAmendment]
+ */
+
 describe('assessEdpCapacity', () => {
   const getServer = setupTestServer()
   const addedUnits = secondAmendedUnits - amendedUnits
@@ -22,7 +30,7 @@ describe('assessEdpCapacity', () => {
   /**
    * Assesses a request to use in an EDP that holds an amended development and
    * has the given units remaining.
-   * @param {{ housingUnits: number, remaining: number, isAmendment?: boolean }} params
+   * @param {AssessedRequest} params
    * @returns {ReturnType<typeof assessEdpCapacity>}
    */
   const assess = ({ housingUnits, remaining, isAmendment = true }) =>

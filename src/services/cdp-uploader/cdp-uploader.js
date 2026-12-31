@@ -126,9 +126,29 @@ export async function getUploadStatus(uploadId) {
 }
 
 /**
+ * The scanned file in an upload.
+ * @typedef {object} UploadedFile
+ * @property {string} [filename]
+ * @property {string} s3Key
+ * @property {string} [s3Bucket]
+ * @property {string} [contentType]
+ * @property {string} [fileStatus]
+ * @property {boolean} [hasError]
+ * @property {string} [errorMessage]
+ */
+
+/**
+ * An upload as CDP Uploader reports it, or why it could not be fetched.
+ * @typedef {object} UploadDetails
+ * @property {string} uploadStatus
+ * @property {{ file?: UploadedFile }} [form]
+ * @property {string} [error]
+ */
+
+/**
  * Get the full upload details from CDP Uploader, including file info.
  * @param {string} uploadId - The upload ID
- * @returns {Promise<{uploadStatus: string, form?: { file?: { filename?: string, s3Key: string, s3Bucket?: string, contentType?: string, fileStatus?: string, hasError?: boolean, errorMessage?: string } }, error?: string}>}
+ * @returns {Promise<UploadDetails>}
  */
 export async function getUploadDetails(uploadId) {
   const baseUrl = getCdpUploaderUrl()

@@ -10,9 +10,18 @@ import { ssclTestInvoiceFilename } from './fixtures/sscl.js'
 export const fakeSsclTestMaxFileBytes = 1024
 
 /**
+ * The text to push, and the keys to encrypt and sign it with.
+ * @typedef {object} PushedByNrfParams
+ * @property {string} text
+ * @property {PgpTestKeys} pgp
+ * @property {string} [encryptionKey]
+ * @property {PgpTestKeyPair} [signer]
+ */
+
+/**
  * Encrypted to SSCL and signed by NRF, unless given another recipient or
  * signer.
- * @param {{ text: string, pgp: PgpTestKeys, encryptionKey?: string, signer?: PgpTestKeyPair }} params
+ * @param {PushedByNrfParams} params
  * @returns {Promise<Buffer>}
  */
 export const pushedByNrf = ({
@@ -42,13 +51,17 @@ export const sentBySscl = ({ text, pgp }) =>
   })
 
 /**
- * @param {{
- *   data: Buffer,
- *   keys: import('./fake-sscl.js').FakeSsclKeys,
- *   filename?: string,
- *   maxFileBytes?: number,
- *   archivedNames?: Set<string>
- * }} params
+ * The file SSCL receives, and the rules it applies.
+ * @typedef {object} ReceiveAsFakeSsclParams
+ * @property {Buffer} data
+ * @property {import('./fake-sscl.js').FakeSsclKeys} keys
+ * @property {string} [filename]
+ * @property {number} [maxFileBytes]
+ * @property {Set<string>} [archivedNames]
+ */
+
+/**
+ * @param {ReceiveAsFakeSsclParams} params
  * @returns {Promise<import('./fake-sscl.js').FakeSsclReceipt>}
  */
 export const receiveAsFakeSscl = ({
@@ -74,8 +87,16 @@ export const receivePushedInMemory = ({ sscl, filename }) =>
   })
 
 /**
+ * The file NRF receives, and the keys to read it with.
+ * @typedef {object} ReadAsNrfParams
+ * @property {Buffer} data
+ * @property {PgpTestKeys} pgp
+ * @property {number} [maxFileBytes]
+ */
+
+/**
  * Fails unless the data is encrypted to NRF and signed by SSCL.
- * @param {{ data: Buffer, pgp: PgpTestKeys, maxFileBytes?: number }} params
+ * @param {ReadAsNrfParams} params
  * @returns {Promise<Buffer>}
  */
 export const readAsNrf = ({

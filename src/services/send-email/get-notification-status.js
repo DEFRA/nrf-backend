@@ -7,12 +7,20 @@ import { createNotifyClient } from './notify-client.js'
 const logger = createLogger()
 
 /**
+ * A notification's delivery status in GOV.UK Notify.
+ * @typedef {object} NotificationStatus
+ * @property {string} status
+ * @property {string|null} sentAt
+ * @property {string|null} completedAt
+ */
+
+/**
  * Fetch the current delivery status of a GOV.UK Notify notification by its id.
  * Each individual call is wrapped in a retry (reusing the send path's notify
  * retry config) so a transient Notify blip doesn't drop a status update.
  *
  * @param {string} notificationId - GOV.UK Notify notification UUID
- * @returns {Promise<{ status: string, sentAt: string|null, completedAt: string|null }>}
+ * @returns {Promise<NotificationStatus>}
  */
 export const getNotificationStatus = async (notificationId) => {
   const notifyClient = createNotifyClient()

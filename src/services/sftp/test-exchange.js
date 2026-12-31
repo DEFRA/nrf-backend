@@ -163,9 +163,18 @@ const describePull = ({ files, notProcessed }) => {
 }
 
 /**
+ * What each step of a test exchange did.
+ * @typedef {object} TestExchangeResult
+ * @property {boolean} ok
+ * @property {{ ok: boolean, filename?: string }} pushed
+ * @property {{ ok: boolean, files?: Array<{ name: string, size: number }> }} pushFolder
+ * @property {{ ok: boolean, files?: Array<{ filename: string, status: string }>, notProcessed?: number }} pulled
+ */
+
+/**
  * One line saying what each step did, for the log: CDP drops the context
  * fields, and the admin page only shows the counts.
- * @param {{ ok: boolean, pushed: { ok: boolean, filename?: string }, pushFolder: { ok: boolean, files?: Array<{ name: string, size: number }> }, pulled: { ok: boolean, files?: Array<{ filename: string, status: string }>, notProcessed?: number } }} result
+ * @param {TestExchangeResult} result
  */
 const summariseExchange = ({ ok, pushed, pushFolder, pulled }) => {
   const push = pushed.ok ? `sent ${pushed.filename}` : failed

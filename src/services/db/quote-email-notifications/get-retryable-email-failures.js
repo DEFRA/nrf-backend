@@ -12,6 +12,15 @@ const retryableLiterals = RETRYABLE_DELIVERY_STATUSES.map(
 ).join(', ')
 
 /**
+ * A quote_email_notifications row to send again.
+ * @typedef {object} RetryableEmailFailure
+ * @property {number} id
+ * @property {number} quote_id
+ * @property {number} retry_count
+ * @property {string} email_type
+ */
+
+/**
  * Return the quote_email_notifications rows the retry worker should re-send:
  * a retryable email type, a retryable Notify delivery status, retry_count still
  * under the per-quote budget, created within the lookback window, and no newer
@@ -34,7 +43,7 @@ const retryableLiterals = RETRYABLE_DELIVERY_STATUSES.map(
  * @param {number} params.limit - maximum rows to return
  * @param {number} params.maxRetryAttempts - retry attempts allowed per row
  * @param {number} params.maxAgeDays - ignore failures older than this
- * @returns {Promise<Array<{ id: number, quote_id: number, retry_count: number, email_type: string }>>}
+ * @returns {Promise<Array<RetryableEmailFailure>>}
  */
 export const dbGetRetryableEmailFailures = async ({
   db,
