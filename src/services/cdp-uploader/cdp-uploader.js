@@ -142,7 +142,9 @@ export async function getUploadStatus(uploadId) {
  * @typedef {object} UploadDetails
  * @property {string} uploadStatus
  * @property {{ file?: UploadedFile }} [form]
+ * @property {number} [numberOfRejectedFiles]
  * @property {string} [error]
+ * @property {number} [statusCode] the uploader's status when the fetch failed
  */
 
 /**

@@ -358,12 +358,7 @@ const mapAmendment = (row) =>
 
 /**
  * An email notification as the quote query returns it.
- * @typedef {object} EmailNotificationRecord
- * @property {string} emailType
- * @property {string|null} notifySendStatus
- * @property {number|null} sendRetryCount
- * @property {Date|null} sendRequestAt
- * @property {string|null} [notificationId]
+ * @typedef {Omit<MappedEmailNotification, 'notificationId' | 'notifyStatusUrl'> & { notificationId?: string|null }} EmailNotificationRecord
  */
 
 /**

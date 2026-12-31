@@ -55,15 +55,7 @@ const TWELVE_MINUTES_IN_SECONDS = 720
 
 /**
  * The plugin options for the pool.
- * @typedef {object} PostgresPluginOptions
- * @property {string} host
- * @property {number} port
- * @property {string} user
- * @property {string} database
- * @property {string} region
- * @property {boolean} useIAM
- * @property {string|null} localPassword
- * @property {boolean|null} ssl
+ * @typedef {PostgresAuthOptions & { database: string, ssl: boolean|null }} PostgresPluginOptions
  */
 
 export const postgres = {

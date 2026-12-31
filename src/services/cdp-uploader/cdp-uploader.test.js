@@ -4,13 +4,15 @@ import { captureRequests } from '../../test-utils/msw-capture.js'
 import { setConfig } from '../../test-utils/set-config.js'
 import { setupMswServer } from '../../test-utils/setup-msw-server.js'
 
+const traceId = vi.hoisted(() => 'trace-test-id')
+
 vi.mock('@defra/hapi-tracing', async (importOriginal) => {
   const actual = await importOriginal()
   return {
     ...actual,
     withTraceId: (headerName, headers = {}) => ({
       ...headers,
-      [headerName]: 'trace-test-id'
+      [headerName]: traceId
     })
   }
 })
@@ -98,7 +100,7 @@ describe('initiateUpload', () => {
     expect(requests).toHaveLength(1)
     expect(requests[0].body).toEqual({ ...upload, s3Path: 'uploads' })
     expect(requests[0].headers.get('content-type')).toBe('application/json')
-    expect(requests[0].headers.get(traceHeader)).toBe('trace-test-id')
+    expect(requests[0].headers.get(traceHeader)).toBe(traceId)
   })
 
   it('should omit s3Path from the payload when it is empty', async () => {
@@ -146,7 +148,7 @@ describe('getUploadStatus', () => {
     )
 
     expect(await getUploadStatus(uploadId)).toEqual({ uploadStatus: 'ready' })
-    expect(requests[0].headers.get(traceHeader)).toBe('trace-test-id')
+    expect(requests[0].headers.get(traceHeader)).toBe(traceId)
   })
 
   it('should return unknown when uploadStatus is missing', async () => {
@@ -185,7 +187,7 @@ describe('getUploadDetails', () => {
     const requests = stubStatus(() => HttpResponse.json(details))
 
     expect(await getUploadDetails(uploadId)).toEqual(details)
-    expect(requests[0].headers.get(traceHeader)).toBe('trace-test-id')
+    expect(requests[0].headers.get(traceHeader)).toBe(traceId)
   })
 
   it.each([
