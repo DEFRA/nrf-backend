@@ -59,6 +59,47 @@ const DELETE_COMMITTED_LEVY = `DELETE FROM quote_levy_history
 // SQL for a value none of the quote's text columns hold
 const CHANGED_TEXT = "'Changed'"
 
+// Each guarded column of quotes, with SQL for a value the quote does not hold
+const GUARDED_COLUMNS = [
+  [
+    'commitment_certificate_created_at',
+    "commitment_certificate_created_at + interval '1 day'"
+  ],
+  ['commitment_certificate_template_version', '99'],
+  ['developer_organisation_name', CHANGED_TEXT],
+  ['developer_full_name', CHANGED_TEXT],
+  ['address_line1', CHANGED_TEXT],
+  ['address_line2', CHANGED_TEXT],
+  ['town_or_city', CHANGED_TEXT],
+  ['county', CHANGED_TEXT],
+  ['postcode', CHANGED_TEXT],
+  ['is_amendment', 'true'],
+  ['is_original_nrl', 'true'],
+  ['original_nrl_reference', CHANGED_TEXT],
+  ['planning_type', CHANGED_TEXT],
+  ['residential_building_count', '999'],
+  ['boundary_entry_type', "'upload'"],
+  ['boundary_geodata', 'ST_Translate(boundary_geodata, 100, 0)'],
+  ['boundary_filename', "'changed.geojson'"],
+  ['user_id', 'NULL'],
+  ['organisation_defra_id', 'NULL']
+]
+
+// Guarded too, but generated, so no update can set it
+const GUARDED_GENERATED_COLUMN = 'commitment_certificate_expires_on'
+
+// Left out of tr_quotes_committed on purpose: the quote database diagram's notes say why
+const UNGUARDED_COLUMNS = [
+  'id',
+  'reference',
+  'created_at',
+  'disable_analytics_audit',
+  'quote_creator_user_id',
+  'lpas',
+  'impact_requested_at',
+  'impact_assessed_request_at'
+]
+
 const committedLevyRefusal = {
   code: '23001',
   constraint: 'tr_quote_levy_history_committed'
@@ -150,40 +191,35 @@ describe('What the database refuses once a quote has a commitment certificate', 
   })
 
   describe('the saved details', () => {
-    it.each([
-      [
-        'commitment_certificate_created_at',
-        "commitment_certificate_created_at + interval '1 day'"
-      ],
-      ['commitment_certificate_template_version', '99'],
-      ['developer_organisation_name', CHANGED_TEXT],
-      ['developer_full_name', CHANGED_TEXT],
-      ['address_line1', CHANGED_TEXT],
-      ['address_line2', CHANGED_TEXT],
-      ['town_or_city', CHANGED_TEXT],
-      ['county', CHANGED_TEXT],
-      ['postcode', CHANGED_TEXT],
-      ['is_amendment', 'true'],
-      ['is_original_nrl', 'true'],
-      ['original_nrl_reference', CHANGED_TEXT],
-      ['planning_type', CHANGED_TEXT],
-      ['residential_building_count', '999'],
-      ['boundary_entry_type', "'upload'"],
-      ['boundary_geodata', 'ST_Translate(boundary_geodata, 100, 0)'],
-      ['boundary_filename', "'changed.geojson'"],
-      ['user_id', 'NULL'],
-      ['organisation_defra_id', 'NULL']
-    ])('refuses a change to %s', async (column, newValue) => {
-      const before = await readQuote()
+    it.each(GUARDED_COLUMNS)(
+      'refuses a change to %s',
+      async (column, newValue) => {
+        const before = await readQuote()
 
-      await expect(
-        getServer().pg.query(
-          `UPDATE quotes SET ${column} = ${newValue} WHERE reference = $1`,
-          [reference]
-        )
-      ).rejects.toMatchObject(committedQuoteRefusal)
+        await expect(
+          getServer().pg.query(
+            `UPDATE quotes SET ${column} = ${newValue} WHERE reference = $1`,
+            [reference]
+          )
+        ).rejects.toMatchObject(committedQuoteRefusal)
 
-      expect(await readQuote()).toEqual(before)
+        expect(await readQuote()).toEqual(before)
+      }
+    )
+
+    it('names every column of quotes as guarded or left out on purpose', async () => {
+      const { rows } = await getServer().pg.query(
+        `SELECT column_name FROM information_schema.columns
+          WHERE table_schema = 'public' AND table_name = 'quotes'`
+      )
+
+      expect(new Set(rows.map((row) => row.column_name))).toEqual(
+        new Set([
+          ...GUARDED_COLUMNS.map(([column]) => column),
+          GUARDED_GENERATED_COLUMN,
+          ...UNGUARDED_COLUMNS
+        ])
+      )
     })
   })
 
