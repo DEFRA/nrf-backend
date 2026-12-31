@@ -665,8 +665,8 @@ export const getLevyRows = async ({ server, reference }) => {
 
 /**
  * Adds a levy calculation to a quote's history, as only the pricing of a new
- * quote and the certificate request do, so a test can try to add a second
- * committed row.
+ * quote and the certificate request do, so a test can try to add a row the
+ * database should refuse.
  * @param {object} params
  * @param {import('@hapi/hapi').Server} params.server - test server with a real pg pool
  * @param {string} params.reference
